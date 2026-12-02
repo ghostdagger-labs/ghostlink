@@ -23,6 +23,7 @@ const checks = [
   ['balance', 'client.refreshBalance', [/sompi/i, /null/i]],
   ['sign', 'client.signMessage', [/approval/i, /BUSY/]],
   ['transaction', 'client.signTransaction', [/never broadcasts/i]],
+  ['payment', 'client.sendPayment', [/wallet-managed/i, /transaction IDs/i, /PAYMENT_OUTCOME_UNKNOWN/]],
   ['transfer', 'client.sendTransaction', [/broadcast/i, /sompi/i]],
   ['destroy', 'client.destroy', [/permanently/i, /effect cleanup/i]],
   ['readiness', 'snapshot.initialization', [/ready/i, /restoreSession/]],

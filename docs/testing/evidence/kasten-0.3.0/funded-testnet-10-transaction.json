@@ -1,0 +1,52 @@
+{
+  "subnetwork_id": "0000000000000000000000000000000000000000",
+  "transaction_id": "74e7c2881c4f75559a531f349e6628f30e235d309b03bb12dd31b1b726bd80ca",
+  "hash": "5d23f063edbfa084283ee2462f18bc8d1466f58e14d5ad3cc3a571e9d442ffd9",
+  "mass": "2036",
+  "payload": null,
+  "block_hash": [
+    "679446c4c52207b881376e5a2e137614494311c92533f8120fd8e87d3a8c8e08"
+  ],
+  "block_time": 1796233893779,
+  "version": 0,
+  "is_accepted": true,
+  "accepting_block_hash": "d74940502908c6762c2911b0c2dccaedf8e843cbc0b470d8d4fc766d5dc9c85f",
+  "accepting_block_blue_score": 627320306,
+  "accepting_block_time": 1796233893819,
+  "inputs": [
+    {
+      "transaction_id": "74e7c2881c4f75559a531f349e6628f30e235d309b03bb12dd31b1b726bd80ca",
+      "index": 0,
+      "previous_outpoint_hash": "32d7b1565240eca3582e333f651cf0b83e729d5db857bb2914c4c2c0397669b1",
+      "previous_outpoint_index": "0",
+      "previous_outpoint_address": null,
+      "previous_outpoint_amount": null,
+      "signature_script": "41fc9704e09948dc591e64e3fd641ddc83a6819cc547f744017e3bfcf7979ff16d0062e0e15ca1c99bdeff07393e55a24211957e2bd69c7379a022621b5976c77901",
+      "sig_op_count": "1",
+      "compute_budget": null,
+      "covenant_id": null
+    }
+  ],
+  "outputs": [
+    {
+      "transaction_id": "74e7c2881c4f75559a531f349e6628f30e235d309b03bb12dd31b1b726bd80ca",
+      "index": 0,
+      "amount": 100000000,
+      "script_public_key": "209eb2a85452c847823e3bd348fb93954b04b3f0d7b86f8be9324f44714a08c9c3ac",
+      "script_public_key_address": "kaspatest:qz0t92z52tyy0q3780f537unj49sfvls67uxlzlfxf85gu22pryuxhsanx6wa",
+      "script_public_key_type": "pubkey",
+      "covenant_authorizing_input": null,
+      "covenant_id": null
+    },
+    {
+      "transaction_id": "74e7c2881c4f75559a531f349e6628f30e235d309b03bb12dd31b1b726bd80ca",
+      "index": 1,
+      "amount": 499899796400,
+      "script_public_key": "20511c5065bf88da8ac7c71bfcfac29e022a165e83a7a3520657bc0b15dc3d3591ac",
+      "script_public_key_address": "kaspatest:qpg3c5r9h7yd4zk8cudle7kzncpz59j7swn6x5sx277qk9wu856ezd3etc6m3",
+      "script_public_key_type": "pubkey",
+      "covenant_authorizing_input": null,
+      "covenant_id": null
+    }
+  ]
+}

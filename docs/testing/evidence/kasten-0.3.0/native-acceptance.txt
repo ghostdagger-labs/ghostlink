@@ -1,0 +1,70 @@
+
+Running 6 tests using 1 worker
+
+(node:93788) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+WebSocket server error: Port 24678 is already in use
+  ✓  1 tests/kasten/payments.spec.ts:31:52 › vue mainnet: 0.3.0 candidate login and Testnet-only payment preflight (7.2s)
+WebSocket server error: Port 24678 is already in use
+  ✓  2 tests/kasten/payments.spec.ts:31:52 › vue testnet-10: 0.3.0 candidate login and Testnet-only payment preflight (24.2s)
+WebSocket server error: Port 24678 is already in use
+10:55:56 AM [vite] (client) Pre-transform error: Failed to resolve import "@ghostdagger/ghostlink-core/styles.css" from "examples/vue/src/react-harness.tsx". Does the file exist?
+  Plugin: vite:import-analysis
+  File: /private/tmp/ghostlink-payments/examples/vue/src/react-harness.tsx:5:7
+  4  |  import { createGhostlink, parseKasAmount } from "@ghostdagger/ghostlink-core";
+  5  |  import { GhostlinkProvider, GhostlinkConnectButton, GhostlinkModal, useGhostlink } from "@ghostdagger/ghostlink-react";
+  6  |  import "@ghostdagger/ghostlink-core/styles.css";
+     |          ^
+  7  |  import "@ghostdagger/ghostlink-core/fonts.css";
+  8  |  const client = createGhostlink({ app: { name: "Ghostlink Example", url: location.origin }, network: "testnet-10", clo...
+10:55:56 AM [vite] Internal server error: Failed to resolve import "@ghostdagger/ghostlink-core/styles.css" from "examples/vue/src/react-harness.tsx". Does the file exist?
+  Plugin: vite:import-analysis
+  File: /private/tmp/ghostlink-payments/examples/vue/src/react-harness.tsx:5:7
+  4  |  import { createGhostlink, parseKasAmount } from "@ghostdagger/ghostlink-core";
+  5  |  import { GhostlinkProvider, GhostlinkConnectButton, GhostlinkModal, useGhostlink } from "@ghostdagger/ghostlink-react";
+  6  |  import "@ghostdagger/ghostlink-core/styles.css";
+     |          ^
+  7  |  import "@ghostdagger/ghostlink-core/fonts.css";
+  8  |  const client = createGhostlink({ app: { name: "Ghostlink Example", url: location.origin }, network: "testnet-10", clo...
+      at TransformPluginContext._formatLog (file:///private/tmp/ghostlink-payments/node_modules/.pnpm/vite@7.3.8_@types+node@24.19.2_jiti@2.7.0_lightningcss@1.33.0_terser@5.51.3_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/config.js:29250:43)
+      at TransformPluginContext.error (file:///private/tmp/ghostlink-payments/node_modules/.pnpm/vite@7.3.8_@types+node@24.19.2_jiti@2.7.0_lightningcss@1.33.0_terser@5.51.3_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/config.js:29247:14)
+      at normalizeUrl (file:///private/tmp/ghostlink-payments/node_modules/.pnpm/vite@7.3.8_@types+node@24.19.2_jiti@2.7.0_lightningcss@1.33.0_terser@5.51.3_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/config.js:27370:18)
+      at processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at file:///private/tmp/ghostlink-payments/node_modules/.pnpm/vite@7.3.8_@types+node@24.19.2_jiti@2.7.0_lightningcss@1.33.0_terser@5.51.3_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/config.js:27428:32
+      at async Promise.all (index 5)
+      at TransformPluginContext.transform (file:///private/tmp/ghostlink-payments/node_modules/.pnpm/vite@7.3.8_@types+node@24.19.2_jiti@2.7.0_lightningcss@1.33.0_terser@5.51.3_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/config.js:27396:4)
+      at EnvironmentPluginContainer.transform (file:///private/tmp/ghostlink-payments/node_modules/.pnpm/vite@7.3.8_@types+node@24.19.2_jiti@2.7.0_lightningcss@1.33.0_terser@5.51.3_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/config.js:29048:14)
+      at loadAndTransform (file:///private/tmp/ghostlink-payments/node_modules/.pnpm/vite@7.3.8_@types+node@24.19.2_jiti@2.7.0_lightningcss@1.33.0_terser@5.51.3_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/config.js:22914:26)
+      at viteTransformMiddleware (file:///private/tmp/ghostlink-payments/node_modules/.pnpm/vite@7.3.8_@types+node@24.19.2_jiti@2.7.0_lightningcss@1.33.0_terser@5.51.3_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/config.js:24790:20)
+  ✘  3 tests/kasten/payments.spec.ts:31:52 › react testnet-10: 0.3.0 candidate login and Testnet-only payment preflight (55.8s)
+(node:94235) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+  ✓  4 tests/kasten/payments.spec.ts:31:52 › nuxt mainnet: 0.3.0 candidate login and Testnet-only payment preflight (4.9s)
+
+  ✓  5 tests/kasten/payments.spec.ts:31:52 › nuxt testnet-10: 0.3.0 candidate login and Testnet-only payment preflight (25.9s)
+
+  ✓  6 tests/kasten/payments.spec.ts:31:52 › next testnet-10: 0.3.0 candidate login and Testnet-only payment preflight (28.6s)
+
+
+  1) tests/kasten/payments.spec.ts:31:52 › react testnet-10: 0.3.0 candidate login and Testnet-only payment preflight 
+
+    TimeoutError: locator.click: Timeout 15000ms exceeded.
+    Call log:
+      - waiting for getByRole('button', { name: 'Connect wallet', exact: true }).first()
+
+
+      54 |     expect(await status(site)).toBe(401);
+      55 |     if (framework === 'vue' || framework === 'nuxt') await site.getByLabel('Network', { exact: true }).selectOption(network);
+    > 56 |     await site.getByRole('button', { name: 'Connect wallet', exact: true }).first().click();
+         |                                                                                     ^
+      57 |     const connection = await approval(context, () => site.getByRole('button', { name: /Kasten Browser wallet Installed/ }).click());
+      58 |     if (await connection.getByRole('button', { name: 'Unlock', exact: true }).isVisible()) { await connection.getByPlaceholder('Password', { exact: true }).fill(password); await connection.getByRole('button', { name: 'Unlock', exact: true }).click(); }
+      59 |     await connection.getByRole('button', { name: 'Connect', exact: true }).click();
+        at /private/tmp/ghostlink-payments/tests/kasten/payments.spec.ts:56:85
+
+    Error Context: test-results/kasten-production/payments-react-testnet-10--ed23a-tnet-only-payment-preflight/error-context.md
+
+  1 failed
+    tests/kasten/payments.spec.ts:31:52 › react testnet-10: 0.3.0 candidate login and Testnet-only payment preflight 
+  5 passed (2.5m)

@@ -41,3 +41,7 @@ Future WalletConnect integrations must use the official SDK's canonical `wc:` UR
 Sources: [KasWare provider](https://github.com/kasware-wallet/extension/blob/main/src/content-script/pageProvider/index.ts), [Kastle API](https://docs.kastle.cc/readme/how-to-integrate/kastle-wallet-api), [Kastle signing implementation](https://github.com/forbole/kastle/blob/main/components/screens/browser-api/kaspa/sign-tx/SignTx.tsx), [Kaspium signing screen](https://github.com/azbuky/kaspium_wallet/blob/main/lib/sign_message/sign_message_sheet.dart).
 
 Kastle network evidence: [2.60.0 network definitions](https://github.com/forbole/kastle/blob/v2.60.0/contexts/SettingsContext.tsx), [switch-screen lookup](https://github.com/forbole/kastle/blob/v2.60.0/components/screens/browser-api/kaspa/SwitchKaspaNetwork.tsx), and the recorded live popup failure in the compatibility matrix.
+
+## Payment adapter contract
+
+An adapter may implement `sendPayment(request, expectedAccount): Promise<readonly string[]>`. Validate recipient, positive bigint amount and the live expected identity before prompting. Fees belong to the wallet. Return every submitted transaction ID (64 hex characters); never choose only the first. Preserve known IDs after lifecycle changes. Use `PAYMENT_OUTCOME_UNKNOWN` for any failure that might follow submission; use `USER_REJECTED` only for a known pre-submission rejection. The controller never retries. Legacy custom adapters without this method can fall back to `sendTransaction` with zero priority fee, but post-handoff failures are conservatively unknown.

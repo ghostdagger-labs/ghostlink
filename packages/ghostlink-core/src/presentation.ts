@@ -6,7 +6,7 @@ export function getPresentation(s: GhostlinkSnapshot, app: GhostlinkConfig['app'
   const titles = { choose: 'Connect a Kaspa wallet', connecting: 'Connecting', review: 'Review session', address: 'Sign in with Kaspium', sign: 'Confirm signature', manual: 'Scan to sign', verifying: 'Verifying signature', connected: 'Connected', error: 'Connection failed', getwallet: 'Get a Kaspa wallet' };
   const live = s.connection === 'connected';
   return {
-    title: titles[s.step], wallet, domain: new URL(app.url).host,
+    title: s.paymentPending ? 'Payment in progress' : s.error?.code === 'PAYMENT_OUTCOME_UNKNOWN' ? 'Payment status unknown' : s.payment && s.step === 'connected' ? 'Payment submitted' : titles[s.step], wallet, domain: new URL(app.url).host,
     walletUpdateRequired: !!wallet?.available && wallet.capabilities.authentication === 'unavailable',
     loginOnly: !!wallet && !wallet.capabilities.messageSigning && !wallet.capabilities.transfer && !wallet.capabilities.transactionFormats.length,
     networkRetryLabel: wallet?.capabilities.networkSwitching === false ? 'Reconnect wallet' : `Switch to ${s.network}`,

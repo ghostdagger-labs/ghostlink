@@ -35,13 +35,13 @@ test('prepared release packages, working examples, keyboard access and guide lin
   }
   await expect(page.locator('main')).not.toContainText(/coming soon/i);
   for (const name of ['core', 'vue', 'react', 'server']) {
-    await expect(page.getByRole('link', { name: `View on npm: ghostlink-${name}`, exact: true })).toHaveAttribute('href', `https://www.npmjs.com/package/@ghostdagger/ghostlink-${name}/v/0.1.0-beta.3`);
+    await expect(page.getByRole('link', { name: `View on npm: ghostlink-${name}`, exact: true })).toHaveAttribute('href', `https://www.npmjs.com/package/@ghostdagger/ghostlink-${name}/v/0.1.0-beta.4`);
   }
   for (const name of ['Vue', 'React', 'TypeScript']) {
     await page.getByRole('group', { name: 'Choose your framework' }).getByRole('button', { name, exact: true }).click();
-    const expected = `npm install @ghostdagger/ghostlink-core@0.1.0-beta.3${name === 'TypeScript' ? '' : ` @ghostdagger/ghostlink-${name.toLowerCase()}@0.1.0-beta.3`}`;
+    const expected = `npm install @ghostdagger/ghostlink-core@0.1.0-beta.4${name === 'TypeScript' ? '' : ` @ghostdagger/ghostlink-${name.toLowerCase()}@0.1.0-beta.4`}`;
     await expect(page.getByLabel('Frontend install command')).toHaveText(expected);
-    await expect(page.getByLabel('Backend install command')).toHaveText('npm install @ghostdagger/ghostlink-server@0.1.0-beta.3');
+    await expect(page.getByLabel('Backend install command')).toHaveText('npm install @ghostdagger/ghostlink-server@0.1.0-beta.4');
   }
   const wallets = page.locator('#wallets');
   await expect(wallets.getByText('Supported', { exact: true })).toHaveCount(2);

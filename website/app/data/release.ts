@@ -1,5 +1,5 @@
-// Coordinated beta.3 release, approved and verified in the public npm registry.
-export const releaseVersion = '0.1.0-beta.3';
+// Prepared beta.4 candidate. Publish these package links only after human approval and registry verification.
+export const releaseVersion = '0.1.0-beta.4';
 export const repositoryUrl = 'https://github.com/ghostdagger-labs/ghostlink';
 export const guideUrl = (name: string) => `/docs/${name}`;
 export const npmUrl = (name: string) => `https://www.npmjs.com/package/@ghostdagger/ghostlink-${name}/v/${releaseVersion}`;

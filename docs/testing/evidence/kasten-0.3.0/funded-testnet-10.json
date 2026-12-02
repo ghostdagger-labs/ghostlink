@@ -1,0 +1,44 @@
+{
+  "testedAt": "2026-12-02T17:54:44.555096+00:00",
+  "network": "testnet-10",
+  "distribution": "Existing Brave Kasten Dev installation; 0.3.0 Testnet-only build, light icons; same extension ID and stored wallet",
+  "extensionId": "bkaninpkebfdmfocabeenngkfmbmdipl",
+  "providerVersion": "1.2.0",
+  "productionSourceArtifactSha256": "2853d4bb288c899bd79176c82c60a2d63d8399479b1dff4bff85c88226b4c827",
+  "artifactNote": "Funded test preceded the disabled Sign in button styling correction. Payment runtime and SDK were unchanged by that later UI correction.",
+  "authorization": "Human approved 1 KAS to another receiving address in this Testnet wallet and performed the password/payment approval in Kasten.",
+  "origin": "https://127.0.0.1:62844",
+  "amountSompi": "100000000",
+  "recipient": "kaspatest:qz0t92z52tyy0q3780f537unj49sfvls67uxlzlfxf85gu22pryuxhsanx6wa",
+  "transactionIds": [
+    "74e7c2881c4f75559a531f349e6628f30e235d309b03bb12dd31b1b726bd80ca"
+  ],
+  "feeSompi": "203600",
+  "totalSompi": "100203600",
+  "accepted": true,
+  "acceptingBlockHash": "d74940502908c6762c2911b0c2dccaedf8e843cbc0b470d8d4fc766d5dc9c85f",
+  "acceptingBlockTime": 1796233893819,
+  "initialWalletBalanceSompi": "500000000000",
+  "finalWalletBalanceSompi": "499999796400",
+  "balanceNote": "Mature balance initially showed only change; the received 1 KAS matured and the UI then showed 4999.997964 KAS, matching original balance minus fee.",
+  "verificationUrl": "https://api-tn10.kaspa.org/transactions/74e7c2881c4f75559a531f349e6628f30e235d309b03bb12dd31b1b726bd80ca",
+  "checks": [
+    "native password-confirmed login",
+    "protected API returned authorized account",
+    "wallet-generated recipient and fee review",
+    "one human-approved payment",
+    "all submitted transaction IDs returned by Ghostlink",
+    "Kasten Activity confirmed with origin and fee",
+    "independent API accepted exact recipient and amount",
+    "independently calculated fee from previous input and outputs",
+    "correct final wallet balance",
+    "reload restored login and balance",
+    "protected API still returned authorized account after reload"
+  ],
+  "limits": [
+    "Only one funded self-transfer; additional funded cases remain pending.",
+    "Human approved before the planned funded rejection check; that manual rejection check was not performed. Automated unfunded rejection tests passed separately.",
+    "Explorer UI deployment was paused; independent verification used its Testnet API.",
+    "No Mainnet test payment, publication or deployment authorized or performed."
+  ]
+}

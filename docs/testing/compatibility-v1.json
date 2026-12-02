@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "profile": "ghostlink-kaspa-v1",
-  "updatedAt": "2026-12-01",
+  "updatedAt": "2026-12-02",
   "note": "Per-wallet evidence distinguishes provider fixtures, user-confirmed checks, and exact-production-artifact tests. Mainnet transactions are never automated.",
   "wallets": [
     {
@@ -157,7 +157,22 @@
         "userDevCheck": "Maintainer confirmed connection, sign-in and protected API 200 in Brave on 2026-12-01",
         "testnetTransactions": []
       },
-      "releaseStatus": "Production-artifact interoperability verified; Google review and Store-delivery verification outstanding; Ghostlink publication requires separate human approval"
+      "releaseStatus": "Production-artifact interoperability verified; Google review and Store-delivery verification outstanding; Ghostlink publication requires separate human approval",
+      "payments": {
+        "extension": "0.3.0 (unpublished candidate)",
+        "provider": "1.2.0",
+        "method": "sendKaspa",
+        "ghostlink": "sendPayment",
+        "networks": [
+          "mainnet",
+          "testnet-10"
+        ],
+        "fees": "wallet-managed",
+        "fundedTestnet10": "One human-approved 1 KAS self-transfer passed on 2026-12-02; independent API accepted exact output; fee 0.002036 KAS; final balance 4999.997964 KAS. Further funded scenarios pending.",
+        "fundedEvidence": "evidence/kasten-0.3.0/funded-testnet-10.json",
+        "mainnetPayment": "not run; separate human approval required",
+        "publication": "not approved"
+      }
     },
     {
       "wallet": "Kaspium",

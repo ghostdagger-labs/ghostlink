@@ -14,14 +14,14 @@ import { createGhostlinkServer, createNodeHandler, createSqliteStorage, migrateP
 import { startNeonProxy } from '../postgres/neon-proxy';
 
 export const releaseSha256 = '031279b23948aa098b17025ddedaf47c0b46c6022e88ee1d0d0b9ea3e7d72e66';
-export async function unpackRelease() {
+export async function unpackRelease(expected = { version: '0.2.0', sha256: releaseSha256 }) {
   const file = process.env.KASTEN_RELEASE_ZIP;
-  if (!file) throw new Error('Set KASTEN_RELEASE_ZIP to the approved Kasten 0.2.0 production ZIP.');
-  if (createHash('sha256').update(await readFile(file)).digest('hex') !== releaseSha256) throw new Error('Kasten ZIP differs from the reviewed production artifact.');
+  if (!file) throw new Error('Set KASTEN_RELEASE_ZIP to the exact reviewed Kasten ZIP.');
+  if (createHash('sha256').update(await readFile(file)).digest('hex') !== expected.sha256) throw new Error('Kasten ZIP differs from the reviewed production artifact.');
   const directory = await mkdtemp(join(tmpdir(), 'ghostlink-kasten-release-'));
   execFileSync('unzip', ['-q', file, '-d', directory]);
   const manifest = JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8'));
-  if (manifest.version !== '0.2.0' || manifest.name !== 'Kasten — Kaspa Wallet') throw new Error('Expected the production extension.');
+  if (manifest.version !== expected.version || manifest.name !== 'Kasten — Kaspa Wallet') throw new Error('Expected the production extension.');
   return { directory, close: () => rm(directory, { recursive: true, force: true }) };
 }
 async function unusedPort(): Promise<number> {

@@ -4,6 +4,8 @@ Kaspa wallet login for TypeScript applications, with native Vue and React UI and
 
 Mobile and hardware options are hidden from the default UI while their UX and security are evaluated. See the [deferred integration findings](docs/roadmap/wallet-integrations.md) for Kaspire, Ledger and KSPR. Kaspium manual signing remains an [explicit SDK opt-in](docs/integration/kaspium.md).
 
+**This branch prepares 0.1.0-beta.4 with Kasten payments; publication is not approved.** See [payment acceptance](docs/testing/kasten-payments.md).
+
 The current public **beta release is `0.1.0-beta.3`** under `@ghostdagger`. Install all four packages at matching versions using `@beta` or the exact version; npm’s `latest` tag remains at `0.1.0-beta.1`. This release adds native Kasten login and balances. Kasten requires extension 0.2.0 / provider API 1.1.0 and a top-level HTTPS page. Its submitted production ZIP is tested while Google review is pending; Store installation/update delivery remains an outstanding check. See [Kasten integration](docs/integration/kasten.md), [compatibility evidence](docs/testing/compatibility-v1.json), and [release setup](docs/releases/publishing.md).
 
 ## Integration guides
@@ -142,8 +144,9 @@ await client.signTransaction({
   network: 'testnet-11',
   address: client.getSnapshot().session!.address,
 }); // returns signed data; never broadcasts
-await client.sendTransaction({ toAddress, amountSompi: 100_000_000n, priorityFeeSompi: 0n });
-// A wallet-approved transfer returns its transaction ID.
+const receipt = await client.sendPayment({ toAddress, amountSompi: 100_000_000n });
+// Fees are reviewed in the wallet. Keep all receipt.transactionIds.
+// Submitted does not mean confirmed; never retry an uncertain outcome automatically.
 ```
 
 Use `parseKasAmount()` and `formatKas()` for exact decimal conversion. Capabilities determine available operations. All approval calls are serialized and throw typed `GhostlinkError` values; catch errors around custom triggers. Kaspium manual authentication does not enable automated wallet requests.

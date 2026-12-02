@@ -1,0 +1,9 @@
+
+Running 1 test using 1 worker
+
+(node:94547) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+WebSocket server error: Port 24678 is already in use
+  ✓  1 tests/kasten/payments.spec.ts:31:52 › react testnet-10: 0.3.0 candidate login and Testnet-only payment preflight (5.9s)
+
+  1 passed (6.4s)

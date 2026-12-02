@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue';
 import { ArrowLeft, X, ScanLine, Check, LoaderCircle, TriangleAlert, Link2, Copy, Camera, Clock, CircleX } from '@lucide/vue';
-import { trapDialogFocus, createMessageQr, getPresentation, remainingTime, scanQrCamera, scanQrImage } from '@ghostdagger/ghostlink-core';
+import { formatKas, trapDialogFocus, createMessageQr, getPresentation, remainingTime, scanQrCamera, scanQrImage } from '@ghostdagger/ghostlink-core';
 import { useGhostlink } from './context';
 defineProps<{
   /** Scoped color theme. Defaults to dark. */
@@ -58,16 +58,16 @@ onUnmounted(() => { clearInterval(tick); detach?.(); stop(); });
         <section v-else-if="s.step === 'connecting' || s.step === 'verifying'" class="gl-wait" aria-live="polite">
           <div class="gl-wait-mark"><span class="gl-wallet-mark" :data-wallet="view.wallet?.id"><img v-if="view.wallet?.icon" :src="view.wallet.icon" alt="" /><template v-else>{{ view.wallet?.mark ?? 'K' }}</template></span></div>
           <h3 class="gl-heading">{{ s.step === 'verifying' ? 'Verifying your signature' : `Waiting for ${view.wallet?.name ?? 'your wallet'}` }}</h3>
-          <p class="gl-copy">{{ s.step === 'verifying' ? 'Confirming your account and establishing a secure application session.' : 'Review and approve the request in your wallet. Your private keys stay there.' }}</p>
+          <p class="gl-copy">{{ s.paymentPending ? 'Review the amount and final fee in your wallet. Closing this dialog does not cancel a payment already submitted. Check wallet Activity before sending again.' : s.step === 'verifying' ? 'Confirming your account and establishing a secure application session.' : 'Review and approve the request in your wallet. Your private keys stay there.' }}</p>
           <div class="gl-progress"><LoaderCircle class="gl-spin" :size="14" />{{ s.step === 'verifying' ? 'Checking signature' : 'Awaiting wallet approval' }}</div>
-          <button type="button" class="gl-button gl-full" @click="client.close">Cancel</button>
+          <button type="button" class="gl-button gl-full" @click="client.close">{{ s.paymentPending ? 'Close' : 'Cancel' }}</button>
         </section>
         <section v-else-if="s.step === 'review'" class="gl-body">
           <div class="gl-app-card"><span class="gl-app-icon"><img v-if="client.app.icon" :src="client.app.icon" alt="" /><Link2 v-else :size="20" /></span><span><span class="gl-app-name">{{ client.app.name }}</span><span class="gl-domain">{{ view.domain }}</span></span></div>
           <h3 class="gl-label">Requested access · Kaspa</h3>
           <div class="gl-rows"><div class="gl-row"><span class="gl-row-label">chain</span><span class="gl-chip">kaspa:{{ s.network }}</span></div><div class="gl-row"><span class="gl-row-label">requests</span><span class="gl-chips"><span v-for="method in view.methods" :key="method" class="gl-chip">{{ method }}</span></span></div></div>
           <h3 class="gl-label">Signing account</h3><div class="gl-rows"><div class="gl-row"><Check :size="16" /><span class="gl-row-value">{{ s.account?.address }}</span></div></div>
-          <div class="gl-notice"><TriangleAlert :size="15" /><span v-if="view.loginOnly">Sign in with this account and read its balance. Each login requires approval in your wallet.</span><span v-else>This session can <strong>request signatures</strong>, but every transaction still needs a separate in-wallet approval.</span></div>
+          <div class="gl-notice"><TriangleAlert :size="15" /><span v-if="view.loginOnly">Sign in with this account and read its balance. Each login requires approval in your wallet.</span><span v-else>Each login and payment requires a separate approval in your wallet.</span></div>
           <div class="gl-actions"><button type="button" class="gl-button" @click="act(() => client.disconnect())">Reject</button><button type="button" class="gl-button gl-primary" :disabled="s.busy" @click="act(() => client.prepareAuthentication())">Continue to sign in</button></div>
         </section>
         <section v-else-if="s.step === 'address'" class="gl-body">
@@ -101,10 +101,11 @@ onUnmounted(() => { clearInterval(tick); detach?.(); stop(); });
           <div class="gl-center" style="margin-bottom:16px"><span class="gl-success-icon"><Check :size="30" /></span><h3 class="gl-heading">Session active</h3><p class="gl-copy" style="margin:4px 0 0">{{ view.wallet?.name ?? 'Kaspa account' }} · {{ view.networkLabel }}</p></div>
           <div class="gl-rows"><div v-for="row in view.sessionRows" :key="row.label" class="gl-row"><span class="gl-row-label">{{ row.label }}</span><span class="gl-row-value" :title="row.full">{{ row.value }}</span></div></div>
           <p v-if="s.connection !== 'connected'" class="gl-copy">Your application session is authenticated. Automated wallet requests require a live provider connection.</p>
+          <section v-if="s.payment" aria-label="Payment receipt" class="gl-message" style="margin:16px 0"><h3 class="gl-heading">Payment submitted</h3><p class="gl-copy">{{ formatKas(s.payment.amountSompi) }} KAS · {{ s.payment.network }}. Submission does not mean confirmation.</p><p class="gl-copy" style="overflow-wrap:anywhere">To: {{ s.payment.toAddress }}</p><pre v-for="id in s.payment.transactionIds" :key="id">{{ id }}</pre></section>
           <button type="button" class="gl-button gl-danger gl-full" @click="act(() => client.disconnect())">Sign out</button>
         </section>
         <section v-else-if="s.step === 'error'" class="gl-body gl-center" style="padding:30px 22px 20px">
-          <span class="gl-error-icon"><CircleX :size="28" /></span><h3 class="gl-heading">{{ s.error?.code === 'USER_REJECTED' ? 'Request rejected' : s.error?.code === 'EXPIRED' ? 'Login request expired' : 'Unable to complete request' }}</h3><p class="gl-copy" role="alert">{{ s.error?.message }}</p><span class="gl-code">{{ s.error?.code }}</span>
+          <span class="gl-error-icon"><CircleX :size="28" /></span><h3 class="gl-heading">{{ s.error?.code === 'PAYMENT_OUTCOME_UNKNOWN' ? 'Payment status unknown' : s.error?.code === 'USER_REJECTED' ? 'Request rejected' : s.error?.code === 'EXPIRED' ? 'Login request expired' : 'Unable to complete request' }}</h3><p class="gl-copy" role="alert">{{ s.error?.message }}</p><span class="gl-code">{{ s.error?.code }}</span>
           <a v-if="(s.error?.code === 'UNAVAILABLE' || view.walletUpdateRequired) && view.wallet" class="gl-button gl-full" :href="view.wallet.installUrl" target="_blank" rel="noopener noreferrer" style="margin-top:12px">{{ view.walletUpdateRequired ? 'Update' : 'Get' }} {{ view.wallet.name }}</a>
           <div class="gl-actions"><button type="button" class="gl-button" @click="client.back">All wallets</button><button type="button" class="gl-button gl-primary" :disabled="s.busy" @click="retry">{{ s.session ? 'Back to session' : view.wallet?.kind === 'manual' && s.error?.code === 'INVALID_REQUEST' ? 'Edit address' : s.error?.code === 'NETWORK_MISMATCH' ? view.networkRetryLabel : 'Try again' }}</button></div>
         </section>

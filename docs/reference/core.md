@@ -2,7 +2,7 @@
 description: "Configuration, controller methods, snapshots, adapters, transports, protocol utilities, and presentation helpers."
 updated: '2026-11-23'
 api:
-  "@ghostdagger/ghostlink-core": ["createGhostlink","Ghostlink","GhostlinkConfig","GhostlinkSnapshot","AuthSession","AuthChallenge","AuthTransport","WalletAccount","WalletAdapter","WalletDescriptor","WalletCapabilities","TransactionRequest","TransactionFormat","TransferRequest","GhostlinkError","ErrorCode","FlowStep","InitializationState","AuthenticationListener","createAuthClient","defaultAdapters","kaswareAdapter","kastleAdapter","kastenAdapter","kaspiumAdapter","PROFILE","NETWORKS","Network","ChainId","LoginMessageFields","chainId","addressPrefix","accountId","isNetwork","serializeLoginMessage","parseLoginMessage","parseKasAmount","formatKas","shortenAddress","getPresentation","remainingTime","createMessageQr","scanQrImage","scanQrCamera","trapDialogFocus"]
+  "@ghostdagger/ghostlink-core": ["createGhostlink","Ghostlink","GhostlinkConfig","GhostlinkSnapshot","AuthSession","AuthChallenge","AuthTransport","WalletAccount","WalletAdapter","WalletDescriptor","WalletCapabilities","TransactionRequest","TransactionFormat","TransferRequest","PaymentRequest","PaymentResult","GhostlinkError","ErrorCode","FlowStep","InitializationState","AuthenticationListener","createAuthClient","defaultAdapters","kaswareAdapter","kastleAdapter","kastenAdapter","kaspiumAdapter","PROFILE","NETWORKS","Network","ChainId","LoginMessageFields","chainId","addressPrefix","accountId","isNetwork","serializeLoginMessage","parseLoginMessage","parseKasAmount","formatKas","shortenAddress","getPresentation","remainingTime","createMessageQr","scanQrImage","scanQrCamera","trapDialogFocus"]
 ---
 # Core API
 
@@ -47,6 +47,8 @@ Construction validates configuration but performs no browser discovery or networ
 
 ## Wallet requests and UI control
 
+`sendPayment(request): Promise<PaymentResult>` signs and broadcasts with wallet-managed fees, preserving all transaction IDs and the original account/network. Input is `{ toAddress, amountSompi }`; fee overrides are rejected. A submitted result is not a confirmation. `PAYMENT_OUTCOME_UNKNOWN` requires Activity/history inspection before any new request. The snapshot exposes `paymentPending` and the current lifecycle's `payment` receipt. See [payments](../concepts/transactions.md).
+
 `signMessage(message): Promise<string>` signs 1–2000 characters. `signTransaction(request): Promise<string>` signs tagged native JSON without broadcasting. `sendTransaction(request): Promise<string>` signs and broadcasts a transfer and returns its ID. Each needs a verified session, current matching provider state, and the corresponding capability. Read [Signing and transfers](../concepts/transactions.md).
 
 `open()`, `close()`, `back()`, and `showWalletHelp()` control the supplied presentation flow. Closing cancels pending local work, but cannot close extension prompts or undo a broadcast.
@@ -71,11 +73,11 @@ Custom modal renderers can acquire `attachUI()` and release its returned callbac
 
 `WalletAccount` contains address, network, and optional public key. `AuthChallenge` contains id, profile, exact message, address, network, and expiry. `AuthSession` contains verified identity and expiration metadata, never a cookie token.
 
-`ErrorCode`, `FlowStep`, `InitializationState`, `AuthenticationListener`, `TransactionFormat`, `TransactionRequest`, `TransferRequest`, `WalletCapabilities`, `WalletDescriptor`, `WalletAdapter`, and `AuthTransport` are exported types. Read the [errors reference](errors.md), [session guide](../concepts/sessions.md), and [adapter contract](../integration/wallet-adapters.md) for their behavior.
+`ErrorCode`, `FlowStep`, `InitializationState`, `AuthenticationListener`, `TransactionFormat`, `TransactionRequest`, `TransferRequest`, `PaymentRequest`, `PaymentResult`, `WalletCapabilities`, `WalletDescriptor`, `WalletAdapter`, and `AuthTransport` are exported types. Read the [errors reference](errors.md), [session guide](../concepts/sessions.md), and [adapter contract](../integration/wallet-adapters.md) for their behavior.
 
 ## Adapters and transport
 
-`kaswareAdapter()`, `kastleAdapter()`, `kastenAdapter()`, and `kaspiumAdapter()` construct adapters. `defaultAdapters()` returns KasWare, Kastle, and Kasten in that order. Kasten uses native `signIn` on Mainnet/Testnet 10 and exposes mature balances as bigint sompi. It requires HTTPS and Kasten 0.2.0 or later; arbitrary message signing, transfers, and programmatic network switching are unavailable. See [Kasten integration](../integration/kasten.md).
+`kaswareAdapter()`, `kastleAdapter()`, `kastenAdapter()`, and `kaspiumAdapter()` construct adapters. `defaultAdapters()` returns KasWare, Kastle, and Kasten in that order. Kasten uses native `signIn` on Mainnet/Testnet 10 and exposes mature balances as bigint sompi. It requires HTTPS and Kasten 0.2.0 or later; wallet-managed payments require Kasten 0.3.0 / provider 1.2.0 through `sendPayment`; arbitrary signing and programmatic network switching remain unavailable. See [Kasten integration](../integration/kasten.md).
 
 `createAuthClient({ baseUrl?, fetch? }?)` implements `AuthTransport` with same-origin cookies, no-store requests, and CSRF bootstrapping. Its `challenge(account)` and `verify(input)` return a challenge and session; `session({ signal }?)` returns a session or null; `logout()` revokes the session. A custom transport must preserve the documented server trust boundaries.
 

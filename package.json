@@ -27,7 +27,8 @@
     "release:prepare": "node tools/release.mjs",
     "release:verify": "node tools/release.mjs --mode verify",
     "release:dry-run": "node tools/release.mjs --mode dry-run",
-    "test:kasten": "playwright test --config playwright.kasten.config.ts"
+    "test:kasten": "playwright test --config playwright.kasten.config.ts",
+    "harness:payments": "node --import tsx tools/kasten-payment-harness.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",

@@ -128,3 +128,33 @@ describe('Kasten native adapter', () => {
     client.destroy();
   });
 });
+
+describe('Kasten payment contract', () => {
+  const ids = ['ab'.repeat(32), 'cd'.repeat(32)];
+  const request = { toAddress: address, amountSompi: 9007199254740993n };
+  const expected = { address, network: 'testnet-10' as const };
+  function payments() { const f = fixture(); Object.assign(f.p, { version: '1.2.0', capabilities: { paymentOutcomes: true } }); f.p.sendKaspa.mockResolvedValue(ids); return f; }
+  it('requires the outcome contract instead of enabling older sendKaspa implementations', async () => {
+    const f = fixture(); expect(f.adapter.capabilities.transfer).toBe(false);
+    await expect(f.adapter.sendPayment!(request, expected)).rejects.toMatchObject({ code: 'UNSUPPORTED', message: expect.stringContaining('0.3.0') }); expect(f.p.sendKaspa).not.toHaveBeenCalled();
+  });
+  it.each(['mainnet', 'testnet-10'] as const)('sends exact sompi with wallet fees on %s and preserves every ID', async network => {
+    const f = payments(), a = network === 'mainnet' ? address.replace('kaspatest:', 'kaspa:') : address;
+    f.p.getAccounts.mockResolvedValue([a]); f.p.getNetwork.mockResolvedValue(network);
+    expect(f.adapter.capabilities.transfer).toBe(true);
+    expect(await f.adapter.sendPayment!({ ...request, toAddress: a }, { address: a, network })).toEqual(ids);
+    expect(f.p.sendKaspa).toHaveBeenCalledExactlyOnceWith({ address: a, amountSompi: '9007199254740993', network });
+    expect(f.p.signMessage).not.toHaveBeenCalled(); expect(f.adapter.sendTransaction).toBeUndefined();
+  });
+  it('rejects unsupported networks, changed accounts and fee overrides before prompting', async () => {
+    const f = payments();
+    await expect(f.adapter.sendPayment!(request, { ...expected, network: 'testnet-11' })).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    await expect(f.adapter.sendPayment!({ ...request, fee: 1n } as any, expected)).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+    f.p.getAccounts.mockResolvedValue([]);
+    await expect(f.adapter.sendPayment!(request, expected)).rejects.toMatchObject({ code: 'ACCOUNT_CHANGED' }); expect(f.p.sendKaspa).not.toHaveBeenCalled();
+  });
+  it.each([[-32010, 'PAYMENT_OUTCOME_UNKNOWN'], [4900, 'PAYMENT_OUTCOME_UNKNOWN'], [-32603, 'PAYMENT_OUTCOME_UNKNOWN'], [4001, 'USER_REJECTED'], [4100, 'UNAUTHENTICATED'], [4901, 'NETWORK_MISMATCH'], [-32602, 'INVALID_REQUEST']])('maps payment error %s without retrying', async (code, mapped) => {
+    const f = payments(); f.p.sendKaspa.mockRejectedValue({ code });
+    await expect(f.adapter.sendPayment!(request, expected)).rejects.toMatchObject({ code: mapped }); expect(f.p.sendKaspa).toHaveBeenCalledOnce();
+  });
+});

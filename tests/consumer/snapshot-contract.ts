@@ -106,3 +106,20 @@ function hostOwnedInputs(config: GhostlinkConfig, session: AuthSession, snapshot
   return { summary, formats, address };
 }
 void [rejectWrites, frameworkConsumers, hostOwnedInputs];
+
+// Payment declarations remain exact and immutable in the installed package.
+declare const paymentClient: ReturnType<typeof createGhostlink>;
+const payment: Promise<import('@ghostdagger/ghostlink-core').PaymentResult> = paymentClient.sendPayment({ toAddress: 'kaspatest:fixture', amountSompi: 1n });
+// @ts-expect-error Fees are managed by the wallet, never ignored silently.
+paymentClient.sendPayment({ toAddress: 'kaspatest:fixture', amountSompi: 1n, priorityFeeSompi: 0n });
+// @ts-expect-error No floating point KAS or string amounts at the controller boundary.
+paymentClient.sendPayment({ toAddress: 'kaspatest:fixture', amountSompi: 1 });
+payment.then(receipt => {
+  const submitted: 'submitted' = receipt.status;
+  const ids: readonly string[] = receipt.transactionIds;
+  // @ts-expect-error A receipt cannot be reassigned to a different account.
+  receipt.fromAddress = 'kaspatest:other';
+  // @ts-expect-error Keep all returned IDs immutable.
+  receipt.transactionIds.push('another');
+  void [submitted, ids];
+});

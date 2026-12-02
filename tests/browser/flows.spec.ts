@@ -61,8 +61,8 @@ test('signing-only never broadcasts; transfer requires its own confirmation', as
   await page.getByText('Advanced: sign without broadcasting').click(); await page.getByLabel('Transaction format').selectOption('pskt-json'); await page.getByLabel('Serialized transaction').fill('{"fixture":true}'); await page.getByRole('button', { name: 'Request transaction signature' }).click();
   await expect(page.getByRole('dialog')).toContainText('does not broadcast'); await page.getByRole('button', { name: 'Continue in wallet' }).click();
   expect(await page.evaluate(() => (window as any).__walletCalls)).toEqual(['signMessage', 'signPskt']);
-  await page.getByRole('button', { name: 'Close', exact: true }).click(); await page.getByLabel('Recipient').fill(keyAccount('2'.padStart(64, '0')).address); await page.getByLabel('Amount in KAS', { exact: true }).fill('0.00000001'); await page.getByRole('button', { name: 'Review transfer in wallet' }).click();
-  await expect(page.getByRole('dialog')).toContainText('sign and broadcast'); await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click(); await page.getByLabel('Recipient').fill(keyAccount('2'.padStart(64, '0')).address); await page.getByLabel('Amount in KAS', { exact: true }).fill('0.00000001'); await page.getByRole('button', { name: 'Review payment in wallet' }).click();
+  await expect(page.getByRole('dialog')).toContainText('signs and broadcasts'); await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(await page.evaluate(() => (window as any).__walletCalls)).not.toContain('sendKaspa');
 });
 test('account changes revoke the session across tabs', async ({ page, context }) => {

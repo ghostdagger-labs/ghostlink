@@ -1,12 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { createGhostlink, type Network } from '@ghostdagger/ghostlink-core';
+import { createGhostlink, parseKasAmount, type Network } from '@ghostdagger/ghostlink-core';
 import { GhostlinkProvider, GhostlinkConnectButton, GhostlinkModal, useGhostlink } from '@ghostdagger/ghostlink-react';
 
 function Account() {
   const { client, snapshot } = useGhostlink();
   const [result, setResult] = useState('');
+  const [recipient, setRecipient] = useState(''), [amount, setAmount] = useState('');
+  const wallet = snapshot.wallets.find(w => w.id === snapshot.walletId);
+  async function pay() { setResult(''); try { const receipt = await client.sendPayment({ toAddress: recipient.trim(), amountSompi: parseKasAmount(amount) }); setResult(`Submitted (confirmation pending): ${receipt.transactionIds.join(', ')}`); } catch (error) { setResult(error instanceof Error ? error.message : 'Payment status unknown. Check wallet Activity.'); } }
   const [pending, setPending] = useState(false);
   const [changingNetwork, setChangingNetwork] = useState(false);
   const ready = snapshot.initialization === 'ready';
@@ -38,7 +41,7 @@ function Account() {
     <p>Sign in with KasWare, Kastle, or Kasten. Reload to restore your session, then try a protected request. Login requires no funds.</p>
     <fieldset disabled={!ready || changingNetwork} aria-label="Wallet actions">
       <label>Network <select aria-label="Network" value={snapshot.network} disabled={snapshot.busy || snapshot.open} onChange={event => void changeNetwork(event.target.value as Network)}>
-        <option value="testnet-11">Testnet 11 · KasWare</option><option value="testnet-10">Testnet 10 · Kastle</option>
+        <option value="testnet-11">Testnet 11 · KasWare</option><option value="testnet-10">Testnet 10 · Kastle / Kasten</option>
       </select></label>
       <div className="actions"><GhostlinkConnectButton />
         <button disabled={!ready || !snapshot.session || pending} onClick={() => void protectedRequest()}>Test protected request</button>
@@ -49,6 +52,13 @@ function Account() {
     {snapshot.initialization === 'error' && <button onClick={() => void client.restoreSession().catch(() => setResult('Session restoration failed.'))}>Retry session check</button>}
     {snapshot.revocationPending && <p role="alert">Sign-out is waiting for the server. Reconnect to finish revoking the session.</p>}
     <p role="status" className="result">{result}</p>
+    {ready && snapshot.session && <form onSubmit={event => { event.preventDefault(); void pay(); }}>
+      <h2>Pay KAS</h2><p>Fees calculated in {wallet?.name ?? 'your wallet'}. Review the recipient, amount and final fee there.</p>
+      <label>Recipient<input aria-label="Recipient" value={recipient} onChange={e => setRecipient(e.target.value)} required /></label>
+      <label>Amount in KAS<input aria-label="Amount in KAS" value={amount} onChange={e => setAmount(e.target.value)} inputMode="decimal" required /></label>
+      {wallet?.id === 'kasten' && !wallet.capabilities.transfer && <p>Update to Kasten 0.3.0 or later, then reload to enable payments.</p>}
+      <button disabled={snapshot.busy || snapshot.connection !== 'connected' || !wallet?.capabilities.transfer}>Review payment in wallet</button>
+    </form>}
     <GhostlinkModal />
   </main>;
 }

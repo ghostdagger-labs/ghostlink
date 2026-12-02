@@ -10,6 +10,7 @@ updated: '2026-11-23'
 
 | Code | Meaning / recovery |
 | --- | --- |
+| `PAYMENT_OUTCOME_UNKNOWN` | Payment may have been submitted, possibly partially; inspect wallet Activity and network history. Never automatically retry. |
 | `USER_REJECTED` | User declined; let them retry deliberately |
 | `UNAVAILABLE` | Wallet/provider unavailable; install, unlock, or reconnect |
 | `UNSUPPORTED` | Missing capability, format, or supported wallet route; offer supported actions |

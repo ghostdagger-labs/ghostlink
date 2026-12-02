@@ -66,6 +66,7 @@ assert.deepEqual(defaultAdapters().map(adapter => adapter.id), ['kasware', 'kast
 const client = createGhostlink({ app: { name: 'SSR consumer', url: 'https://app.example' } });
 assert.match(renderToString(createElement(ReactProvider, { client }, createElement(ReactButton), createElement(ReactModal))), /Connect wallet/);
 assert.match(await renderVue(createSSRApp({ render: () => h(VueProvider, { client }, { default: () => [h(VueButton),h(VueModal)] }) })), /Connect wallet/);
+assert.equal(typeof client.sendPayment, 'function');
 assert.equal(client.getSnapshot().initialization, 'idle');
 assert.equal(client.getSnapshot().initializationError, null);
 assert.deepEqual(client.getSnapshot().wallets, []);

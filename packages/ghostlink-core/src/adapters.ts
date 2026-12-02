@@ -1,5 +1,6 @@
 import { GhostlinkError } from './types.js';
 import { kastenAdapter } from './kasten.js';
+import { paymentIds, unknownPayment, validatePayment } from './payments.js';
 export { kastenAdapter } from './kasten.js';
 import type { Network } from './protocol.js';
 import { isNetwork } from './protocol.js';
@@ -76,6 +77,19 @@ function injected(id: 'kasware' | 'kastle'): WalletAdapter {
     },
     async sendTransaction(request: TransferRequest) {
       return stringResult(await call(provider(), 'sendKaspa', request.toAddress, safeNumber(request.amountSompi), { priorityFee: safeNumber(request.priorityFeeSompi ?? 0n) }));
+    },
+    async sendPayment(input, expected) {
+      const request = validatePayment(input);
+      requireSupportedNetwork(expected.network);
+      const account = await getAccount();
+      if (!account || account.address !== expected.address || account.network !== expected.network) throw new GhostlinkError('ACCOUNT_CHANGED', 'Your wallet account or network changed. Reconnect before making a payment.');
+      const amount = safeNumber(request.amountSompi), p = provider();
+      if (typeof p?.sendKaspa !== 'function') throw new GhostlinkError('UNAVAILABLE', 'This wallet cannot receive payment requests.');
+      try { return paymentIds([await (p.sendKaspa as Function).call(p, request.toAddress, amount, { priorityFee: 0 })]); }
+      catch (error) {
+        if ((error as { code?: unknown } | null)?.code === 4001 || (error as { code?: unknown } | null)?.code === 5000) throw new GhostlinkError('USER_REJECTED', 'The payment was declined in your wallet.');
+        throw unknownPayment();
+      }
     },
     async getBalance() {
       const b = await call(provider(), 'getBalance') as Record<string, unknown>;

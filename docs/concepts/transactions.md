@@ -1,6 +1,6 @@
 ---
 description: "Request message signatures, sign native transaction payloads, and distinguish approval from broadcasting."
-updated: '2026-11-23'
+updated: '2026-12-02'
 ---
 # Signing and transfers
 
@@ -29,9 +29,44 @@ When a modal host is attached, Ghostlink also presents an application review bef
 
 Build a valid payload using the appropriate wallet/Kaspa tooling. Ghostlink does not convert between transaction formats or substitute a broadcasting call for a signing-only call. The result is the wallet's signed serialized transaction string.
 
-## Transfer KAS
+## Pay KAS with wallet-managed fees
 
-`sendTransaction()` asks the wallet to sign **and broadcast**, and returns a transaction ID. Use integer bigint sompi: 100,000,000 sompi equals 1 KAS.
+`sendPayment({ toAddress, amountSompi })` asks the wallet to sign and broadcast a native KAS payment. Fees are calculated and reviewed in the wallet. No fee override is accepted. Use bigint sompi; 100,000,000 sompi equals 1 KAS.
+
+<!-- docs-check: payment.ts -->
+```ts
+import { GhostlinkError, parseKasAmount, type Ghostlink } from '@ghostdagger/ghostlink-core';
+
+export async function payReviewedRecipient(client: Ghostlink, recipient: string) {
+  try {
+    const receipt = await client.sendPayment({
+      toAddress: recipient,
+      amountSompi: parseKasAmount('0.25'),
+    });
+    // Keep ALL IDs: a wallet can create multiple transactions for one payment.
+    // This acknowledges submission, not network confirmation or merchant payment.
+    return receipt;
+  } catch (error) {
+    if (error instanceof GhostlinkError && error.code === 'PAYMENT_OUTCOME_UNKNOWN') {
+      // Show the error and ask the user to check wallet Activity/network history.
+      // Never automatically send again.
+    }
+    throw error;
+  }
+}
+```
+
+The immutable `PaymentResult` contains `status: 'submitted'`, `transactionIds`, `network`, `walletId`, `fromAddress`, `toAddress`, and bigint `amountSompi`. `fromAddress` is the authorized account address, not a claim that every UTXO input spends that single address. Kasten may use the selected account's additional receiving/change addresses.
+
+The controller checks the current server session and live account/network before review and again before handing off. It serializes requests. Closing Ghostlink before handoff cancels the request. After handoff, closing the dialog cannot cancel a submitted transaction. The original promise preserves a known receipt even if the account changes, the client disconnects, or the component is destroyed. A receipt from an old lifecycle is not attached to a new session. Hosts should retain the returned receipt in their own application state; Ghostlink does not persist payment receipts across reloads.
+
+Kasten payments require extension **0.3.0 / provider 1.2.0** and its `capabilities.paymentOutcomes` contract on Mainnet or Testnet 10. Earlier native-login versions keep login/balance support but have payment disabled with update guidance. KasWare/Kastle normalize their single returned ID into the same receipt; their provider numeric limits still apply. Arbitrary signing remains unavailable for Kasten.
+
+Unknown submission includes transport loss, timeout, malformed receipts, worker restart during submission, and SDK errors after handoff (including possible partial submission). Check wallet Activity and network history before any deliberate new payment. No automatic retry, merchant settlement, confirmation polling, or transfer replay is provided.
+
+## Legacy transfer API
+
+`sendTransaction()` remains available for existing KasWare/Kastle callers and custom legacy adapters; Kasten uses `sendPayment()` exclusively. `sendTransaction()` asks the wallet to sign **and broadcast**, and returns a transaction ID. Use integer bigint sompi: 100,000,000 sompi equals 1 KAS.
 
 <!-- docs-check: transfer.ts -->
 ```ts

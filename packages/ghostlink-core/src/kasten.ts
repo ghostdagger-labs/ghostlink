@@ -1,4 +1,5 @@
 import { GhostlinkError } from './types.js';
+import { paymentIds, unknownPayment, validatePayment } from './payments.js';
 import type { AuthChallenge, WalletAccount, WalletAdapter, WalletCapabilities } from './types.js';
 import type { Network } from './protocol.js';
 
@@ -10,6 +11,9 @@ function provider(): Provider | undefined {
 }
 function supportsLogin(p: Provider | undefined): boolean {
   return typeof p?.signIn === 'function';
+}
+function supportsPayments(p: Provider | undefined): boolean {
+  return supportsLogin(p) && typeof p?.sendKaspa === 'function' && (p.capabilities as { paymentOutcomes?: unknown } | undefined)?.paymentOutcomes === true;
 }
 function requireLogin(p: Provider | undefined): Provider {
   if (!p) throw new GhostlinkError('UNAVAILABLE', 'Install Kasten from the Chrome Web Store, then reload this page.');
@@ -41,7 +45,7 @@ function addresses(value: unknown): string[] {
   return value;
 }
 
-/** Native Kasten login and mature balances on Mainnet/Testnet 10. Requires Kasten 0.2.0 and a top-level HTTPS page. */
+/** Native Kasten login, mature balances and wallet-managed payments on Mainnet/Testnet 10. HTTPS and 0.2.0 are required for login; payments require 0.3.0 / API 1.2.0. */
 export function kastenAdapter(): WalletAdapter {
   let lastAccount: WalletAccount | null = null;
   async function getAccount(): Promise<WalletAccount | null> {
@@ -65,7 +69,7 @@ export function kastenAdapter(): WalletAdapter {
     icon: new URL('./assets/kasten.png', import.meta.url).href,
     isAvailable: () => !!provider(),
     get capabilities(): WalletCapabilities {
-      return { messageSigning: false, transactionFormats: [], transfer: false, networkSwitching: false,
+      return { messageSigning: false, transactionFormats: [], transfer: supportsPayments(provider()), networkSwitching: false,
         authentication: supportsLogin(provider()) ? 'native' : 'unavailable', domainBinding: supportsLogin(provider()) ? 'conformance-tested' : 'unknown' };
     },
     getAccount,
@@ -88,7 +92,30 @@ export function kastenAdapter(): WalletAdapter {
       if (result?.message !== challenge.message || typeof result.signature !== 'string' || !/^[0-9a-f]{128}$/.test(result.signature)) throw new GhostlinkError('INVALID_SIGNATURE', 'Kasten returned an invalid login signature or changed the message.');
       return { message: challenge.message, signature: result.signature };
     },
-    async signMessage() { throw new GhostlinkError('UNSUPPORTED', 'Kasten supports native sign-in only through Ghostlink.'); },
+    async signMessage() { throw new GhostlinkError('UNSUPPORTED', 'Kasten does not support arbitrary message signing through Ghostlink. Use authenticate for native sign-in.'); },
+    async sendPayment(input, expected) {
+      const request = validatePayment(input);
+      supportedNetwork(expected.network);
+      const p = requireLogin(provider());
+      if (!supportsPayments(p)) throw new GhostlinkError('UNSUPPORTED', 'Update Kasten to 0.3.0 or later, then reload this page to make payments.');
+      const account = await getAccount();
+      if (!account || account.address !== expected.address || account.network !== expected.network) throw new GhostlinkError('ACCOUNT_CHANGED', 'Your Kasten account or network changed. Reconnect before making a payment.');
+      if (!request.toAddress.startsWith(expected.network === 'mainnet' ? 'kaspa:' : 'kaspatest:')) throw new GhostlinkError('NETWORK_MISMATCH', 'The recipient address must match this network.');
+      try {
+        return paymentIds(await (p.sendKaspa as Function).call(p, { address: request.toAddress, amountSompi: request.amountSompi.toString(), network: expected.network }));
+      } catch (error) {
+        // API 1.2 promises these errors occur before submission. All transport,
+        // runtime, malformed-result and unrecognized failures remain uncertain.
+        const code = (error as { code?: unknown } | null)?.code;
+        if (code === 4001) throw new GhostlinkError('USER_REJECTED', 'The payment was declined or cancelled before submission.');
+        if (code === 4100) throw new GhostlinkError('UNAUTHENTICATED', 'Unlock Kasten and reconnect before making a payment.');
+        if (code === 4901) throw new GhostlinkError('NETWORK_MISMATCH', 'Select the application network in Kasten, then reconnect.');
+        if (code === 4200) throw new GhostlinkError('UNSUPPORTED', 'Update Kasten and reload this page to make payments.');
+        if (code === -32600 || code === -32602) throw new GhostlinkError('INVALID_REQUEST', 'Kasten rejected the payment parameters. Check the recipient and amount.');
+        if (code === -32002 || code === -32005) throw new GhostlinkError('BUSY', 'Finish the pending request in Kasten before making a payment.');
+        throw unknownPayment();
+      }
+    },
     async getBalance() {
       const balance = await call(provider(), 'getBalance') as Record<string, unknown> | null;
       for (const key of ['mature', 'pending', 'outgoing']) {

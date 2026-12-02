@@ -443,3 +443,61 @@ describe('actual provider normalization', () => {
     await a.switchNetwork!('testnet-10'); expect(p.switchNetwork).toHaveBeenCalledWith('testnet-10');
   });
 });
+
+describe('wallet-managed payments', () => {
+  const ids = ['ab'.repeat(32), 'cd'.repeat(32)];
+  const request = { toAddress: account.address, amountSompi: 100000001n };
+  async function paymentFixture() {
+    const f = fixture(); f.adapter.sendPayment = vi.fn(async () => ids); await f.login(); return f;
+  }
+  it('returns an immutable receipt with every ID and no caller fee, while retaining the legacy API', async () => {
+    const f = await paymentFixture();
+    const receipt = await f.client.sendPayment(request);
+    expect(receipt).toEqual({ ...request, status: 'submitted', transactionIds: ids, network: account.network, fromAddress: account.address, walletId: 'test' });
+    expect(Object.isFrozen(receipt)).toBe(true); expect(Object.isFrozen(receipt.transactionIds)).toBe(true);
+    expect(f.adapter.sendPayment).toHaveBeenCalledExactlyOnceWith(request, account);
+    expect(f.client.getSnapshot()).toMatchObject({ payment: receipt, paymentPending: false, busy: false });
+    expect(await f.client.sendTransaction(request)).toBe('txid');
+  });
+  it.each([0n, -1n, 2870000000000000001n, 1.5, '1'])('rejects invalid amount %s without handing off', async amountSompi => {
+    const f = await paymentFixture(); await expect(f.client.sendPayment({ ...request, amountSompi } as any)).rejects.toMatchObject({ code: 'INVALID_REQUEST' }); expect(f.adapter.sendPayment).not.toHaveBeenCalled();
+  });
+  it('rejects fee overrides and the wrong recipient network before the wallet', async () => {
+    const f = await paymentFixture();
+    await expect(f.client.sendPayment({ ...request, priorityFeeSompi: 0n } as any)).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+    await expect(f.client.sendPayment({ ...request, toAddress: account.address.replace('kaspatest:', 'kaspa:') })).rejects.toMatchObject({ code: 'NETWORK_MISMATCH' });
+    expect(f.adapter.sendPayment).not.toHaveBeenCalled();
+  });
+  it('requires a current server session and live account', async () => {
+    const f = await paymentFixture(); f.auth.session.mockResolvedValue(null);
+    await expect(f.client.sendPayment(request)).rejects.toMatchObject({ code: 'UNAUTHENTICATED' }); expect(f.adapter.sendPayment).not.toHaveBeenCalled();
+  });
+  it('cancels a review before handoff and serializes wallet submissions', async () => {
+    const f = await paymentFixture(); const detach = f.client.attachUI();
+    const reviewed = f.client.sendPayment(request); const cancelled = expect(reviewed).rejects.toMatchObject({ code: 'CANCELLED' });
+    await vi.waitFor(() => expect(f.client.getSnapshot().request?.title).toBe('Review payment'));
+    f.client.close(); await cancelled; expect(f.adapter.sendPayment).not.toHaveBeenCalled(); detach();
+    const gate = deferred<readonly string[]>(); vi.mocked(f.adapter.sendPayment!).mockReturnValue(gate.promise);
+    const payment = f.client.sendPayment(request); await vi.waitFor(() => expect(f.adapter.sendPayment).toHaveBeenCalledOnce());
+    await expect(f.client.sendPayment(request)).rejects.toMatchObject({ code: 'BUSY' }); gate.resolve(ids); await payment;
+  });
+  it.each(['close', 'disconnect', 'destroy'] as const)('preserves the original receipt after %s during submission', async change => {
+    const f = await paymentFixture(); const gate = deferred<readonly string[]>(); vi.mocked(f.adapter.sendPayment!).mockReturnValue(gate.promise);
+    const payment = f.client.sendPayment(request); await vi.waitFor(() => expect(f.adapter.sendPayment).toHaveBeenCalledOnce());
+    await f.client[change](); gate.resolve(ids);
+    await expect(payment).resolves.toMatchObject({ transactionIds: ids, fromAddress: account.address, network: account.network });
+    expect(f.client.getSnapshot().payment).toBeNull(); expect(f.adapter.sendPayment).toHaveBeenCalledOnce();
+  });
+  it.each([[], ['bad'], [ids[0]!, ids[0]!], ['aa'.repeat(31)]].map(response => [response] as const))('treats malformed receipts as uncertain, without retrying', async response => {
+    const f = await paymentFixture(); vi.mocked(f.adapter.sendPayment!).mockResolvedValue(response);
+    await expect(f.client.sendPayment(request)).rejects.toMatchObject({ code: 'PAYMENT_OUTCOME_UNKNOWN' }); expect(f.adapter.sendPayment).toHaveBeenCalledOnce();
+  });
+  it.each([new Error('port closed'), new GhostlinkError('CANCELLED', 'late cancellation')])('does not call an interrupted submission a safe cancellation', async failure => {
+    const f = await paymentFixture(); vi.mocked(f.adapter.sendPayment!).mockRejectedValue(failure);
+    await expect(f.client.sendPayment(request)).rejects.toMatchObject({ code: 'PAYMENT_OUTCOME_UNKNOWN' }); expect(f.adapter.sendPayment).toHaveBeenCalledOnce();
+  });
+  it('retains explicit pre-submission rejection', async () => {
+    const f = await paymentFixture(); vi.mocked(f.adapter.sendPayment!).mockRejectedValue(new GhostlinkError('USER_REJECTED', 'Rejected before submission'));
+    await expect(f.client.sendPayment(request)).rejects.toMatchObject({ code: 'USER_REJECTED' }); expect(f.adapter.sendPayment).toHaveBeenCalledOnce();
+  });
+});

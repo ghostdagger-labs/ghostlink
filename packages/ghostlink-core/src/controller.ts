@@ -3,7 +3,8 @@ import { createAuthClient } from './auth-client.js';
 import { accountId, addressPrefix, isNetwork, formatKas, parseLoginMessage } from './protocol.js';
 import type { Network } from './protocol.js';
 import { GhostlinkError } from './types.js';
-import type { AuthSession, AuthTransport, AuthenticationListener, GhostlinkConfig, GhostlinkSnapshot, WalletAdapter, WalletAccount, TransactionRequest, TransferRequest } from './types.js';
+import { paymentIds, unknownPayment, validatePayment } from './payments.js';
+import type { AuthSession, AuthTransport, AuthenticationListener, GhostlinkConfig, GhostlinkSnapshot, WalletAdapter, WalletAccount, TransactionRequest, TransferRequest, PaymentRequest, PaymentResult } from './types.js';
 
 /** Framework-neutral controller. Construction is passive; providers own browser attachment. */
 export class Ghostlink {
@@ -44,7 +45,7 @@ export class Ghostlink {
     if (!isNetwork(network)) throw new Error('Unsupported network.');
     // Construction is passive, including adapter capability getters and discovery.
     // SSR and the first hydration render must observe the same initial snapshot.
-    this.state = Object.freeze({ initialization: 'idle', initializationError: null, open: false, step: 'choose', busy: false, network, walletId: null, account: null, connection: 'disconnected', authentication: 'unauthenticated', session: null, challenge: null, balance: null, error: null, revocationPending: false, wallets: [], request: null });
+    this.state = Object.freeze({ initialization: 'idle', initializationError: null, open: false, step: 'choose', busy: false, network, walletId: null, account: null, connection: 'disconnected', authentication: 'unauthenticated', session: null, challenge: null, balance: null, error: null, revocationPending: false, wallets: [], request: null, paymentPending: false, payment: null });
   }
   /** Read the current read-only snapshot. Its identity is stable until the next controller update. */
   getSnapshot = (): GhostlinkSnapshot => this.state;
@@ -162,12 +163,12 @@ export class Ghostlink {
     return a;
   }
   private check(epoch: number) { if (this.destroyed || epoch !== this.epoch) throw new GhostlinkError('CANCELLED', 'This request was cancelled.'); }
-  private async run<T>(operation: (epoch: number) => Promise<T>): Promise<T> {
+  private async run<T>(operation: (epoch: number) => Promise<T>, preserveReceipt = false): Promise<T> {
     if (this.destroyed) throw new GhostlinkError('CANCELLED', 'Ghostlink has been destroyed.');
     if (this.locked) throw new GhostlinkError('BUSY', 'Finish or reject the pending request in your wallet first.');
     this.locked = true; const epoch = ++this.epoch;
     this.patch({ busy: true, error: null });
-    try { const result = await operation(epoch); this.check(epoch); return result; }
+    try { const result = await operation(epoch); if (!preserveReceipt) this.check(epoch); return result; }
     catch (e) {
       const error = e instanceof GhostlinkError ? e : new GhostlinkError('SERVER_ERROR', 'The request could not be completed. Please try again.');
       if (epoch === this.epoch && error.code !== 'CANCELLED') this.patch({ step: 'error', error: { code: error.code, message: error.message }, authentication: this.state.session ? 'authenticated' : 'unauthenticated' });
@@ -181,7 +182,7 @@ export class Ghostlink {
       await this.finishRevocation(); this.check(epoch);
       if (this.state.session) { await this.auth.logout(); this.check(epoch); this.channel?.postMessage('invalidate'); }
       this.unsubscribeWallet?.(); this.unsubscribeWallet = undefined;
-      this.patch({ open: true, walletId, account: null, session: null, challenge: null, balance: null, connection: 'disconnected', authentication: 'unauthenticated' });
+      this.patch({ open: true, walletId, payment: null, account: null, session: null, challenge: null, balance: null, connection: 'disconnected', authentication: 'unauthenticated' });
       const a = this.adapter();
       if (a.kind === 'manual') { this.patch({ step: 'address', connection: 'manual' }); return; }
       if (!a.isAvailable()) throw new GhostlinkError('UNAVAILABLE', `Install ${a.name}, then return to connect.`);
@@ -361,7 +362,7 @@ export class Ghostlink {
   private async invalidate(broadcast: boolean) {
     this.epoch++; this.unsubscribeWallet?.(); this.unsubscribeWallet = undefined;
     this.review?.reject(new GhostlinkError('CANCELLED', 'This request was cancelled.')); this.review = null;
-    this.patch({ initialization: 'ready', initializationError: null, session: null, account: null, challenge: null, request: null, balance: null, authentication: 'unauthenticated', connection: 'disconnected', step: 'choose' });
+    this.patch({ initialization: 'ready', initializationError: null, session: null, account: null, challenge: null, request: null, payment: null, balance: null, authentication: 'unauthenticated', connection: 'disconnected', step: 'choose' });
     if (broadcast) this.channel?.postMessage('invalidate');
     await this.revoke();
   }
@@ -407,13 +408,39 @@ export class Ghostlink {
   }); };
   /** Request approval to sign and broadcast a transfer; returns its transaction ID. Requires an authenticated live wallet with transfer capability. Amounts and priority fees are bigint sompi. */
   sendTransaction = (input: TransferRequest) => { const request = Object.freeze({ ...input }); return this.signing(async (a, epoch) => {
-    if (!a.sendTransaction || !a.capabilities.transfer) throw new GhostlinkError('UNSUPPORTED', 'This wallet does not support automated transfers.');
+    if (!a.sendTransaction || !a.capabilities.transfer) throw new GhostlinkError('UNSUPPORTED', a.id === 'kasten' ? 'Use sendPayment for Kasten payments with wallet-managed fees and all transaction IDs.' : 'This wallet does not support automated transfers.');
     if (typeof request.amountSompi !== 'bigint' || (request.priorityFeeSompi !== undefined && typeof request.priorityFeeSompi !== 'bigint') || request.amountSompi <= 0n || (request.priorityFeeSompi ?? 0n) < 0n) throw new GhostlinkError('INVALID_REQUEST', 'Enter a positive transfer amount and a nonnegative fee.');
     try { accountId(request.toAddress, this.state.network); } catch { throw new GhostlinkError('NETWORK_MISMATCH', 'The recipient address must match this network.'); }
     await this.reviewRequest('Confirm transfer', `Network: ${this.state.network}\nTo: ${request.toAddress}\nAmount: ${formatKas(request.amountSompi)} KAS\nPriority fee: ${formatKas(request.priorityFeeSompi ?? 0n)} KAS\n\nThe wallet displays the final network fee. Approving in your wallet will sign and broadcast this transfer.`); this.check(epoch);
     await this.checkAccount(epoch);
     return a.sendTransaction(request);
   }); };
+  /** Pay KAS with wallet-managed fees and return all submitted transaction IDs. Requires login and a matching live account. Never auto-retries; PAYMENT_OUTCOME_UNKNOWN means inspect wallet Activity before sending again. A known receipt survives account changes, closing, and teardown. */
+  sendPayment = (input: PaymentRequest): Promise<PaymentResult> => this.run(async epoch => {
+    const request = validatePayment(input);
+    if (!this.state.session || this.state.connection !== 'connected') throw new GhostlinkError('UNSUPPORTED', 'Payments require an authenticated live wallet connection.');
+    const session = await this.auth.session(); this.check(epoch);
+    if (!session || session.address !== this.state.account?.address || session.network !== this.state.network) { await this.invalidate(true); throw new GhostlinkError('UNAUTHENTICATED', 'Your application session expired. Connect again.'); }
+    this.patch({ session, payment: null });
+    await this.checkAccount(epoch);
+    const a = this.adapter(), account = Object.freeze({ ...this.state.account! });
+    if (!a.capabilities.transfer || (!a.sendPayment && !a.sendTransaction)) throw new GhostlinkError('UNSUPPORTED', a.id === 'kasten' ? 'Update Kasten to 0.3.0 or later, then reload this page to make payments.' : 'This wallet does not support payments.');
+    try { accountId(request.toAddress, account.network); } catch { throw new GhostlinkError('NETWORK_MISMATCH', 'The recipient address must match the authenticated network.'); }
+    await this.reviewRequest('Review payment', `Network: ${account.network}\nFrom: ${account.address}\nTo: ${request.toAddress}\nAmount: ${formatKas(request.amountSompi)} KAS\n\nFee calculated in ${a.name}. Review the final fee in your wallet. Approval signs and broadcasts this payment.`);
+    this.check(epoch); await this.checkAccount(epoch); this.check(epoch);
+    this.patch({ paymentPending: true, step: 'connecting', request: null });
+    try {
+      const ids = a.sendPayment ? await a.sendPayment(request, account) : [await a.sendTransaction!({ ...request, priorityFeeSompi: 0n })];
+      const payment: PaymentResult = Object.freeze({ ...request, status: 'submitted', transactionIds: paymentIds(ids), network: account.network, fromAddress: account.address, walletId: a.id });
+      // Broadcast is irreversible: lifecycle changes must not discard a known receipt
+      // or attach it to a different session. The original caller always receives it.
+      if (!this.destroyed && epoch === this.epoch) { this.patch({ payment, step: 'connected', request: null }); void this.refreshBalance(); }
+      return payment;
+    } catch (error) {
+      if (a.sendPayment && error instanceof GhostlinkError && ['USER_REJECTED', 'INVALID_REQUEST', 'UNAUTHENTICATED', 'UNSUPPORTED', 'UNAVAILABLE', 'NETWORK_MISMATCH', 'ACCOUNT_CHANGED', 'BUSY', 'PAYMENT_OUTCOME_UNKNOWN'].includes(error.code)) throw error;
+      throw unknownPayment();
+    } finally { this.patch({ paymentPending: false }); }
+  }, true);
   /** Permanently retire this client and clear subscriptions/browser resources. Idempotent; preserves established backend sessions but cancels unfinished logins. Use the release function from attach() for reusable lifecycles, including React effect cleanup. */
   destroy() {
     if (this.destroyed) return;

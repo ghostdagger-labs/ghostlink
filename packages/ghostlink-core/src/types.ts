@@ -1,7 +1,7 @@
 import type { Network, ChainId } from './protocol.js';
 
 /** Machine-readable operation failure. Use the code for branching and message for display. */
-export type ErrorCode = 'USER_REJECTED' | 'UNAVAILABLE' | 'UNSUPPORTED' | 'NETWORK_MISMATCH' | 'ACCOUNT_CHANGED' | 'BUSY' | 'CANCELLED' | 'EXPIRED' | 'INVALID_SIGNATURE' | 'SERVER_ERROR' | 'INVALID_REQUEST' | 'UNAUTHENTICATED';
+export type ErrorCode = 'USER_REJECTED' | 'UNAVAILABLE' | 'UNSUPPORTED' | 'NETWORK_MISMATCH' | 'ACCOUNT_CHANGED' | 'BUSY' | 'CANCELLED' | 'EXPIRED' | 'INVALID_SIGNATURE' | 'SERVER_ERROR' | 'INVALID_REQUEST' | 'UNAUTHENTICATED' | 'PAYMENT_OUTCOME_UNKNOWN';
 /** A typed wallet/controller failure. Cancellation and user rejection are expected outcomes. */
 export class GhostlinkError extends Error {
   constructor(public readonly code: ErrorCode, message: string) { super(message); this.name = 'GhostlinkError'; }
@@ -36,6 +36,24 @@ export interface TransferRequest {
   amountSompi: bigint;
   /** Nonnegative additional priority fee in sompi. Defaults to 0n; the wallet computes the final fee. */
   priorityFeeSompi?: bigint;
+}
+/** One-time KAS payment. The wallet calculates and displays the final fee. */
+export interface PaymentRequest {
+  /** Full recipient address on the authenticated network. */
+  toAddress: string;
+  /** Positive exact bigint sompi. Use parseKasAmount for decimal input. */
+  amountSompi: bigint;
+}
+/** Immutable wallet-reported submission receipt, not proof of network acceptance or confirmation. Preserve it even if the connection changes. */
+export interface PaymentResult {
+  readonly status: 'submitted';
+  /** Every transaction ID reported by the wallet, including any intermediate transactions. */
+  readonly transactionIds: readonly string[];
+  readonly network: Network;
+  readonly walletId: string;
+  readonly fromAddress: string;
+  readonly toAddress: string;
+  readonly amountSompi: bigint;
 }
 /** Runtime capability hints, not proof of wallet identity or real-wallet certification. */
 export interface WalletCapabilities {
@@ -82,6 +100,8 @@ export interface WalletAdapter {
   signTransaction?(request: TransactionRequest): Promise<string>;
   /** Request approval to sign and broadcast a transfer; return its transaction ID. */
   sendTransaction?(request: TransferRequest): Promise<string>;
+  /** Wallet-managed fees; return every submitted transaction ID. Recheck the supplied authorized account before prompting. Never retry an uncertain broadcast. */
+  sendPayment?(request: PaymentRequest, account: Readonly<WalletAccount>): Promise<readonly string[]>;
   /** Read balance in bigint sompi; 100,000,000 sompi = 1 KAS. */
   getBalance?(): Promise<bigint>;
   /** Release wallet connectivity if supported; server session revocation is handled separately. */
@@ -178,6 +198,10 @@ export interface GhostlinkSnapshot {
   readonly wallets: readonly WalletDescriptor[];
   /** Active application wallet-request review, or null outside that review. */
   readonly request: Readonly<{ title: string; message: string }> | null;
+  /** Payment request handed to the wallet. Closing this UI cannot cancel a broadcast. */
+  readonly paymentPending: boolean;
+  /** Latest submission receipt for this connection; no secrets or confirmation claim. Also returned by sendPayment, even after lifecycle cancellation. */
+  readonly payment: Readonly<PaymentResult> | null;
 }
 /** Read-only discovered wallet metadata; use client operations instead of editing this view. */
 export interface WalletDescriptor {

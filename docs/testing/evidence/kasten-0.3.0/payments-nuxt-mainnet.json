@@ -1,0 +1,24 @@
+{
+  "framework": "nuxt",
+  "network": "mainnet",
+  "address": "kaspa:qrrvtg9nd4ejztfslqtrep68cmadky0tqt9r6r7r99pyqj992tpgxz245ue9g",
+  "extensionVersion": "0.3.0",
+  "providerVersion": "1.2.0",
+  "releaseSha256": "3efbc87ea3b8add83e85454627230897332ee7ac6efc49647b35e03a0bee9036",
+  "distribution": "exact unpublished Chrome candidate ZIP loaded unpacked in an isolated Chromium profile",
+  "browser": "159.0.8154.6",
+  "testedAt": "2026-12-02T17:56:16.588Z",
+  "fundedPayment": "not run",
+  "checks": [
+    "HTTPS provider discovery",
+    "separate connection and login approvals",
+    "rejection leaves API 401",
+    "real SDK signature accepted by unchanged server verifier",
+    "protected API 200",
+    "mature bigint balance",
+    "rotated address grant retained",
+    "reload and balance restoration",
+    "logout and API 401",
+    "disconnect revokes site grant"
+  ]
+}
