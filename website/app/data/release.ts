@@ -1,4 +1,4 @@
-// Prepared beta.4 candidate. Publish these package links only after human approval and registry verification.
+// Published beta.4; approved archives and anonymous registry consumers verified.
 export const releaseVersion = '0.1.0-beta.4';
 export const repositoryUrl = 'https://github.com/ghostdagger-labs/ghostlink';
 export const guideUrl = (name: string) => `/docs/${name}`;

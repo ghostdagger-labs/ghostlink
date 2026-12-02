@@ -114,10 +114,10 @@
       "connection": "requestAccounts(); getAccounts() is silent",
       "signing": "signIn({ message })",
       "formats": [],
-      "transfer": null,
+      "transfer": "sendKaspa (requires paymentOutcomes)",
       "networkSwitching": "manual selection and reconnection",
       "balance": "mature decimal sompi converted directly to bigint",
-      "source": "https://github.com/ghostdagger-labs/kaspa-wallet/tree/db9f524d7dbe8b916640118985b3c14c97eb9b8c",
+      "source": "https://github.com/ghostdagger-labs/kaspa-wallet/tree/38d7c0dc21ea9ac75e683146c2383eccf94468bc",
       "storeUrl": "https://chromewebstore.google.com/detail/kasten-%E2%80%94-kaspa-wallet/lahpnjkpkmpnoiamcciajffkgpjgjfoi",
       "networks": [
         "mainnet",
@@ -157,9 +157,9 @@
         "userDevCheck": "Maintainer confirmed connection, sign-in and protected API 200 in Brave on 2026-12-01",
         "testnetTransactions": []
       },
-      "releaseStatus": "Production-artifact interoperability verified; Google review and Store-delivery verification outstanding; Ghostlink publication requires separate human approval",
+      "releaseStatus": "Ghostlink beta.4 published after approval; Kasten 0.2.0 public delivery verified byte-for-byte; Kasten 0.3.0 submitted for Google review and Store-delivery verification remains outstanding",
       "payments": {
-        "extension": "0.3.0 (unpublished candidate)",
+        "extension": "0.3.0 (submitted for Google review)",
         "provider": "1.2.0",
         "method": "sendKaspa",
         "ghostlink": "sendPayment",
@@ -171,8 +171,10 @@
         "fundedTestnet10": "Three human-approved payments accepted on 2026-12-02: 1 KAS self-transfer, 3 KAS to a second account, 1 KAS return after rotation/reopen; independently verified total fees 0.007226 KAS and final balance 4999.992774 KAS. Cancellation/session cases passed; mid-broadcast interruption covered by automated fault injection only.",
         "fundedEvidence": "evidence/kasten-0.3.0/funded-followup.json",
         "mainnetPayment": "not run; separate human approval required",
-        "publication": "not approved",
-        "releaseZipSha256": "311d6ab84ad1cfd304400cf00b2e176d2742cb4709802a6170f2cb88efa3b7ec"
+        "publication": "Approved on 2026-12-02; Ghostlink beta.4 published; Kasten 0.3.0 pending Google review with automatic publication enabled",
+        "releaseZipSha256": "311d6ab84ad1cfd304400cf00b2e176d2742cb4709802a6170f2cb88efa3b7ec",
+        "sourceRevision": "38d7c0dc21ea9ac75e683146c2383eccf94468bc",
+        "frameworkEvidence": "evidence/kasten-0.3.0/final/"
       }
     },
     {

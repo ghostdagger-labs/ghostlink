@@ -2,7 +2,7 @@
 
 Source: `ghostdagger-labs/ghostlink` on GitHub. Registry: `https://registry.npmjs.org/`. npm organization: `ghostdagger`. The first public version is **0.1.0-beta.1**, published on 2026-11-20. Its source is tagged `sdk-v0.1.0-beta.1` at commit `936d8c97c71ed23c7679d6497dca8123210b6e98`.
 
-The current public beta is **0.1.0-beta.3**, published on 2026-12-01 (America/Denver), adding native Kasten login and balances. Its source is tagged `sdk-v0.1.0-beta.3` at commit `25efae6e8cf8e8b44cd340314257926d76b3ab84`. All four packages were published through GitHub Actions trusted publishing and passed anonymous npm/pnpm consumer checks. Both `candidate` and `beta` point to `0.1.0-beta.3`; `latest` remains `0.1.0-beta.1`. See the [publication record](0.1.0-beta.3-publication.md) for artifact and interoperability evidence.
+The current public beta is **0.1.0-beta.4**, published on 2026-12-02 (America/Denver), adding native KAS wallet payments with wallet-managed fees. Its source is tagged `sdk-v0.1.0-beta.4` at commit `e9eb0b984df551c40437b6d92dba730a6d92a50c`. All four packages were published through GitHub Actions trusted publishing and passed anonymous npm/pnpm consumer checks. `candidate`, `beta` and `latest` all point to `0.1.0-beta.4`; the maintainer separately approved advancing `latest` after publication. See the [publication record](0.1.0-beta.4-publication.md) for artifact and interoperability evidence.
 
 | Package | Role |
 | --- | --- |
@@ -48,7 +48,7 @@ To test existing archives without repacking:
 ```sh
 pnpm check:package --artifacts artifacts --manager both
 pnpm check:guides --artifacts artifacts
-pnpm release:verify --version 0.1.0-beta.3
+pnpm release:verify --version 0.1.0-beta.4
 ```
 
 The guide checker asserts that the documented npm versions match the release, then substitutes the verified local archives for dependency resolution. Application source comes from the guides. Archive consumers use local overrides; registry consumers use exact published versions with **no dependency overrides and no npm/GitHub credentials**, with fresh npm caches and pnpm stores. Registry verification waits for public install metadata and tarball availability, and checks the downloaded tarball hashes. npm may accept a publish before these endpoints are ready; authentication failures and integrity mismatches still fail immediately.
@@ -63,7 +63,9 @@ The macOS verification job runs the workspace checks, browser and website suites
 
 For a package’s very first publication, npm also assigns `latest`, even when `--tag=candidate` is supplied, and rejects removal of `latest` while published versions exist. The bootstrap therefore assigned both `beta` and `latest` to `0.1.0-beta.1`. Subsequent betas advance `beta` and preserve `latest`. Use explicit beta or version specifiers, and inspect all tags after publication. Later prereleases must preserve any existing stable `latest` version.
 
-The first release requires the bootstrap below. Subsequent releases use `publish: true` after all prerequisites and npm trusted publishers are configured. Only the publishing job receives `id-token: write`; no npm write token is stored in GitHub.
+To advance `latest` for an already-published release after explicit human approval, dispatch this same workflow from the reviewed workflow branch with the existing `version`, `publish: false` and `promote_latest: true`. The tag-only job checks out `sdk-vVERSION`, downloads the GitHub release artifacts, verifies their source and archive integrity against anonymous npm downloads, and requires the coordinated candidate/prerelease tags before changing all four `latest` tags through trusted publishing. It does not rebuild or republish packages, and refuses to replace a stable `latest` with a prerelease. Inspect all tags after completion. The maintainer approved this operation for beta.4 on December 2, 2026. Normal prerelease publication still preserves `latest`.
+
+The first release requires the bootstrap below. Subsequent releases use `publish: true` after all prerequisites and npm trusted publishers are configured. Only the publishing and approved tag-promotion jobs receive `id-token: write`; no npm write token is stored in GitHub.
 
 ## One-time npm bootstrap
 
@@ -107,14 +109,14 @@ GitHub Actions trusted publishers use the label `Ghostlink SDK releases` and the
 | Environment | `npm-release` |
 | Allowed actions | Allow direct `npm publish` **and** `npm dist-tag` |
 
-The workflow pins npm 11.21.3 to support OIDC for both publication and tag management. npm also grants `npm stage publish` automatically. The original connections created on 2026-11-20 expired without publication. All four were recreated on 2026-11-22 and **validated by the successful beta.2 publications and reused for beta.3**. npm's public metadata identifies GitHub as the trusted publisher for every package; each provenance statement identifies the release tag, workflow, source commit and tested archive digest.
+The workflow pins npm 11.21.3 to support OIDC for both publication and tag management. npm also grants `npm stage publish` automatically. The original connections created on 2026-11-20 expired without publication. All four were recreated on 2026-11-22 and **validated by the successful beta.2 publications and reused for beta.3 and beta.4**. npm's public metadata identifies GitHub as the trusted publisher for every package; each provenance statement identifies the release tag, workflow, source commit and tested archive digest.
 
 | Package settings | Validated version |
 | --- | --- |
-| [Core](https://www.npmjs.com/package/@ghostdagger/ghostlink-core/access) | `0.1.0-beta.3` |
-| [Server](https://www.npmjs.com/package/@ghostdagger/ghostlink-server/access) | `0.1.0-beta.3` |
-| [React](https://www.npmjs.com/package/@ghostdagger/ghostlink-react/access) | `0.1.0-beta.3` |
-| [Vue](https://www.npmjs.com/package/@ghostdagger/ghostlink-vue/access) | `0.1.0-beta.3` |
+| [Core](https://www.npmjs.com/package/@ghostdagger/ghostlink-core/access) | `0.1.0-beta.4` |
+| [Server](https://www.npmjs.com/package/@ghostdagger/ghostlink-server/access) | `0.1.0-beta.4` |
+| [React](https://www.npmjs.com/package/@ghostdagger/ghostlink-react/access) | `0.1.0-beta.4` |
+| [Vue](https://www.npmjs.com/package/@ghostdagger/ghostlink-vue/access) | `0.1.0-beta.4` |
 
 New configurations expire if not validated within two days of creation; recreate any expired connection near the next release using the settings above and check its new deadline in npm. Saving a connection alone does not validate the workflow. Existing versions must not be republished merely to exercise OIDC. After a successful trusted publication, restrict token-based publishing according to the organization's policy.
 
