@@ -12,6 +12,11 @@ on:
         required: true
         type: boolean
         default: false
+      promote_latest:
+        description: 'After explicit approval, make an already-published release latest (publish must be false)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,6 +27,7 @@ concurrency:
 
 jobs:
   postgres:
+    if: '!inputs.promote_latest'
     uses: ./.github/workflows/postgres.yml
 
   verify:
@@ -75,7 +81,7 @@ jobs:
           path: test-results/
 
   publish:
-    if: inputs.publish
+    if: inputs.publish && !inputs.promote_latest
     needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -109,3 +115,74 @@ jobs:
         run: node tools/check-packages.mjs --artifacts artifacts --registry-version "$SDK_VERSION" --manager both
       - name: Promote all packages only after registry checks pass
         run: node tools/release.mjs --mode promote --version "$SDK_VERSION"
+
+  promote-latest:
+    if: inputs.promote_latest && !inputs.publish && github.repository == 'ghostdagger-labs/ghostlink'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm-release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      SDK_VERSION: ${{ inputs.version }}
+    steps:
+      - name: Validate the existing release version
+        run: '[[ "$SDK_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]'
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: refs/tags/sdk-v${{ inputs.version }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .node-version
+          registry-url: https://registry.npmjs.org
+      - run: npm install --global npm@11.21.3
+      - name: Download the previously published release artifacts
+        run: gh release download "sdk-v$SDK_VERSION" --dir artifacts --pattern '*.tgz' --pattern release.json --pattern SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Verify source, archives and anonymous registry bytes before changing tags
+        run: node tools/release.mjs --mode registry --version "$SDK_VERSION"
+      - name: Promote latest through trusted publishing and verify all four tags
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          import { setTimeout as delay } from 'node:timers/promises';
+          const release = JSON.parse(readFileSync('artifacts/release.json', 'utf8'));
+          assert.equal(release.dirty, false);
+          const registry = 'https://registry.npmjs.org/';
+          async function tags(name) {
+            const response = await fetch(`${registry}-/package/${name.replace('/', '%2f')}/dist-tags`, {
+              headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(30000),
+            });
+            assert(response.ok, `Tag lookup failed: ${name}: ${response.status}`);
+            return response.json();
+          }
+          // Check the complete coordinated release before the first mutation.
+          for (const pkg of release.packages) {
+            const current = await tags(pkg.name);
+            assert.equal(current.candidate, release.version);
+            const channel = release.version.match(/-(alpha|beta|rc)\./)?.[1];
+            if (channel) {
+              assert.equal(current[channel], release.version);
+              assert(!current.latest || /-(alpha|beta|rc)\./.test(current.latest), 'Do not replace a stable latest with a prerelease');
+            }
+            console.log(`${pkg.name}: latest ${current.latest} -> ${release.version}`);
+          }
+          for (const pkg of release.packages) execFileSync('npm', [
+            'dist-tag', 'add', `${pkg.name}@${release.version}`, 'latest', `--registry=${registry}`,
+          ], { stdio: 'inherit' });
+          for (const pkg of release.packages) {
+            let current;
+            for (let attempt = 0; attempt < 20; attempt++) {
+              current = await tags(pkg.name);
+              if (current.latest === release.version) break;
+              await delay(3000);
+            }
+            assert.equal(current.latest, release.version, `${pkg.name}: latest propagation failed`);
+            console.log(`${pkg.name}: verified ${JSON.stringify(current)}`);
+          }
+          NODE
