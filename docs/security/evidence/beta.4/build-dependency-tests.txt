@@ -1,0 +1,65 @@
+packing lib/fixture.node
+[info] package Binary staged at "build/stage/fixture.tgz"
+[info] install unpacking [lib/fixture.node]
+[info] validate skipping validation since host platform/arch (darwin/arm64) does not match target (darwin/fixture-archive-only)
+[ghostlink-build-fixture] Package appears valid
+✔ patched dependency preserves native binary lookup and tar package/testpackage round trip (17.995ms)
+[info] check checked for "/var/folders/0k/nr4xpwb957j_db8sfltb9wv00000gp/T/ghostlink-build-dependency-Rrm63M/lib/fixture.node" (not found)
+[info] Found local file to extract from /var/folders/0k/nr4xpwb957j_db8sfltb9wv00000gp/T/ghostlink-build-dependency-Rrm63M/fixture.tgz
+[info] install unpacking lib/
+[info] install unpacking lib/fixture.node
+[info] tarball done parsing tarball
+[ghostlink-build-fixture] Success: "/var/folders/0k/nr4xpwb957j_db8sfltb9wv00000gp/T/ghostlink-build-dependency-Rrm63M/lib/fixture.node" is installed via remote
+✔ local archive installation waits until every file is written (15.775542ms)
+[info] check checked for "/var/folders/0k/nr4xpwb957j_db8sfltb9wv00000gp/T/ghostlink-build-dependency-7Zj9Ej/lib/fixture.node" (not found)
+[log] GET https://fixtures.invalid/fixture.tgz
+[info] install unpacking lib/
+[info] install unpacking lib/fixture.node
+[info] extracted file count: 2
+[ghostlink-build-fixture] Success: "/var/folders/0k/nr4xpwb957j_db8sfltb9wv00000gp/T/ghostlink-build-dependency-7Zj9Ej/lib/fixture.node" is installed via remote
+✔ download installation consumes the response stream before successful completion (6.413333ms)
+[info] check checked for "/var/folders/0k/nr4xpwb957j_db8sfltb9wv00000gp/T/ghostlink-build-dependency-MjxqCp/lib/fixture.node" (not found)
+[log] GET https://fixtures.invalid/fixture.tgz
+[error] install fixture stream interrupted
+✔ download extraction reports stream failure without successful completion or fallback (3.270416ms)
+[info] check checked for "/var/folders/0k/nr4xpwb957j_db8sfltb9wv00000gp/T/ghostlink-build-dependency-xhIfOr/lib/fixture.node" (not found)
+[log] GET https://fixtures.invalid/fixture.tgz
+[info] install Received 403 Forbidden - attempting authenticated download
+[info] install Attempting authenticated S3 download
+[info] install Downloading from S3: fixture fixture.tgz
+[info] install Authenticated download successful, extracting...
+[info] install unpacking lib/
+[info] install unpacking lib/fixture.node
+[info] install extracted file count: 2
+[ghostlink-build-fixture] Success: "/var/folders/0k/nr4xpwb957j_db8sfltb9wv00000gp/T/ghostlink-build-dependency-xhIfOr/lib/fixture.node" is installed via remote
+✔ authenticated download uses the same awaited extraction contract (6.603125ms)
+[info] check checked for "/var/folders/0k/nr4xpwb957j_db8sfltb9wv00000gp/T/ghostlink-build-dependency-hyqeEh/lib/fixture.node" (not found)
+[info] Found local file to extract from /var/folders/0k/nr4xpwb957j_db8sfltb9wv00000gp/T/ghostlink-build-dependency-hyqeEh/fixture.tgz
+✔ local malformed archive reports an error once (2.906ms)
+Waiting for npm install metadata and tarballs: @ghostdagger/ghostlink-core
+✔ release channels require canonical versions and cannot inject command arguments (1.104167ms)
+✔ all packages share the owner, registry, public access, MIT license and exact core version (1.750916ms)
+✔ archive checks require entry points and reject configuration, traversal and duplicates (0.404917ms)
+✔ downloaded artifacts must match the source revision, expected filenames and archive hashes (2.885542ms)
+✔ publication rejects dirty artifacts, forks, branches and mismatched tags (0.193125ms)
+✔ registry verification checks exact archive integrity and refuses deprecated versions (0.090375ms)
+✔ only an explicit registry 404 permits publishing; partial releases and network errors stop it (8.282875ms)
+Waiting for npm install metadata and tarballs: @ghostdagger/ghostlink-core
+Waiting for npm install metadata and tarballs: @ghostdagger/ghostlink-core
+Waiting for npm install metadata and tarballs: @ghostdagger/ghostlink-core
+✔ registry verification waits for install metadata after npm accepts a publication (5.0185ms)
+✔ registry verification rejects tampered downloads and unexpected tarball origins (0.870833ms)
+Waiting for npm beta tags: @ghostdagger/ghostlink-core, @ghostdagger/ghostlink-server, @ghostdagger/ghostlink-react, @ghostdagger/ghostlink-vue
+✔ registry propagation retries are bounded and never conceal bad archives or access failures (1.061167ms)
+Waiting for npm beta tags: @ghostdagger/ghostlink-core
+✔ tag verification waits for every package to reach the release channel without depending on npm CLI output (0.613042ms)
+✔ tag verification uses the requested channel and bounds stale-tag retries (1.665875ms)
+✔ tag verification fails immediately on access, network, and malformed-response errors (0.306458ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 111.129334

@@ -7,6 +7,9 @@ packages:
 allowBuilds:
   esbuild: true
 
+minimumReleaseAgeExclude:
+  - tar@8.1.0
+
 # Archiver 8 still requests readdir-glob 3 with vulnerable minimatch 10.
 # Version 4 only changes minimatch and raises the Node minimum to 20; we use 24.
 # Remove when archiver adopts readdir-glob 4 (GHSA-g3hv-75wg-m249).
@@ -18,10 +21,9 @@ overrides:
   'cross-spawn@7': 7.1.0
   'node-forge@1': 1.4.4
   'terser@5': 5.51.3
+  # The checked-in node-pre-gyp patch adapts its installer/packager to tar 8.
+  # Remove together when upstream adopts the fixed API. See dependencies-beta.4.md.
+  '@mapbox/node-pre-gyp@2.0.3>tar': 8.1.0
 
-# Build tracing uses node-pre-gyp.find(), never tar's affected UnpackSync API.
-# Explicit beta.3 release-review exception; see docs/security/dependencies-beta.3.md.
-# Remove when node-pre-gyp supports a compatible fixed tar release.
-auditConfig:
-  ignoreGhsas:
-    - GHSA-25mm-r35j-6hgm
+patchedDependencies:
+  '@mapbox/node-pre-gyp@2.0.3': patches/@mapbox__node-pre-gyp@2.0.3.patch
