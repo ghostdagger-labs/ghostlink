@@ -2,7 +2,7 @@
 
 Source: `ghostdagger-labs/ghostlink` on GitHub. Registry: `https://registry.npmjs.org/`. npm organization: `ghostdagger`. The first public version is **0.1.0-beta.1**, published on 2026-11-20. Its source is tagged `sdk-v0.1.0-beta.1` at commit `936d8c97c71ed23c7679d6497dca8123210b6e98`.
 
-The current public beta is **0.1.0-beta.2**, published on 2026-11-22 (America/Denver), adding Postgres/Neon storage, dedicated server/storage entry points and the Vercel example. Its source is tagged `sdk-v0.1.0-beta.2` at commit `cb62f0b7205072e85a3b69cdcf1da2e6bd4d35e5`. All four packages were published through GitHub Actions trusted publishing and passed anonymous npm/pnpm consumer checks. Both `candidate` and `beta` point to `0.1.0-beta.2`; `latest` remains `0.1.0-beta.1`.
+The current public beta is **0.1.0-beta.3**, published on 2026-12-01 (America/Denver), adding native Kasten login and balances. Its source is tagged `sdk-v0.1.0-beta.3` at commit `25efae6e8cf8e8b44cd340314257926d76b3ab84`. All four packages were published through GitHub Actions trusted publishing and passed anonymous npm/pnpm consumer checks. Both `candidate` and `beta` point to `0.1.0-beta.3`; `latest` remains `0.1.0-beta.1`. See the [publication record](0.1.0-beta.3-publication.md) for artifact and interoperability evidence.
 
 | Package | Role |
 | --- | --- |
@@ -48,7 +48,7 @@ To test existing archives without repacking:
 ```sh
 pnpm check:package --artifacts artifacts --manager both
 pnpm check:guides --artifacts artifacts
-pnpm release:verify --version 0.1.0-beta.2
+pnpm release:verify --version 0.1.0-beta.3
 ```
 
 The guide checker asserts that the documented npm versions match the release, then substitutes the verified local archives for dependency resolution. Application source comes from the guides. Archive consumers use local overrides; registry consumers use exact published versions with **no dependency overrides and no npm/GitHub credentials**, with fresh npm caches and pnpm stores. Registry verification waits for public install metadata and tarball availability, and checks the downloaded tarball hashes. npm may accept a publish before these endpoints are ready; authentication failures and integrity mismatches still fail immediately.
@@ -107,14 +107,14 @@ GitHub Actions trusted publishers use the label `Ghostlink SDK releases` and the
 | Environment | `npm-release` |
 | Allowed actions | Allow direct `npm publish` **and** `npm dist-tag` |
 
-The workflow pins npm 11.21.3 to support OIDC for both publication and tag management. npm also grants `npm stage publish` automatically. The original connections created on 2026-11-20 expired without publication. All four were recreated on 2026-11-22 and **validated by the successful beta.2 publications**. npm's public metadata identifies GitHub as the trusted publisher for every package; each provenance statement identifies the release tag, workflow, source commit and tested archive digest.
+The workflow pins npm 11.21.3 to support OIDC for both publication and tag management. npm also grants `npm stage publish` automatically. The original connections created on 2026-11-20 expired without publication. All four were recreated on 2026-11-22 and **validated by the successful beta.2 publications and reused for beta.3**. npm's public metadata identifies GitHub as the trusted publisher for every package; each provenance statement identifies the release tag, workflow, source commit and tested archive digest.
 
 | Package settings | Validated version |
 | --- | --- |
-| [Core](https://www.npmjs.com/package/@ghostdagger/ghostlink-core/access) | `0.1.0-beta.2` |
-| [Server](https://www.npmjs.com/package/@ghostdagger/ghostlink-server/access) | `0.1.0-beta.2` |
-| [React](https://www.npmjs.com/package/@ghostdagger/ghostlink-react/access) | `0.1.0-beta.2` |
-| [Vue](https://www.npmjs.com/package/@ghostdagger/ghostlink-vue/access) | `0.1.0-beta.2` |
+| [Core](https://www.npmjs.com/package/@ghostdagger/ghostlink-core/access) | `0.1.0-beta.3` |
+| [Server](https://www.npmjs.com/package/@ghostdagger/ghostlink-server/access) | `0.1.0-beta.3` |
+| [React](https://www.npmjs.com/package/@ghostdagger/ghostlink-react/access) | `0.1.0-beta.3` |
+| [Vue](https://www.npmjs.com/package/@ghostdagger/ghostlink-vue/access) | `0.1.0-beta.3` |
 
 New configurations expire if not validated within two days of creation; recreate any expired connection near the next release using the settings above and check its new deadline in npm. Saving a connection alone does not validate the workflow. Existing versions must not be republished merely to exercise OIDC. After a successful trusted publication, restrict token-based publishing according to the organization's policy.
 
@@ -123,6 +123,10 @@ New configurations expire if not validated within two days of creation; recreate
 Four-package publication and tag promotion are not atomic. A `candidate` package is public and installable by exact version immediately. If one publication, consumer check or promotion fails, stop and inspect all versions, integrity values and tags. Do not automatically skip existing versions, overwrite them, delete them, or rerun publication blindly. The workflow refuses an already-existing version. Use a new coordinated version for corrected artifacts; recover unchanged artifacts only after separately verifying their identity. Check all tags if promotion partially succeeded.
 
 Publish the GitHub release notes after all packages pass registry checks and promotion. For the initial beta, the archives came from [successful CI run 44835640164](https://github.com/ghostdagger-labs/ghostlink/actions/runs/44835640164); the same commit also passed [release-tag verification](https://github.com/ghostdagger-labs/ghostlink/actions/runs/44836603647). Public downloads matched the tested archive hashes, and fresh-cache npm and pnpm consumers passed.
+
+### Beta.3 publication record
+
+The [tagged publication workflow](https://github.com/ghostdagger-labs/ghostlink/actions/runs/46780483914) passed all verification, clean anonymous npm/pnpm registry consumers, and tag promotion. Public downloads exactly match the approved archives. All four provenance statements identify the approved source and workflow run; `latest` remains beta.1. See the [full publication record](0.1.0-beta.3-publication.md).
 
 ### Beta.2 publication record
 

@@ -4,7 +4,7 @@ Kaspa wallet login for TypeScript applications, with native Vue and React UI and
 
 Mobile and hardware options are hidden from the default UI while their UX and security are evaluated. See the [deferred integration findings](docs/roadmap/wallet-integrations.md) for Kaspire, Ledger and KSPR. Kaspium manual signing remains an [explicit SDK opt-in](docs/integration/kaspium.md).
 
-This branch prepares **`0.1.0-beta.3`**, adding native Kasten login and balances. Publication and the website deployment require separate human approval; the current published beta remains `0.1.0-beta.2`. All four packages advance together. Kasten requires extension 0.2.0 / provider API 1.1.0 and a top-level HTTPS page. Its submitted production ZIP is tested locally while Google review is pending; Store installation/update delivery remains an outstanding check. See [Kasten integration](docs/integration/kasten.md), [compatibility evidence](docs/testing/compatibility-v1.json), and [release setup](docs/releases/publishing.md).
+The current public **beta release is `0.1.0-beta.3`** under `@ghostdagger`. Install all four packages at matching versions using `@beta` or the exact version; npm’s `latest` tag remains at `0.1.0-beta.1`. This release adds native Kasten login and balances. Kasten requires extension 0.2.0 / provider API 1.1.0 and a top-level HTTPS page. Its submitted production ZIP is tested while Google review is pending; Store installation/update delivery remains an outstanding check. See [Kasten integration](docs/integration/kasten.md), [compatibility evidence](docs/testing/compatibility-v1.json), and [release setup](docs/releases/publishing.md).
 
 ## Integration guides
 
@@ -32,7 +32,7 @@ To serve the production build locally with the same Node process, use `pnpm --fi
 
 ## Minimal Vue setup
 
-After beta.3 publication, install `@ghostdagger/ghostlink-core@0.1.0-beta.3` and `@ghostdagger/ghostlink-vue@0.1.0-beta.3`, alongside Vue 3.5+. Set up the server below first.
+Install `@ghostdagger/ghostlink-core@0.1.0-beta.3` and `@ghostdagger/ghostlink-vue@0.1.0-beta.3`, alongside Vue 3.5+. Set up the server below first.
 
 ```ts
 import { createApp } from 'vue';
