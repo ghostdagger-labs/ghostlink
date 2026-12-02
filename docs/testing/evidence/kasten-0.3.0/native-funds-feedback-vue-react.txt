@@ -1,0 +1,14 @@
+
+Running 3 tests using 1 worker
+
+(node:6374) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+WebSocket server error: Port 24678 is already in use
+11:32:24 AM [vite] (client) Re-optimizing dependencies because vite config has changed
+  ✓  1 tests/kasten/payments.spec.ts:31:52 › vue mainnet: 0.3.0 candidate login and Testnet-only payment preflight (7.9s)
+WebSocket server error: Port 24678 is already in use
+  ✓  2 tests/kasten/payments.spec.ts:31:52 › vue testnet-10: 0.3.0 candidate login and Testnet-only payment preflight (25.0s)
+WebSocket server error: Port 24678 is already in use
+  ✓  3 tests/kasten/payments.spec.ts:31:52 › react testnet-10: 0.3.0 candidate login and Testnet-only payment preflight (47.3s)
+
+  3 passed (1.3m)

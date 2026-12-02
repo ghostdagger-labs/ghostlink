@@ -1,0 +1,38 @@
+
+added 86 packages in 6s
+found 0 vulnerabilities
+Clean consumer: Vue/React SSR, CSS, fonts, wallet assets, Node SQLite and official WASM verification passed.
+Installed storage entry points preserve SQLite compatibility and remote-only imports.
+Installed-package hover documentation: 52 contracts passed.
+npm clean consumer passed: /var/folders/0k/nr4xpwb957j_db8sfltb9wv00000gp/T/ghostlink-npm-consumer-rBY93R
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Packages: +86
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Progress: resolved 86, reused 85, downloaded 1, added 84
+Progress: resolved 86, reused 85, downloaded 1, added 86, done
+
+dependencies:
++ @ghostdagger/ghostlink-core 0.1.0-beta.4
++ @ghostdagger/ghostlink-react 0.1.0-beta.4
++ @ghostdagger/ghostlink-server 0.1.0-beta.4
++ @ghostdagger/ghostlink-vue 0.1.0-beta.4
++ react 19.3.1
++ react-dom 19.3.1
++ vue 3.5.45 (3.5.46 is available)
+
+devDependencies:
++ @neondatabase/serverless 1.2.1 (1.2.2 is available)
++ @types/node 24.19.2 (26.6.11 is available)
++ @types/pg 8.23.1
++ @types/react 19.3.0 (19.3.3 is available)
++ @types/react-dom 19.3.0
++ pg 8.23.1
++ typescript 5.9.3 (7.0.2 is available)
+
+Done in 1.6s using pnpm v11.7.0
+No known vulnerabilities found
+Clean consumer: Vue/React SSR, CSS, fonts, wallet assets, Node SQLite and official WASM verification passed.
+Installed storage entry points preserve SQLite compatibility and remote-only imports.
+Installed-package hover documentation: 52 contracts passed.
+pnpm clean consumer passed: /var/folders/0k/nr4xpwb957j_db8sfltb9wv00000gp/T/ghostlink-pnpm-consumer-OwFsFZ
+Verified release artifacts: /private/tmp/ghostlink-payments/artifacts

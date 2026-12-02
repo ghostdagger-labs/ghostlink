@@ -25,6 +25,12 @@ for (const route of ['/', '/react.html']) {
       expect(await page.getByRole('dialog').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     } else {
       await expect(page.getByRole('heading', { name: outcome === 'unknown' ? 'Payment status unknown' : 'Request rejected', exact: true }).last()).toBeVisible();
+      // A real extension window returns focus after rejection/uncertainty.
+      // Session restoration must not dismiss the payment outcome.
+      const restored = page.waitForResponse(response => response.url().endsWith('/auth/ghostlink/session'));
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await restored;
+      await expect(page.getByRole('heading', { name: outcome === 'unknown' ? 'Payment status unknown' : 'Request rejected', exact: true }).last()).toBeVisible();
       if (outcome === 'unknown') await expect(page.getByRole('alert')).toContainText('Check your wallet Activity');
       await page.getByRole('button', { name: 'Back to session' }).click();
     }

@@ -1,0 +1,32 @@
+{
+  "recordedAt": "2026-12-02T18:54:18.762598+00:00",
+  "status": "Funded acceptance completed; final native/browser rerun and Activity UI recheck awaiting active host",
+  "publicationApproved": false,
+  "mainnetPaymentApproved": false,
+  "kastenZipSha256": "311d6ab84ad1cfd304400cf00b2e176d2742cb4709802a6170f2cb88efa3b7ec",
+  "automated": {
+    "ghostlinkUnit": 162,
+    "ghostlinkTypecheck": "passed",
+    "vueReactPaymentBrowser": 8,
+    "extensionUnit": 99,
+    "walletWebRegression": 214,
+    "extensionAndWebTypecheck": "passed",
+    "sdkCsp": "passed",
+    "cleanNpmAndPnpmConsumers": "passed, 52 contracts per consumer; production audits 0 findings",
+    "nuxtAndNextBuilds": "passed",
+    "documentation": "6 tests; 25 pages; 73 public symbols; 11 examples",
+    "releaseGuards": 13
+  },
+  "browserLimits": {
+    "priorFundsFeedbackZip": "f6b321101ab7f5c32d30bdd2774f4afa5d9e1d48a6051fc4f54dc2d6a4db4b34",
+    "priorFundsFeedbackNativeCases": 3,
+    "finalZipNativeCases": "pending",
+    "extensionStorageE2e": "4/10 passed; six failed when host idle auto-locked disposable wallets. An isolated chrome.idle.queryState(300) probe confirmed idle; production protection was not changed. Rerun pending host activity."
+  },
+  "fundedEvidence": "funded-followup.json",
+  "manualLimits": [
+    "No induced mid-broadcast interruption; covered by automated fault injection only.",
+    "Activity fix was made after funded sends and still needs a read-only live UI check."
+  ],
+  "installedDevBuild": "funds-feedback (history fix staged separately, not installed)"
+}

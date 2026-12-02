@@ -168,10 +168,11 @@
           "testnet-10"
         ],
         "fees": "wallet-managed",
-        "fundedTestnet10": "One human-approved 1 KAS self-transfer passed on 2026-12-02; independent API accepted exact output; fee 0.002036 KAS; final balance 4999.997964 KAS. Further funded scenarios pending.",
-        "fundedEvidence": "evidence/kasten-0.3.0/funded-testnet-10.json",
+        "fundedTestnet10": "Three human-approved payments accepted on 2026-12-02: 1 KAS self-transfer, 3 KAS to a second account, 1 KAS return after rotation/reopen; independently verified total fees 0.007226 KAS and final balance 4999.992774 KAS. Cancellation/session cases passed; mid-broadcast interruption covered by automated fault injection only.",
+        "fundedEvidence": "evidence/kasten-0.3.0/funded-followup.json",
         "mainnetPayment": "not run; separate human approval required",
-        "publication": "not approved"
+        "publication": "not approved",
+        "releaseZipSha256": "311d6ab84ad1cfd304400cf00b2e176d2742cb4709802a6170f2cb88efa3b7ec"
       }
     },
     {

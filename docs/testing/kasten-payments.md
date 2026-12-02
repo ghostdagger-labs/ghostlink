@@ -14,7 +14,7 @@ Core/adapter tests cover exact bigint amounts, input/fee/network validation, old
 
 `tests/browser/payments.spec.ts` verifies Vue and React review, wallet-managed fees, all IDs, unknown/rejected states, login retention and mobile-width receipt layout. `tests/kasten/payments.spec.ts` uses the exact checksum-pinned 0.3.0 ZIP with disposable empty wallets; it exercises real approval/rejection through Vue, React, Nuxt and Next.js. It never approves a payment or makes a Mainnet payment request.
 
-## Funded Testnet 10 checklist — first payment passed; remaining cases pending
+## Funded Testnet 10 checklist — completed with the limits below
 
 Use the separately prepared **Kasten Dev — Testnet Payments** unpacked build. It has the light icon and enforces `VITE_BROADCAST_NETWORK=testnet-10` inside the wallet runtime; the store candidate remains a separate artifact. Update the existing development code directory and reload the same extension ID, preserving browser wallet storage. Keep a backup of the previous extension code. For a new installation, load the unpacked build into a dedicated test profile. Never paste a wallet password or recovery phrase into chat or the harness.
 
@@ -26,13 +26,19 @@ Use the separately prepared **Kasten Dev — Testnet Payments** unpacked build. 
 6. Exercise disconnect, navigation and worker restart around approval in a controlled test wallet. Confirm no automatic send/retry. Record known receipts and any partial/unknown outcome honestly; never infer failure from a missing page result.
 7. Test app reload/restoration and logout/API 401. Save only public receipts and screenshots with secrets absent.
 
-A human must provide the funded test wallet, approve the recipient/amount, and perform wallet password approval. The initial funded payment passed; the full funded checklist is not yet complete.
+A human must provide the funded test wallet, approve the recipient/amount, and perform wallet password approval. The three approved funded payments and cancellation/session checks passed. The mid-broadcast interruption boundary remains covered by automated fault injection rather than a deliberately interrupted funded broadcast.
 
 ### Current manual run — December 2, 2026
 
 The existing Brave Kasten Dev installation was updated to 0.3.0 with the same extension ID and stored wallet. The user unlocked it; the UI showed Test Wallet 2, account `main`, 5,000 KAS and a connected Testnet-10 wallet. The user authorized preparing exactly 1 KAS to another receiving address in that wallet. The user performed password/payment approval in Kasten. Transaction `74e7c2881c4f75559a531f349e6628f30e235d309b03bb12dd31b1b726bd80ca` paid exactly 1 KAS to the generated receiving address, with a quoted and independently calculated fee of 0.002036 KAS. Kasten Activity reported confirmed, and the independent Testnet API reported acceptance. After the received output matured, the final wallet balance was 4999.997964 KAS. Login and protected API access survived a page reload. [Public receipt and verification](evidence/kasten-0.3.0/funded-testnet-10.json).
 
-The user approved before the planned funded rejection check, so that manual check was not performed and no second request was opened. Unfunded rejection checks passed separately. Additional-account, reopen, expiry and submission-interruption funded scenarios remain pending. A visually misleading disabled Sign in button was corrected after this run; the payment runtime and SDK were unchanged by that UI correction. Publication and Mainnet test payments remain unapproved.
+The follow-up run completed funded rejection, insufficient funds, wrong password, expired quotes, navigation, account/network changes, locking, permission revocation, pending-worker restart, additional-account payments, address rotation/reopening, reload/restoration and logout/API 401. Wrong-password SDK failure conservatively returned `PAYMENT_OUTCOME_UNKNOWN`; Activity and independent public history were checked before the next request, with no automatic retry.
+
+Two further human-approved payments moved 3 KAS from `main` to `Payments test 2` (fee 0.003154 KAS), then 1 KAS back after receiving-address rotation and extension reopening (fee 0.002036 KAS). Both public API receipts are accepted and independently reproduce the quoted fees. Final balances: main **4997.99481 KAS**, Payments test 2 **1.997964 KAS**, total **4999.992774 KAS**. The three approved payments consumed **0.007226 KAS** in fees. See [follow-up scenarios and receipts](evidence/kasten-0.3.0/funded-followup.json).
+
+The run found and corrected three issues: focus/session restoration hid payment errors; unaffordable payments showed a generic SDK error; and Activity merged away one account perspective and mislabelled transfers between accounts. Regression coverage now preserves visible errors, explains insufficient spendable funds, and retains account-specific history with correct incoming/outgoing labels. The last correction changes history presentation only; the funded return used the preceding build. Final artifact checks are recorded in the release notes.
+
+No funded broadcast was deliberately interrupted mid-submission. Automated checkpoint/race tests cover known receipts, ambiguous outcomes and no replay; the real worker restart was tested while approval remained pending. No Mainnet payment request or broadcast occurred. Publication remains unapproved.
 
 ## Publication gate
 

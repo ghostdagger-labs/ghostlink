@@ -1,0 +1,150 @@
+{
+  "startedAt": "2026-12-02T18:09:59.008384+00:00",
+  "network": "testnet-10",
+  "installedBuild": "/private/tmp/kasten-payments/apps/extension/release/kasten-dev-testnet-0.3.0-final-ui",
+  "sourceRevision": "5c00693615b25fd8003d55a7d3fd3d849f8884a9",
+  "initialBalanceSompi": "499999796400",
+  "newBroadcasts": [
+    {
+      "transactionId": "c8e2dc225a8fb3b3cd3de55c25487607fb916c41cbbe673b691249eec0d9b3bb",
+      "senderAccount": "main",
+      "recipientAccount": "Payments test 2",
+      "amountSompi": "300000000",
+      "quotedFeeSompi": "315400",
+      "quotedTotalSompi": "300315400",
+      "humanApproved": true,
+      "mainBalanceSompi": "499699481000",
+      "secondAccountBalanceSompi": "300000000",
+      "walletBalanceSompi": "499999481000",
+      "independentVerification": {
+        "endpoint": "https://api-tn10.kaspa.org/transactions/c8e2dc225a8fb3b3cd3de55c25487607fb916c41cbbe673b691249eec0d9b3bb?resolve_previous_outpoints=full",
+        "accepted": true,
+        "acceptingBlock": "e9e17b660ffb5bcd50dfff2b1c7698045a78fbe49ffae1c03be10ece74b6034a",
+        "inputSompi": "499999796400",
+        "outputSompi": "499999481000",
+        "derivedFeeSompi": "315400",
+        "record": "funded-additional-account-transaction.json"
+      }
+    },
+    {
+      "transactionId": "81c8e5e3a944cea864a0f6eac6c6cbb187ae1ca455d020e7389fb0d2ec0b8048",
+      "senderAccount": "Payments test 2",
+      "recipientAccount": "main",
+      "amountSompi": "100000000",
+      "quotedFeeSompi": "203600",
+      "quotedTotalSompi": "100203600",
+      "humanApproved": true,
+      "mainBalanceSompi": "499799481000",
+      "secondAccountBalanceSompi": "199796400",
+      "walletBalanceSompi": "499999277400",
+      "context": "Receiving address rotated and extension reopened; site retained its older granted address.",
+      "independentVerification": {
+        "endpoint": "https://api-tn10.kaspa.org/transactions/81c8e5e3a944cea864a0f6eac6c6cbb187ae1ca455d020e7389fb0d2ec0b8048?resolve_previous_outpoints=full",
+        "accepted": true,
+        "acceptingBlock": "cb836357056cb6019109ea07c6fca28532c038af4660d368ef4e7069d325ad9c",
+        "inputSompi": "300000000",
+        "outputSompi": "299796400",
+        "derivedFeeSompi": "203600",
+        "record": "funded-return-transaction.json"
+      }
+    }
+  ],
+  "completed": [
+    {
+      "case": "extension update/reopen",
+      "result": "Same Dev extension ID and Test Wallet 2 preserved; user unlocked; Ghostlink restored the existing session, connection and exact balance."
+    },
+    {
+      "case": "funded explicit rejection",
+      "amountSompi": "100000000",
+      "quotedFeeSompi": "315400",
+      "result": "Rejected without password. Ghostlink displayed payment declined/cancelled before submission, remained authenticated and showed unchanged 4999.997964 KAS."
+    },
+    {
+      "case": "insufficient funds",
+      "amountSompi": "1000000000000",
+      "result": "10,000 KAS exceeds 4999.997964 KAS. Fee estimation failed, approval stayed disabled. Rejected without password; no broadcast. Generic error message prompted a narrow preflight feedback fix with five regression tests."
+    },
+    {
+      "case": "navigation cancellation",
+      "amountSompi": "100000000",
+      "quotedFeeSompi": "315400",
+      "result": "Reloaded requesting harness with approval pending and no password. Approval window closed; session restored and balance stayed 4999.997964 KAS."
+    },
+    {
+      "case": "pending worker restart",
+      "result": "Stopped only Kasten Dev worker using Brave serviceworker-internals. Observed STOPPED then RUNNING with renderer thread changing 5 to 6. Same pending approval recovered with identical amount/fee, empty password, disabled Approve. Later user reported request expired/closed; harness showed cancelled before submission. Authentication ended at an unobserved point in the timeout interval; immediate restart/session recheck remains pending."
+    },
+    {
+      "case": "expired quote",
+      "result": "Human screenshot confirmed fee refresh notice, cleared password, and disabled approval. No submission. A separate fresh request was used for the password test."
+    },
+    {
+      "case": "wrong password",
+      "approvalId": "6f631363-367d-4999-a178-2d414599ea38",
+      "result": "Human clicked Approve with deliberately incorrect test password. Approval closed; Ghostlink retained signed-in state and visible PAYMENT_OUTCOME_UNKNOWN warning, with no automatic retry. Wallet Activity showed only the prior 10:51 transfer and funding receipt, balance 4999.997964 KAS. Public recipient and change histories independently checked before another request."
+    },
+    {
+      "case": "account-change cancellation",
+      "result": "Created Payments test 2 through Kasten UI. While a 1 KAS main-account approval was pending, selected Payments test 2. Approval window closed, Ghostlink invalidated old login, and balance remained unchanged."
+    },
+    {
+      "case": "lock cancellation",
+      "result": "3 KAS request to the second account ended when Kasten locked. The approval disappeared and Ghostlink invalidated the session. Unlock preserved both accounts and unchanged funds. No transfer was submitted; a new request was prepared after fresh login."
+    },
+    {
+      "case": "reopen and retained-address login",
+      "result": "Rotated Payments test 2 receiving address, locked and reloaded the same extension. Both accounts, balances and rotated address persisted. Existing site grant still used the previous receiving address; its real SDK login signature passed the unchanged server verifier and protected API."
+    },
+    {
+      "case": "insufficient-funds feedback recheck",
+      "result": "10,000 KAS request against the second account’s 3 KAS balance showed “The spendable balance is not enough for this amount and fee.” Approval remained disabled; rejected without broadcast."
+    },
+    {
+      "case": "additional-account funded return",
+      "result": "Human approved 1 KAS from reopened Payments test 2 to main. Complete submitted receipt returned; remaining second-account balance 1.997964 KAS. Public API acceptance and independently computed fee match."
+    },
+    {
+      "case": "immediate worker restart and session retention",
+      "result": "Stopped only Kasten Dev worker with a pending 1 KAS request. Renderer thread changed from 4 to 10 across the restart sequence. Rejected the recovered request immediately; Ghostlink showed USER_REJECTED, remained signed in, and displayed unchanged 1.997964 KAS. No password or broadcast."
+    },
+    {
+      "case": "network-change cancellation",
+      "result": "Changed Kasten from Testnet 10 to Mainnet while a 1 KAS Testnet request was pending. Approval closed and Ghostlink invalidated login. No Mainnet payment request was made. Returning to Testnet 10 took a reconnect interval, then restored the correct balances and supported a fresh login."
+    },
+    {
+      "case": "grant-revocation cancellation",
+      "result": "Revoked the local harness grant in Kasten Sites while a 1 KAS request was pending. Kasten showed no connected sites; approval closed and Ghostlink invalidated login. No password or broadcast."
+    },
+    {
+      "case": "rotated-address regrant, reload, logout",
+      "result": "Reconnected Payments test 2 after revocation; new grant used its rotated address. Native login succeeded, page reload restored login and exact 1.997964 KAS balance, and protected API returned the rotated account ID before/after reload. Sign out removed login; direct /api/private returned accountId:null and DevTools reported HTTP 401."
+    },
+    {
+      "case": "final balances and cleanup",
+      "result": "Connection approval showed main 4997.99481 KAS and Payments test 2 1.997964 KAS. Wallet total 4999.992774 KAS. Logged out of harness and locked Kasten; no pending requests."
+    }
+  ],
+  "pending": [],
+  "publicationApproved": false,
+  "mainnetPaymentApproved": false,
+  "issuesFixedInSource": [
+    "Ghostlink returning focus/restoreSession hid payment error modal; now retains errors until dismissed (72 controller tests passed).",
+    "Kasten over-balance estimation showed generic SDK error; preflight now reports insufficient spendable funds before SDK invocation (five regressions passed).",
+    "Activity now retains one transaction record per account and distinguishes receiving/sending transfers; website attribution applies only to outgoing records in the active wallet."
+  ],
+  "additionalAccount": {
+    "name": "Payments test 2",
+    "initialReceivingAddress": "kaspatest:qqz5kkrtxh7evdxsf7y4zh2nrwt429rxfzp5ywmghdrant3tyzrk6njs2fhlt",
+    "rotatedReceivingAddress": "kaspatest:qrqd886qwnl2fl2raf4luewgwhthuqxyur2n0jymp5x8j4kftnhjkm3gpaus5"
+  },
+  "lastUpdatedAt": "2026-12-02T18:52:01.351770+00:00",
+  "latestFundedBuild": "/private/tmp/kasten-payments/apps/extension/release/kasten-dev-testnet-0.3.0-funds-feedback",
+  "limits": [
+    "Mid-broadcast worker/transport interruption was not induced in the funded wallet. Automated checkpoint/race tests cover submitted and unknown outcomes and no replay; the native restart test interrupted pending approval only.",
+    "The final Activity display/merge correction follows the funded sends; it changes history presentation, not signing, fee calculation or submission. Final build verification is recorded separately.",
+    "Mainnet payments and Store/npm/website publication remain unapproved."
+  ],
+  "finalBalanceSompi": "499999277400",
+  "totalFeesAcrossThreeApprovedPaymentsSompi": "722600"
+}

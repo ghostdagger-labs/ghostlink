@@ -1,0 +1,262 @@
+
+> kaspa-wallet-workspace@0.1.0 extension:test:e2e
+> npm run extension:build:test && npm run test:e2e --workspace @kaspa-wallet/extension
+
+
+> kaspa-wallet-workspace@0.1.0 extension:build:test
+> npm run prepare --workspace kaspa-wasm && npm run build:test --workspace @kaspa-wallet/extension
+
+
+> kaspa-wasm@2.0.1 prepare
+> node scripts/build-csp.mjs
+
+Verified rusty-kaspa-2.0.1-kasten.1; CSP bindings use static helpers and a packaged timer worker.
+
+> @kaspa-wallet/extension@0.3.0 build:test
+> cross-env VITE_BROADCAST_ENABLED=false VITE_KASPA_NETWORK=testnet-10 npm run build
+
+
+> @kaspa-wallet/extension@0.3.0 build
+> vite build && node scripts/build-content.mjs
+
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 77 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/offscreen.html                                                   0.43 kB │ gzip:   0.24 kB
+dist/popup.html                                                       0.51 kB │ gzip:   0.29 kB
+dist/app.html                                                         0.52 kB │ gzip:   0.30 kB
+dist/approval.html                                                    0.53 kB │ gzip:   0.30 kB
+dist/licenses/kaspa-wasm.txt                                          0.74 kB │ gzip:   0.49 kB
+dist/licenses/qr-scanner.txt                                          1.07 kB │ gzip:   0.65 kB
+dist/licenses/tldts-core.txt                                          1.07 kB │ gzip:   0.66 kB
+dist/licenses/tldts.txt                                               1.07 kB │ gzip:   0.66 kB
+dist/licenses/ghostlink-protocol.txt                                  1.08 kB │ gzip:   0.66 kB
+dist/licenses/@vue_reactivity.txt                                     1.09 kB │ gzip:   0.67 kB
+dist/licenses/@vue_runtime-core.txt                                   1.09 kB │ gzip:   0.67 kB
+dist/licenses/@vue_runtime-dom.txt                                    1.09 kB │ gzip:   0.67 kB
+dist/licenses/@vue_shared.txt                                         1.09 kB │ gzip:   0.67 kB
+dist/licenses/@noble_hashes.txt                                       1.10 kB │ gzip:   0.69 kB
+dist/licenses/@scure_base.txt                                         1.11 kB │ gzip:   0.69 kB
+dist/licenses/@scure_bip39.txt                                        1.12 kB │ gzip:   0.69 kB
+dist/licenses/uqr.txt                                                 1.12 kB │ gzip:   0.69 kB
+dist/assets/jetbrains-mono-cyrillic-ext-wght-normal-EocZY2iu.woff2    2.02 kB
+dist/assets/extension-symbols-cMISPokG.svg                            2.14 kB │ gzip:   0.52 kB
+dist/licenses/@iconify-json_lucide.txt                                3.20 kB │ gzip:   1.51 kB
+dist/licenses/@fontsource-variable_inter.txt                          4.47 kB │ gzip:   1.99 kB
+dist/licenses/@fontsource-variable_inter-tight.txt                    4.48 kB │ gzip:   1.99 kB
+dist/licenses/@fontsource-variable_jetbrains-mono.txt                 4.52 kB │ gzip:   2.00 kB
+dist/bundled-dependencies.json                                        6.59 kB │ gzip:   1.65 kB
+dist/assets/jetbrains-mono-vietnamese-wght-normal-Bt-aOZkq.woff2      7.50 kB
+dist/assets/jetbrains-mono-greek-wght-normal-Bw9x6K1M.woff2           9.00 kB
+dist/assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2              10.25 kB
+dist/assets/inter-tight-vietnamese-wght-normal-TKKdAiBA.woff2        10.48 kB
+dist/assets/inter-greek-ext-wght-normal-DlzME5K_.woff2               11.23 kB
+dist/assets/inter-tight-greek-ext-wght-normal-DQgQPNk4.woff2         11.70 kB
+dist/assets/jetbrains-mono-cyrillic-wght-normal-D73BlboJ.woff2       12.10 kB
+dist/assets/jetbrains-mono-latin-ext-wght-normal-DBQx-q_a.woff2      15.19 kB
+dist/assets/inter-tight-cyrillic-wght-normal-BS41q_Tv.woff2          16.99 kB
+dist/assets/inter-cyrillic-wght-normal-DqGufNeO.woff2                18.74 kB
+dist/assets/inter-greek-wght-normal-CkhJZR-_.woff2                   18.99 kB
+dist/assets/inter-tight-greek-wght-normal-sS1B39LI.woff2             22.19 kB
+dist/assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2            25.96 kB
+dist/assets/inter-tight-cyrillic-ext-wght-normal-okcGN4Nq.woff2      26.66 kB
+dist/assets/jetbrains-mono-latin-wght-normal-B9CIFXIH.woff2          40.40 kB
+dist/assets/inter-tight-latin-wght-normal-DX-nOvPD.woff2             44.87 kB
+dist/assets/inter-latin-wght-normal-Dx4kXJAl.woff2                   48.25 kB
+dist/assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2               85.06 kB
+dist/assets/inter-tight-latin-ext-wght-normal-B4u9PlvR.woff2         89.80 kB
+dist/assets/main-BenH4CEm.css                                        11.59 kB │ gzip:   2.86 kB
+dist/assets/qr-worker-Ckpz3x7T.js                                     0.09 kB │ gzip:   0.09 kB
+dist/assets/contracts-Drigc3Qp.js                                     1.44 kB │ gzip:   0.79 kB
+dist/assets/sign-in-BjKQ75Jv.js                                       2.96 kB │ gzip:   1.30 kB
+dist/assets/connection-status-uQcITHhA.js                            17.37 kB │ gzip:   8.62 kB
+dist/background.js                                                   22.73 kB │ gzip:   7.03 kB
+dist/offscreen.js                                                    63.80 kB │ gzip:  17.06 kB
+dist/assets/main-gjMhh9nS.js                                        370.93 kB │ gzip: 114.82 kB
+
+✓ built in 198ms
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 6 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/provider.js  2.91 kB │ gzip: 1.30 kB
+
+✓ built in 15ms
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 5 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/content.js  3.39 kB │ gzip: 1.53 kB
+
+✓ built in 8ms
+
+> @kaspa-wallet/extension@0.3.0 test:e2e
+> playwright test sdk.spec.ts runtime.e2e.ts provider.e2e.ts lifecycle.e2e.ts sign-in.e2e.ts
+
+
+Running 10 tests using 1 worker
+
+(node:9128) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 tests/lifecycle.e2e.ts:11:1 › a failed durable write preserves the wallet; restart and update clear unlocked state and drafts (4.4s)
+  ✘   2 tests/lifecycle.e2e.ts:64:1 › concurrent views and pending approvals remain locked without recreation transport errors (1.8s)
+(node:9339) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   3 tests/provider.e2e.ts:13:1 › website permissions require approval and survive worker restart; revocation and navigation cancel access (1.9s)
+(node:9375) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   4 tests/runtime.e2e.ts:6:1 › real extension creates durably, resumes drafts, locks and reopens (1.0m)
+(node:9640) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   5 tests/sdk.spec.ts:8:1 › the real pinned SDK creates and reopens encrypted wallets under MV3 CSP (2.1s)
+  ✓   6 tests/sdk.spec.ts:84:1 › Kasten account signatures verify with the unmodified SDK after account/address changes and reopen (2.5s)
+  ✓   7 tests/sdk.spec.ts:192:1 › official SDK wallet records upgrade without migration and retain historical signing addresses (1.6s)
+  ✘   8 tests/sign-in.e2e.ts:47:59 › mainnet: native sign-in verifies with the published Ghostlink backend (1.8s)
+(node:9731) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   9 tests/sign-in.e2e.ts:47:59 › testnet-10: native sign-in verifies with the published Ghostlink backend (1.9s)
+(node:9777) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  10 tests/sign-in.e2e.ts:115:1 › the real provider rejects malformed requests and cancelled sign-in approvals (1.9s)
+
+
+  1) tests/lifecycle.e2e.ts:64:1 › concurrent views and pending approvals remain locked without recreation transport errors 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('button', { name: 'Connect', exact: true })
+    Expected: visible
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 5000ms
+      - waiting for getByRole('button', { name: 'Connect', exact: true })
+
+
+      86 |     await site.evaluate(() => { (window as any).kasten.requestAccounts().then(() => { (window as any).approvalResult = 'unexpected approval' }, (error: any) => { (window as any).approvalResult = error.code }) })
+      87 |     const approval = await nextApproval
+    > 88 |     await expect(approval.getByRole('button', { name: 'Connect', exact: true })).toBeVisible()
+         |                                                                                  ^
+      89 |     const closed = approval.waitForEvent('close')
+      90 |     // Each RPC must succeed; a locked UI alone cannot hide the original error.
+      91 |     const locked = await Promise.all([command(first, 'lock'), command(second, 'lock')])
+        at /private/tmp/kasten-payments/apps/extension/tests/lifecycle.e2e.ts:88:82
+
+    Error Context: test-results/lifecycle.e2e.ts-concurren-f71ca-recreation-transport-errors/error-context.md
+
+  2) tests/provider.e2e.ts:13:1 › website permissions require approval and survive worker restart; revocation and navigation cancel access 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('Connect to wallet.example?', { exact: true })
+    Expected: visible
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 5000ms
+      - waiting for getByText('Connect to wallet.example?', { exact: true })
+
+
+      32 |     const approve=await context.waitForEvent('page',p=>p.url().includes('approval.html'))
+      33 |     await approve.waitForLoadState()
+    > 34 |     await expect(approve.getByText('Connect to wallet.example?',{exact:true})).toBeVisible()
+         |                                                                                ^
+      35 |     expect(await site.evaluate(async()=>{try{await (window as any).kasten.requestAccounts();return null}catch(e){return (e as any).code}})).toBe(-32002)
+      36 |     // Pending approval metadata and document-targeted replies survive worker loss.
+      37 |     const cdp=await context.newCDPSession(site);await cdp.send('ServiceWorker.enable')
+        at /private/tmp/kasten-payments/apps/extension/tests/provider.e2e.ts:34:80
+
+    Error Context: test-results/provider.e2e.ts-website-pe-552f4-nd-navigation-cancel-access/error-context.md
+
+  3) tests/runtime.e2e.ts:6:1 › real extension creates durably, resumes drafts, locks and reopens ──
+
+    Test timeout of 60000ms exceeded.
+
+    Error Context: test-results/runtime.e2e.ts-real-extens-b56d5-es-drafts-locks-and-reopens/error-context.md
+
+  4) tests/sign-in.e2e.ts:47:59 › mainnet: native sign-in verifies with the published Ghostlink backend 
+
+    Error: locator.click: Target page, context or browser has been closed
+    Call log:
+      - waiting for getByRole('button', { name: 'Connect', exact: true })
+
+
+      30 | async function connect(context: BrowserContext, site: Page) {
+      31 |   const popup = await approval(context, () => site.getByRole('button', { name: 'Connect Kasten' }).click())
+    > 32 |   await popup.getByRole('button', { name: 'Connect', exact: true }).click()
+         |                                                                     ^
+      33 |   await expect(site.locator('#result')).toContainText(/kaspa(test)?:/)
+      34 | }
+      35 | function loginMessage(address: string, network: 'mainnet' | 'testnet-10', origin: string, lifetime = 300_000) {
+        at connect (/private/tmp/kasten-payments/apps/extension/tests/sign-in.e2e.ts:32:69)
+        at /private/tmp/kasten-payments/apps/extension/tests/sign-in.e2e.ts:66:5
+
+    Error Context: test-results/sign-in.e2e.ts-mainnet-nat-3ef82-published-Ghostlink-backend/error-context.md
+
+  5) tests/sign-in.e2e.ts:47:59 › testnet-10: native sign-in verifies with the published Ghostlink backend 
+
+    Error: locator.click: Target page, context or browser has been closed
+    Call log:
+      - waiting for getByRole('button', { name: 'Connect', exact: true })
+
+
+      30 | async function connect(context: BrowserContext, site: Page) {
+      31 |   const popup = await approval(context, () => site.getByRole('button', { name: 'Connect Kasten' }).click())
+    > 32 |   await popup.getByRole('button', { name: 'Connect', exact: true }).click()
+         |                                                                     ^
+      33 |   await expect(site.locator('#result')).toContainText(/kaspa(test)?:/)
+      34 | }
+      35 | function loginMessage(address: string, network: 'mainnet' | 'testnet-10', origin: string, lifetime = 300_000) {
+        at connect (/private/tmp/kasten-payments/apps/extension/tests/sign-in.e2e.ts:32:69)
+        at /private/tmp/kasten-payments/apps/extension/tests/sign-in.e2e.ts:66:5
+
+    Error Context: test-results/sign-in.e2e.ts-testnet-10--0d287-published-Ghostlink-backend/error-context.md
+
+  6) tests/sign-in.e2e.ts:115:1 › the real provider rejects malformed requests and cancelled sign-in approvals 
+
+    Error: locator.click: Target page, context or browser has been closed
+    Call log:
+      - waiting for getByRole('button', { name: 'Connect', exact: true })
+        - locator resolved to <button>Connect</button>
+      - attempting click action
+        2 × waiting for element to be visible, enabled and stable
+          - element is not stable
+        - retrying click action
+        - waiting 20ms
+        - waiting for element to be visible, enabled and stable
+        - element is not stable
+      - retrying click action
+        - waiting 100ms
+
+
+      30 | async function connect(context: BrowserContext, site: Page) {
+      31 |   const popup = await approval(context, () => site.getByRole('button', { name: 'Connect Kasten' }).click())
+    > 32 |   await popup.getByRole('button', { name: 'Connect', exact: true }).click()
+         |                                                                     ^
+      33 |   await expect(site.locator('#result')).toContainText(/kaspa(test)?:/)
+      34 | }
+      35 | function loginMessage(address: string, network: 'mainnet' | 'testnet-10', origin: string, lifetime = 300_000) {
+        at connect (/private/tmp/kasten-payments/apps/extension/tests/sign-in.e2e.ts:32:69)
+        at /private/tmp/kasten-payments/apps/extension/tests/sign-in.e2e.ts:124:76
+
+    Error Context: test-results/sign-in.e2e.ts-the-real-pr-1aa4f-cancelled-sign-in-approvals/error-context.md
+
+  6 failed
+    tests/lifecycle.e2e.ts:64:1 › concurrent views and pending approvals remain locked without recreation transport errors 
+    tests/provider.e2e.ts:13:1 › website permissions require approval and survive worker restart; revocation and navigation cancel access 
+    tests/runtime.e2e.ts:6:1 › real extension creates durably, resumes drafts, locks and reopens ───
+    tests/sign-in.e2e.ts:47:59 › mainnet: native sign-in verifies with the published Ghostlink backend 
+    tests/sign-in.e2e.ts:47:59 › testnet-10: native sign-in verifies with the published Ghostlink backend 
+    tests/sign-in.e2e.ts:115:1 › the real provider rejects malformed requests and cancelled sign-in approvals 
+  4 passed (1.4m)
+npm error Lifecycle script `test:e2e` failed with error:
+npm error code 1
+npm error path /private/tmp/kasten-payments/apps/extension
+npm error workspace @kaspa-wallet/extension@0.3.0
+npm error location /private/tmp/kasten-payments/apps/extension
+npm error command failed
+npm error command sh -c playwright test sdk.spec.ts runtime.e2e.ts provider.e2e.ts lifecycle.e2e.ts sign-in.e2e.ts

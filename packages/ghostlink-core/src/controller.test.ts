@@ -445,6 +445,16 @@ describe('actual provider normalization', () => {
 });
 
 describe('wallet-managed payments', () => {
+  it.each(['USER_REJECTED', 'PAYMENT_OUTCOME_UNKNOWN'] as const)('preserves %s when wallet focus returns and the session is restored', async code => {
+    const f = fixture(); await f.login(); f.client.open();
+    f.adapter.sendPayment = vi.fn(async () => { throw new GhostlinkError(code, 'Inspect the payment outcome'); });
+    await expect(f.client.sendPayment({ toAddress: account.address, amountSompi: 100000000n })).rejects.toMatchObject({ code });
+    await f.client.restoreSession();
+    expect(f.client.getSnapshot()).toMatchObject({ open: true, step: 'error', error: { code }, authentication: 'authenticated' });
+    expect(f.adapter.sendPayment).toHaveBeenCalledOnce();
+    f.client.back();
+    expect(f.client.getSnapshot()).toMatchObject({ step: 'connected', error: null });
+  });
   const ids = ['ab'.repeat(32), 'cd'.repeat(32)];
   const request = { toAddress: account.address, amountSompi: 100000001n };
   async function paymentFixture() {

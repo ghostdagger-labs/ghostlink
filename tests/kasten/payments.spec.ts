@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { startHarness, unpackRelease } from './harness';
 import { expectSignedIn, openAccount } from '../browser/helpers';
 
-const releaseSha256 = '3efbc87ea3b8add83e85454627230897332ee7ac6efc49647b35e03a0bee9036';
+const releaseSha256 = '311d6ab84ad1cfd304400cf00b2e176d2742cb4709802a6170f2cb88efa3b7ec';
 const password = 'disposable Ghostlink acceptance password';
 async function command(page: Page, name: string, params: Record<string, unknown> = {}): Promise<any> {
   return page.evaluate(async ({ name, params }) => {

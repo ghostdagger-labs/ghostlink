@@ -327,7 +327,9 @@ export class Ghostlink {
           this.patch({ connection: 'disconnected', balance: null });
         }
       }
-      this.patch({ initialization: 'ready', initializationError: null, session, authentication: 'authenticated', account: account ?? { address: session.address, network: session.network }, step: this.state.open ? 'connected' : this.state.step });
+      // Returning from a wallet window must not hide a rejection or an unknown
+      // payment outcome. Keep the error visible until the user dismisses it.
+      this.patch({ initialization: 'ready', initializationError: null, session, authentication: 'authenticated', account: account ?? { address: session.address, network: session.network }, step: this.state.open && this.state.step !== 'error' ? 'connected' : this.state.step });
       if (account && this.state.connection === 'connected') void this.refreshBalance();
     })().catch(cause => {
       this.check(epoch);
