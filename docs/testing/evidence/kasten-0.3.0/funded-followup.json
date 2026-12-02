@@ -1,7 +1,7 @@
 {
   "startedAt": "2026-12-02T18:09:59.008384+00:00",
   "network": "testnet-10",
-  "installedBuild": "/private/tmp/kasten-payments/apps/extension/release/kasten-dev-testnet-0.3.0-final-ui",
+  "installedBuild": "/private/tmp/kasten-payments/apps/extension/release/kasten-dev-testnet-0.3.0-history",
   "sourceRevision": "5c00693615b25fd8003d55a7d3fd3d849f8884a9",
   "initialBalanceSompi": "499999796400",
   "newBroadcasts": [
@@ -123,6 +123,10 @@
     {
       "case": "final balances and cleanup",
       "result": "Connection approval showed main 4997.99481 KAS and Payments test 2 1.997964 KAS. Wallet total 4999.992774 KAS. Logged out of harness and locked Kasten; no pending requests."
+    },
+    {
+      "case": "final Activity correction read-only recheck",
+      "result": "Installed the final Testnet-only history build at the same Dev extension ID. Reopened Test Wallet 2. Main showed +1 KAS received and −3 KAS sent; Payments test 2 showed +3 KAS received and −1 KAS sent. Account balances remained 4997.99481 and 1.997964 KAS; total 4999.992774 KAS. Locked wallet after inspection; no further payments."
     }
   ],
   "pending": [],

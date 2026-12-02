@@ -1,0 +1,17 @@
+
+> kaspa-wallet-workspace@0.1.0 test
+> npm run test --workspace @kaspa-wallet/web
+
+
+> @kaspa-wallet/web@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.12 /private/tmp/kasten-payments/apps/web
+
+
+ Test Files  25 passed (25)
+      Tests  214 passed (214)
+   Start at  11:49:08
+   Duration  1.01s (transform 2.39s, setup 0ms, import 3.46s, tests 687ms, environment 7.70s)
+

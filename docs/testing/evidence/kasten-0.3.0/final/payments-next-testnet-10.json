@@ -1,0 +1,27 @@
+{
+  "framework": "next",
+  "network": "testnet-10",
+  "address": "kaspatest:qrmsg3qp2t8qdspzha8qxz6qursk6k9udalg408fz6ym9hdh4f8rklql7ltuu",
+  "extensionVersion": "0.3.0",
+  "providerVersion": "1.2.0",
+  "releaseSha256": "311d6ab84ad1cfd304400cf00b2e176d2742cb4709802a6170f2cb88efa3b7ec",
+  "distribution": "exact unpublished Chrome candidate ZIP loaded unpacked in an isolated Chromium profile",
+  "browser": "159.0.8154.6",
+  "testedAt": "2026-12-02T18:56:43.221Z",
+  "fundedPayment": "not run",
+  "checks": [
+    "real payment approval with account/network/recipient",
+    "unfunded wallet cannot approve",
+    "rejection leaves login session intact",
+    "HTTPS provider discovery",
+    "separate connection and login approvals",
+    "rejection leaves API 401",
+    "real SDK signature accepted by unchanged server verifier",
+    "protected API 200",
+    "mature bigint balance",
+    "rotated address grant retained",
+    "reload and balance restoration",
+    "logout and API 401",
+    "disconnect revokes site grant"
+  ]
+}

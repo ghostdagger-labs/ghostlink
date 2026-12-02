@@ -1,0 +1,31 @@
+[WebServer] (node:5198) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] $ pnpm --filter ghostlink-example-vue dev
+[WebServer] (node:5207) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] $ node dev.mjs
+[WebServer] (node:5242) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:5262) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:5264) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:5277) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:5266) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 8 tests using 1 worker
+
+(node:5291) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 [chromium] › tests/browser/payments.spec.ts:6:72 › Kasten payment submitted: / (1.4s)
+  ✓  2 [chromium] › tests/browser/payments.spec.ts:6:72 › Kasten payment rejected: / (1.2s)
+  ✓  3 [chromium] › tests/browser/payments.spec.ts:6:72 › Kasten payment unknown: / (1.3s)
+  ✓  4 [chromium] › tests/browser/payments.spec.ts:41:3 › older Kasten keeps login but disables payment: / (760ms)
+  ✓  5 [chromium] › tests/browser/payments.spec.ts:6:72 › Kasten payment submitted: /react.html (1.4s)
+  ✓  6 [chromium] › tests/browser/payments.spec.ts:6:72 › Kasten payment rejected: /react.html (1.2s)
+  ✓  7 [chromium] › tests/browser/payments.spec.ts:6:72 › Kasten payment unknown: /react.html (1.2s)
+  ✓  8 [chromium] › tests/browser/payments.spec.ts:41:3 › older Kasten keeps login but disables payment: /react.html (739ms)
+
+  8 passed (11.9s)

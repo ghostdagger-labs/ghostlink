@@ -1,6 +1,6 @@
 {
-  "recordedAt": "2026-12-02T18:54:18.762598+00:00",
-  "status": "Funded acceptance completed; final native/browser rerun and Activity UI recheck awaiting active host",
+  "recordedAt": "2026-12-02T18:57:47.124372+00:00",
+  "status": "Funded Testnet acceptance and final artifact verification passed; unpublished and awaiting human release approval",
   "publicationApproved": false,
   "mainnetPaymentApproved": false,
   "kastenZipSha256": "311d6ab84ad1cfd304400cf00b2e176d2742cb4709802a6170f2cb88efa3b7ec",
@@ -20,13 +20,16 @@
   "browserLimits": {
     "priorFundsFeedbackZip": "f6b321101ab7f5c32d30bdd2774f4afa5d9e1d48a6051fc4f54dc2d6a4db4b34",
     "priorFundsFeedbackNativeCases": 3,
-    "finalZipNativeCases": "pending",
-    "extensionStorageE2e": "4/10 passed; six failed when host idle auto-locked disposable wallets. An isolated chrome.idle.queryState(300) probe confirmed idle; production protection was not changed. Rerun pending host activity."
+    "finalZipNativeCases": "6/6 passed: Vue/Nuxt Mainnet login only, Vue/React/Nuxt/Next Testnet 10 login and unfunded payment rejection",
+    "extensionStorageE2e": "10/10 passed after host activity; no production security changes.",
+    "firstStorageRun": "Host-idle failures retained in storage-e2e-host-idle.txt; all ten passed once host was active."
   },
   "fundedEvidence": "funded-followup.json",
   "manualLimits": [
-    "No induced mid-broadcast interruption; covered by automated fault injection only.",
-    "Activity fix was made after funded sends and still needs a read-only live UI check."
+    "No induced mid-broadcast interruption; covered by automated fault injection only."
   ],
-  "installedDevBuild": "funds-feedback (history fix staged separately, not installed)"
+  "installedDevBuild": "history: final Activity correction installed and read-only verification passed; wallet locked",
+  "kastenImplementationRevision": "e7b22f974782bf09c11d73cbea0da7f4679938b6",
+  "ghostlinkImplementationRevision": "86e5dbd428138093c5e5a7368b322765ff66962e",
+  "productionZipRebuild": "Rebuilt from committed Kasten source; identical SHA-256"
 }
