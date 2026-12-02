@@ -3,7 +3,7 @@ import { Pool } from '@neondatabase/serverless';
 import { attachDatabasePool } from '@vercel/functions';
 let service: ReturnType<typeof createService> | undefined;
 function createService() {
-  const origin = process.env.GHOSTLINK_ORIGIN ?? (import.meta.dev ? 'http://127.0.0.1:3000' : '');
+  const origin = process.env.GHOSTLINK_ORIGIN ?? (import.meta.dev ? 'http://127.0.0.1:3100' : '');
   if (!origin) throw new Error('GHOSTLINK_ORIGIN must be configured for the production website.');
   if (new URL(origin).origin !== origin) throw new Error('GHOSTLINK_ORIGIN must be an exact origin without a trailing slash.');
   const connectionString = process.env.DATABASE_URL;

@@ -20,7 +20,7 @@ pnpm build:website
 pnpm dev:website
 ```
 
-Open **http://127.0.0.1:3000**. Use that exact host for authentication. The standalone example remains available through `pnpm dev` on port 5173. Kasten production builds require HTTPS; use the [Kasten acceptance harness](../docs/integration/kasten.md#local-acceptance) for real extension testing. Development uses `website/.data/ghostlink.sqlite`; set `GHOSTLINK_DATABASE` to change it.
+Open **http://127.0.0.1:3100**. Use that exact host for authentication. The standalone example remains available through `pnpm dev` on port 5173. Kasten production builds require HTTPS; use the [Kasten acceptance harness](../docs/integration/kasten.md#local-acceptance) for real extension testing. Development uses `website/.data/ghostlink.sqlite`; set `GHOSTLINK_DATABASE` to change it.
 
 ```sh
 pnpm typecheck
@@ -76,7 +76,7 @@ The server reuses a bounded connection pool and attaches it to Vercel's connecti
 docker compose up --build -d
 ```
 
-Open **http://127.0.0.1:3000**. One service serves `/`, `/docs`, `/demo`, `/auth/ghostlink/*`, `/api/private`, and `/api/health`. A named `ghostlink-data` volume persists SQLite across container replacements. Do not remove this volume when upgrading. The image runs as the non-root Node user and closes storage on graceful shutdown.
+Open **http://127.0.0.1:3100**. One service serves `/`, `/docs`, `/demo`, `/auth/ghostlink/*`, `/api/private`, and `/api/health`. A named `ghostlink-data` volume persists SQLite across container replacements. Do not remove this volume when upgrading. The image runs as the non-root Node user and closes storage on graceful shutdown.
 
 For a public deployment, set `GHOSTLINK_ORIGIN=https://your-exact-domain.example` in the root Compose `.env` or invoking environment. Terminate HTTPS at your reverse proxy and preserve the configured Host header. The app deliberately does not trust arbitrary forwarded host or peer-IP headers. HTTP authentication is allowed only for the explicitly configured loopback origin; `0.0.0.0` is a listening address, not a valid public authentication origin. The Compose port binds to loopback for use behind a local proxy. Set `GHOSTLINK_PORT` to change the host port and update `GHOSTLINK_ORIGIN` to match.
 
