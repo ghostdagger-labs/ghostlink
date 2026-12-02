@@ -1,12 +1,12 @@
 ---
 description: "Share durable authentication state across Node instances with explicit migrations and a writable-primary connection pool."
-updated: '2026-11-23'
+updated: '2026-12-02'
 ---
 # Postgres and Neon storage
 
 Ghostlink supports SQLite on persistent Node servers and Postgres on serverless or multi-instance servers. Both implement the same `GhostlinkStorage` contract. The Postgres adapter works with `pg.Pool` and `@neondatabase/serverless.Pool`; it has no runtime driver dependency. Use Node 24. Edge runtimes are not supported by Ghostlink's current Kaspa verifier.
 
-The Postgres adapter and dedicated server/storage entry points are included starting with `0.1.0-beta.3`. Install `@ghostdagger/ghostlink-server@0.1.0-beta.3` and keep all Ghostlink package versions matched. The older `0.1.0-beta.1` package does not include this adapter.
+The Postgres adapter and dedicated server/storage entry points are included starting with `0.1.0-beta.3`. Install `@ghostdagger/ghostlink-server@0.1.0-beta.4` and keep all Ghostlink package versions matched. The older `0.1.0-beta.1` package does not include this adapter.
 
 ## Connect and migrate
 

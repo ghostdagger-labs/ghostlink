@@ -1,6 +1,6 @@
 ---
 description: "Kaspa wallet login, native components, and verified application sessions. Start here to understand how the pieces fit together."
-updated: '2026-12-01'
+updated: '2026-12-02'
 ---
 # Introduction
 
@@ -34,7 +34,7 @@ Ghostlink does not hold funds, collect private keys, build transaction payloads,
 The default chooser contains KasWare, Kastle, and Kasten browser extensions. It does not provide a WalletConnect relay, automatic mobile pairing, or a standalone Nuxt module. See [networks and capabilities](../concepts/networks.md) for the evidence and limits of each integration.
 
 > [!NOTE]
-> These docs cover the public `0.1.0-beta.3` release. Ghostlink's original code is MIT licensed; bundled third-party assets retain their own terms. No independent security audit is claimed.
+> These docs cover the public `0.1.0-beta.4` release. Ghostlink's original code is MIT licensed; bundled third-party assets retain their own terms. No independent security audit is claimed.
 
 ## Next
 

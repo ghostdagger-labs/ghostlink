@@ -91,7 +91,7 @@ User rejection is an expected outcome. A concurrent approval can produce `BUSY`.
 Do not automatically repeat a transfer after a timeout or ambiguous result. Check the wallet's transaction history and network state first.
 
 > [!WARNING]
-> Real testnet transaction validation is still pending in the recorded compatibility evidence. Enabled APIs and automated fixtures do not establish real-wallet transaction certification. Use isolated test accounts and review the [compatibility record](../testing/compatibility-v1.json).
+> Kasten completed three funded Testnet 10 payments, including additional-account and address-rotation checks. Mainnet payments and real transaction validation for the other adapters remain unverified. Enabled APIs and automated fixtures do not establish broader certification. Review the [compatibility record](../testing/compatibility-v1.json).
 
 ## Next
 

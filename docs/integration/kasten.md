@@ -6,7 +6,7 @@ updated: '2026-12-02'
 
 Kasten is the third default wallet after KasWare and Kastle. To restrict an application to Kasten, pass `adapters: [kastenAdapter()]` to `createGhostlink`. Import both functions from `@ghostdagger/ghostlink-core`.
 
-Use [Kasten 0.2.0 or later from the Chrome Web Store](https://chromewebstore.google.com/detail/kasten-%E2%80%94-kaspa-wallet/lahpnjkpkmpnoiamcciajffkgpjgjfoi) on a **top-level HTTPS page**, with Mainnet or Testnet 10 selected in both the wallet and application. At preparation time, 0.2.0 is submitted for Google review; an older Store build cannot sign in. The integration checks for native `signIn`, rather than confusing provider API version `1.1.0` with extension version `0.2.0`.
+Use [Kasten 0.2.0 or later from the Chrome Web Store](https://chromewebstore.google.com/detail/kasten-%E2%80%94-kaspa-wallet/lahpnjkpkmpnoiamcciajffkgpjgjfoi) on a **top-level HTTPS page**, with Mainnet or Testnet 10 selected in both the wallet and application. The public Chrome update service delivered 0.2.0 on December 2, 2026; its runtime files match the approved release. An older Store build cannot sign in. The integration checks for native `signIn`, rather than confusing provider API version `1.1.0` with extension version `0.2.0`.
 
 Connection grants and login approval are separate. Selecting Kasten requests account permission; each login then opens an extension-owned approval showing the website, account, network, expiry, and exact message. The user approves with their wallet password. Ghostlink never receives the password or private keys, and login requires no funds or broadcasting.
 
@@ -18,15 +18,15 @@ Kasten has no programmatic network switch. The modal explains how to select Main
 
 Account reads never request permission. Delayed `kasten#initialized` discovery refreshes the chooser and retries connection restoration. Repeated unchanged lifecycle events are ignored; account/network changes or revoked grants cancel active work and invalidate the local session. Listener cleanup and the controller's stale-operation checks prevent late approvals from creating a session after cancellation.
 
-## Native KAS payments (prepared release)
+## Native KAS payments
 
-Extension **0.3.0 / provider API 1.2.0** adds `capabilities.paymentOutcomes: true`. Ghostlink feature-detects this contract and `sendKaspa`; provider 1.1.0's older transfer method alone is not enough. These changes are prepared for review and are not yet approved for publication.
+Extension **0.3.0 / provider API 1.2.0** adds `capabilities.paymentOutcomes: true`. Ghostlink feature-detects this contract and `sendKaspa`; provider 1.1.0's older transfer method alone is not enough. Kasten 0.3.0 is approved and submitted for Google review with automatic publication enabled. Until Google distributes it, the public 0.2.0 build supports login and balances; payments show update guidance.
 
 After login, call `client.sendPayment({ toAddress, amountSompi })`. The adapter sends `{ address: toAddress, amountSompi: amountSompi.toString(), network }` to Kasten. Kasten selects fees, validates the recipient, shows the website/account/network/amount/fee/total, requests the wallet password, and signs/broadcasts inside its privileged runtime. No password or key enters Ghostlink. All returned IDs are preserved. See [payments](../concepts/transactions.md).
 
 For payments, `4001` means rejection/cancellation before submission. `-32010`, runtime/transport loss, unexpected provider errors, and invalid responses become `PAYMENT_OUTCOME_UNKNOWN`. A wrong password or SDK error after handoff is conservatively unknown; do not parse an error message to decide it is safe to resend. Inspect Activity first. Account/network changes before handoff prevent sending; a known receipt after handoff still resolves the original promise with its original identity. No automatic retry is performed.
 
-Funded Testnet 10 acceptance is pending; automated fixtures and unfunded real-extension checks are recorded separately. Mainnet test payments and all releases require explicit human approval.
+Three human-approved Testnet 10 payments passed, including an additional account and a return after address rotation/reopening. Six final production-ZIP framework cases and the cancellation/session checks also passed. See the [acceptance evidence](../testing/kasten-payments.md). Mainnet payments have not been tested and remain gated on separate approval; Store-delivered 0.3.0 verification is outstanding.
 
 ## Login and provider error behavior
 

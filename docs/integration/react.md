@@ -1,6 +1,6 @@
 ---
 description: "Build a complete React login application with a stable provider, Node backend, and protected requests."
-updated: '2026-11-23'
+updated: '2026-12-02'
 ---
 # Integrate Ghostlink with React
 
@@ -12,7 +12,7 @@ Already have an app? Use the [backend](#serverindexts), [client integration](#cl
 
 ## 1. Create the app
 
-Use **Node 24** and **pnpm 11.7.0**. These files target npm beta **0.1.0-beta.3**. Install the matching versions below; no registry credentials are needed.
+Use **Node 24** and **pnpm 11.7.0**. These files target npm beta **0.1.0-beta.4**. Install the matching versions below; no registry credentials are needed.
 
 ```sh
 mkdir my-ghostlink-react
@@ -44,9 +44,9 @@ Save the following files, then run `pnpm install`. Public `@ghostdagger` package
     "start": "node server/index.ts"
   },
   "dependencies": {
-    "@ghostdagger/ghostlink-core": "0.1.0-beta.3",
-    "@ghostdagger/ghostlink-react": "0.1.0-beta.3",
-    "@ghostdagger/ghostlink-server": "0.1.0-beta.3",
+    "@ghostdagger/ghostlink-core": "0.1.0-beta.4",
+    "@ghostdagger/ghostlink-react": "0.1.0-beta.4",
+    "@ghostdagger/ghostlink-server": "0.1.0-beta.4",
     "sirv": "^3.0.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

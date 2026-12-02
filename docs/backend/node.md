@@ -1,12 +1,12 @@
 ---
 description: "Configure a same-origin Node verification backend, mount its handlers, and protect application requests."
-updated: '2026-11-23'
+updated: '2026-12-02'
 ---
 # Node server setup
 
 ## Choose storage
 
-Use Node 24 and `@ghostdagger/ghostlink-server@0.1.0-beta.3`. Choose [SQLite](sqlite.md) for a persistent Node host or [Postgres/Neon](../integration/postgres.md) for shared storage across instances.
+Use Node 24 and `@ghostdagger/ghostlink-server@0.1.0-beta.4`. Choose [SQLite](sqlite.md) for a persistent Node host or [Postgres/Neon](../integration/postgres.md) for shared storage across instances.
 
 Keep this module in server-only code. Creating a server does not start an HTTP listener.
 

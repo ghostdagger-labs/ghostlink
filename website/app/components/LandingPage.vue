@@ -222,7 +222,7 @@ const preview = wallets.map(w => ({ ...w, badge: 'Extension', fg: 'var(--ink2)',
         </div>
       </template>
     </div>
-    <p class="support-note">Login has been tested with KasWare and Kastle, and with the Kasten 0.2.0 production candidate. Operation and network support vary by wallet; real testnet transaction validation is still pending. <a :href="`${repositoryUrl}/blob/main/docs/testing/compatibility-v1.json`">See the compatibility record →</a></p>
+    <p class="support-note">Login has been tested with KasWare, Kastle and Kasten. Kasten 0.3.0 passed funded Testnet 10 payment checks and is awaiting Google review. Operation and network support vary by wallet; Mainnet payments remain unverified. <a :href="`${repositoryUrl}/blob/main/docs/testing/compatibility-v1.json`">See the compatibility record →</a></p>
   </div>
 </section>
 
