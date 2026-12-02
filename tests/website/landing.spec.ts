@@ -22,7 +22,7 @@ for (const width of [360, 390, 768, 1280]) for (const theme of ['dark', 'light']
   });
 }
 
-test('published packages, working examples, keyboard access and guide links', async ({ page }) => {
+test('prepared release packages, working examples, keyboard access and guide links', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
   for (const [label, file] of [['TypeScript', 'app.ts'], ['Vue', 'Connect.vue'], ['React', 'Connect.tsx'], ['Node', 'server.ts']]) {
@@ -35,16 +35,18 @@ test('published packages, working examples, keyboard access and guide links', as
   }
   await expect(page.locator('main')).not.toContainText(/coming soon/i);
   for (const name of ['core', 'vue', 'react', 'server']) {
-    await expect(page.getByRole('link', { name: `View on npm: ghostlink-${name}`, exact: true })).toHaveAttribute('href', `https://www.npmjs.com/package/@ghostdagger/ghostlink-${name}/v/0.1.0-beta.2`);
+    await expect(page.getByRole('link', { name: `View on npm: ghostlink-${name}`, exact: true })).toHaveAttribute('href', `https://www.npmjs.com/package/@ghostdagger/ghostlink-${name}/v/0.1.0-beta.3`);
   }
   for (const name of ['Vue', 'React', 'TypeScript']) {
     await page.getByRole('group', { name: 'Choose your framework' }).getByRole('button', { name, exact: true }).click();
-    const expected = `npm install @ghostdagger/ghostlink-core@0.1.0-beta.2${name === 'TypeScript' ? '' : ` @ghostdagger/ghostlink-${name.toLowerCase()}@0.1.0-beta.2`}`;
+    const expected = `npm install @ghostdagger/ghostlink-core@0.1.0-beta.3${name === 'TypeScript' ? '' : ` @ghostdagger/ghostlink-${name.toLowerCase()}@0.1.0-beta.3`}`;
     await expect(page.getByLabel('Frontend install command')).toHaveText(expected);
-    await expect(page.getByLabel('Backend install command')).toHaveText('npm install @ghostdagger/ghostlink-server@0.1.0-beta.2');
+    await expect(page.getByLabel('Backend install command')).toHaveText('npm install @ghostdagger/ghostlink-server@0.1.0-beta.3');
   }
   const wallets = page.locator('#wallets');
   await expect(wallets.getByText('Supported', { exact: true })).toHaveCount(2);
+  await expect(wallets.getByText('0.2.0 required', { exact: true })).toBeVisible();
+  await expect(wallets.getByText('Kasten', { exact: true })).toBeVisible();
   await expect(wallets.getByText('Beta', { exact: true })).toHaveCount(0);
   await expect(wallets.getByText('Planned', { exact: true })).toHaveCount(0);
   await expect(page.locator('main')).not.toContainText(/11kB|seven-day|2,000 lines|@ghostlink\/sdk|relay reconnect|all nine states|Kaspium|Kaspire|KSPR|Kuro|Tangem|Ledger|mobile|hardware/i);

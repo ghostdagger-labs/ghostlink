@@ -1,0 +1,24 @@
+{
+  "framework": "vue",
+  "network": "testnet-10",
+  "address": "kaspatest:qqdwj77pn2sk3msayj48wh3snueeum7ltyfxag6ndm8alcglpxw5w8jg9sjyh",
+  "extensionVersion": "0.2.0",
+  "providerVersion": "1.1.0",
+  "releaseSha256": "031279b23948aa098b17025ddedaf47c0b46c6022e88ee1d0d0b9ea3e7d72e66",
+  "distribution": "exact submitted Chrome ZIP loaded unpacked in an isolated Chromium profile",
+  "browser": "159.0.8154.6",
+  "testedAt": "2026-12-02T00:17:11.604Z",
+  "checks": [
+    "HTTPS provider discovery",
+    "separate connection and login approvals",
+    "rejection leaves API 401",
+    "real SDK signature accepted by unchanged server verifier",
+    "protected API 200",
+    "mature bigint balance",
+    "rotated address grant retained",
+    "reload and balance restoration",
+    "logout and API 401",
+    "disconnect revokes site grant",
+    "network change revokes session; manual reconnection signs in again"
+  ]
+}

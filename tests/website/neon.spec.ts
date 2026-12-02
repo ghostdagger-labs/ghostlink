@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { injectWallet, expectSignedIn } from '../browser/helpers';
 
-for (const wallet of ['KasWare', 'Kastle'] as const) test(`${wallet}: real website sign-in preserves cookies, restoration and copied-cookie revocation`, async ({ page, context }) => {
+for (const wallet of ['KasWare', 'Kastle', 'Kasten'] as const) test(`${wallet}: real website sign-in preserves cookies, restoration and copied-cookie revocation`, async ({ page, context }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
-  await injectWallet(page, wallet === 'KasWare' ? 'kasware' : 'kastle');
+  await injectWallet(page, wallet.toLowerCase() as 'kasware' | 'kastle' | 'kasten');
   await page.goto('/demo');
-  if (wallet === 'Kastle') {
+  if (wallet !== 'KasWare') {
     const changed = page.waitForResponse(response => response.url().endsWith('/auth/ghostlink/logout'));
     await page.getByLabel('Network', { exact: true }).selectOption('testnet-10');
     expect((await changed).status()).toBe(200);

@@ -12,7 +12,7 @@ Already have an app? Use the [backend](#serverindexts), [client integration](#cl
 
 ## 1. Create the app
 
-Use **Node 24** and **pnpm 11.7.0**. These files target npm beta **0.1.0-beta.2**. Install the matching versions below; no registry credentials are needed.
+Use **Node 24** and **pnpm 11.7.0**. These files target npm beta **0.1.0-beta.3**. Install the matching versions below; no registry credentials are needed.
 
 ```sh
 mkdir my-ghostlink-vue
@@ -44,9 +44,9 @@ Save the following files, then run `pnpm install`. Public `@ghostdagger` package
     "start": "node server/index.ts"
   },
   "dependencies": {
-    "@ghostdagger/ghostlink-core": "0.1.0-beta.2",
-    "@ghostdagger/ghostlink-vue": "0.1.0-beta.2",
-    "@ghostdagger/ghostlink-server": "0.1.0-beta.2",
+    "@ghostdagger/ghostlink-core": "0.1.0-beta.3",
+    "@ghostdagger/ghostlink-vue": "0.1.0-beta.3",
+    "@ghostdagger/ghostlink-server": "0.1.0-beta.3",
     "sirv": "^3.0.1",
     "vue": "^3.5.0"
   },

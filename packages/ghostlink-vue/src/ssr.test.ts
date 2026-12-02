@@ -1,13 +1,13 @@
 import { expect, it, vi } from 'vitest';
 import { createSSRApp, defineComponent, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
-import { createGhostlink, kaswareAdapter, type Network } from '@ghostdagger/ghostlink-core';
+import { createGhostlink, kastenAdapter, type Network } from '@ghostdagger/ghostlink-core';
 import { GhostlinkPlugin, useGhostlink } from './context';
 import GhostlinkProvider from './GhostlinkProvider.vue';
 
 it.each(['provider', 'plugin'])('renders request-local idle state without activating the Vue %s', async mode => {
   const fetch = vi.fn(() => { throw new Error('SSR must not fetch a browser session'); });
-  const adapter = kaswareAdapter(); const discovery = vi.spyOn(adapter, 'isAvailable');
+  const adapter = kastenAdapter(); const discovery = vi.spyOn(adapter, 'isAvailable');
   const create = (network: Network) => createGhostlink({ app: { name: 'SSR', url: 'https://app.example' }, network, adapters: [adapter], auth: { fetch } });
   const first = create('mainnet'); const second = create('testnet-11');
   const State = defineComponent({ setup() {

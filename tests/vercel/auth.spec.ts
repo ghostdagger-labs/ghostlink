@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { injectWallet, login, expectSignedIn } from '../browser/helpers';
 
-for (const wallet of ['KasWare', 'Kastle'] as const) {
+for (const wallet of ['KasWare', 'Kastle', 'Kasten'] as const) {
   test(`${wallet}: production example login, protected request, restoration, and revocation`, async ({ page, context }) => {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
-    await injectWallet(page, wallet === 'KasWare' ? 'kasware' : 'kastle');
+    await injectWallet(page, wallet.toLowerCase() as 'kasware' | 'kastle' | 'kasten');
     await login(page, wallet);
     await page.getByRole('button', { name: 'Test protected request' }).click();
     await expect(page.locator('.result')).toContainText('Protected request succeeded.');

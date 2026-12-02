@@ -8,6 +8,7 @@ export const docsManifest = [
   { slug: 'react', label: 'React', group: 'Integrations', source: 'docs/integration/react.md' },
   { slug: 'typescript', label: 'Headless TypeScript', group: 'Integrations', source: 'docs/integration/typescript.md' },
   { slug: 'nuxt', label: 'Nuxt / SSR', group: 'Integrations', source: 'docs/integration/nuxt.md' },
+  { slug: 'kasten', label: 'Kasten', group: 'Integrations', source: 'docs/integration/kasten.md' },
   { slug: 'sessions', label: 'Authentication and sessions', group: 'Core concepts', source: 'docs/concepts/sessions.md' },
   { slug: 'lifecycle', label: 'Provider lifecycle', group: 'Core concepts', source: 'docs/integration/lifecycle.md' },
   { slug: 'networks', label: 'Networks and capabilities', group: 'Core concepts', source: 'docs/concepts/networks.md' },

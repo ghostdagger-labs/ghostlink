@@ -8,7 +8,9 @@ Implement the exported `WalletAdapter` contract and pass instances to `createGho
 
 `connect(network)` returns one selected address, network, and optional public key. `getAccount()` reads already shared state without a new permission prompt. Normalize provider errors to `GhostlinkError`; user rejection must stay rejection. Subscribe to account changes, network changes and disconnect and remove every subscription when disposed. Missing transaction capabilities must not prevent login. Never infer a supported network from unknown provider network names.
 
-For native authentication, prefer the [proposed profile](../protocol/kaspa-authentication-profile-v1.md). Declare `authentication: 'caip122'` only after implementing and testing a trusted-origin authentication path; this flag selects `signIn` with no automatic fallback. `domainBinding: 'conformance-tested'` requires recorded wallet-side testing. A generic `signMessage` implementation is a compatibility integration even when Ghostlink serializes CAIP-style fields.
+For native authentication, prefer the [proposed profile](../protocol/kaspa-authentication-profile-v1.md). Declare `authentication: 'native'` after implementing and testing a trusted-origin authentication path; this flag selects `signIn` with no automatic fallback. The existing `'caip122'` value remains supported for compatibility. Use `'unavailable'` when an installed wallet version cannot provide the required login operation. `domainBinding: 'conformance-tested'` requires recorded wallet-side testing. A generic `signMessage` implementation is a compatibility integration even when Ghostlink serializes CAIP-style fields.
+
+The optional `networkSwitching` capability is `false` for wallets that require users to select the network manually. Vue and React then offer **Reconnect wallet** after the user changes the network in the extension. Omission preserves existing custom-adapter behavior.
 
 ## Required wallet conformance record
 
@@ -25,6 +27,8 @@ Use isolated test accounts and record wallet build/version, browser/OS, provider
 Use the repository's fixture and controller tests as an executable contract. Add adapter-specific integration tests with provider doubles under `tests/` only. Source inspection establishes an API candidate; it does not establish real-wallet interoperability or wallet-side security behavior. Update `docs/testing/compatibility-v1.json` only with evidence.
 
 ## Existing routes
+
+[Kasten](kasten.md): `window.kasten.requestAccounts/getAccounts/getNetwork/getBalance`, native `signIn({ message })`, and `disconnect()`. `kasten#initialized` supports delayed injection. Authorization reads stay silent; repeated unchanged account/network events do not end the session. Account changes, loss of authorization, and disconnect invalidate it. Listeners are removed during cleanup. Balance is `BigInt(mature)` sompi; pending/outgoing are not added. Testnet 11 is rejected before permission prompts.
 
 KasWare: `window.kasware.requestAccounts/getAccounts/getPublicKey/getNetwork`; `signMessage(message, { type: 'schnorr' })`; `signPskt({ txJsonString })`; `sendKaspa(address, integerSompi, { priorityFee: integerSompi })`. Kastle: `window.kastle.connect/getAccount/getNetwork`; `signMessage(message)`; `signTx(network, serializedTransaction)`; `sendKaspa(address, integerSompi, { priorityFee })`. KasWare network names are `kaspa_mainnet`, `kaspa_testnet_10`, and `kaspa_testnet_11`; Kastle 2.60.0 uses `mainnet` and `testnet-10`. Its published API page lists Testnet 11, but the versioned implementation has no such switch-screen entry and crashes. Ghostlink rejects Kastle Testnet 11 connection/switch requests before invoking the provider. Revisit this guard only after a corrected wallet version is verified. Calls are capability-detected. Safe-integer bounds are checked before converting sompi to provider numbers.
 

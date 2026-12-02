@@ -18,16 +18,19 @@ Mainnet addresses begin with `kaspa:`; both testnets use `kaspatest:`. The addre
 | --- | --- | --- | --- |
 | KasWare | Mainnet, Testnet 10, Testnet 11 | `pskt-json` | `sendKaspa` |
 | Kastle | Mainnet, Testnet 10 | `kaspa-transaction-json` | `sendKaspa` |
+| Kasten | Mainnet, Testnet 10 | Unavailable | Unavailable |
 
-The default chooser includes only KasWare and Kastle. Provider methods are detected at runtime; availability is not permission to access an account.
+The default chooser includes KasWare, Kastle, and Kasten. Provider methods are detected at runtime; availability is not permission to access an account.
 
 Kastle 2.60.0's Testnet 11 switch screen failed in the recorded live check. Ghostlink rejects that route before invoking the wallet. A future wallet release must be verified before this guard changes.
 
+Kasten requires version 0.2.0 or later and HTTPS. It signs native login messages and returns mature balances; select the network manually in the wallet, then reconnect. See [Kasten](../integration/kasten.md).
+
 ## Read capabilities
 
-Each discovered wallet exposes `messageSigning`, `transactionFormats`, `transfer`, `authentication`, and `domainBinding`. Use these to decide which actions to offer. The controller still rechecks identity and capability when an action runs.
+Each discovered wallet exposes `messageSigning`, `transactionFormats`, `transfer`, `authentication`, `domainBinding`, and optional `networkSwitching`. Use these to decide which actions to offer. The controller still rechecks identity and capability when an action runs.
 
-A missing transaction capability must not block login. `authentication: 'compatibility'` means generic message signing. A custom native `caip122` adapter must implement `signIn`; failures do not silently fall back to generic signing.
+A missing transaction capability must not block login. `authentication: 'compatibility'` means generic message signing. A native (`native` or legacy `caip122`) adapter must implement `signIn`; failures do not silently fall back to generic signing.
 
 ## What has been verified
 

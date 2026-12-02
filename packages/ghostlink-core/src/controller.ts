@@ -94,6 +94,7 @@ export class Ghostlink {
       window.removeEventListener('focus', this.onFocus);
       window.removeEventListener('online', this.onOnline);
       window.removeEventListener('kasware#initialized', this.refreshWallets);
+      window.removeEventListener('kasten#initialized', this.onProviderInitialized);
     }
     this.review?.reject(new GhostlinkError('CANCELLED', 'This request was cancelled.'));
     this.review = null;
@@ -118,12 +119,14 @@ export class Ghostlink {
     window.addEventListener('focus', this.onFocus);
     window.addEventListener('online', this.onOnline);
     window.addEventListener('kasware#initialized', this.refreshWallets);
+    window.addEventListener('kasten#initialized', this.onProviderInitialized);
     if (typeof BroadcastChannel !== 'undefined') {
       this.channel = new BroadcastChannel(`ghostlink:${new URL(this.app.url).origin}`);
       this.channel.onmessage = (event: MessageEvent) => { if (event.data === 'invalidate') void this.invalidate(false); };
     }
   }
   private onFocus = () => { this.refreshWallets(); if (!this.locked) void this.restoreSession().catch(() => {}); };
+  private onProviderInitialized = () => { this.refreshWallets(); if (this.state.session && !this.locked) void this.restoreSession().catch(() => {}); };
   private onOnline = () => { if (this.state.revocationPending) void this.revoke(); };
   /** Refresh wallet availability and capability hints without requesting approval. */
   refreshWallets = () => {
@@ -235,7 +238,8 @@ export class Ghostlink {
       } else {
         await this.checkAccount(epoch);
         this.patch({ step: 'connecting' });
-        if (a.capabilities.authentication === 'caip122') {
+        if (a.capabilities.authentication === 'unavailable') throw new GhostlinkError('UNSUPPORTED', `Update ${a.name} and reload this page to sign in.`);
+        if (a.capabilities.authentication === 'caip122' || a.capabilities.authentication === 'native') {
           if (!a.signIn) throw new GhostlinkError('UNSUPPORTED', 'The wallet has no supported native authentication route.');
           const result = await a.signIn(challenge); this.check(epoch);
           if (result.message !== challenge.message) throw new GhostlinkError('INVALID_REQUEST', 'The wallet changed the login message.');
@@ -323,6 +327,7 @@ export class Ghostlink {
         }
       }
       this.patch({ initialization: 'ready', initializationError: null, session, authentication: 'authenticated', account: account ?? { address: session.address, network: session.network }, step: this.state.open ? 'connected' : this.state.step });
+      if (account && this.state.connection === 'connected') void this.refreshBalance();
     })().catch(cause => {
       this.check(epoch);
       const error = cause instanceof GhostlinkError ? cause : new GhostlinkError('SERVER_ERROR', 'Could not check your session. Reconnect and try again.');
@@ -370,7 +375,7 @@ export class Ghostlink {
   /** Change the application network. A different network signs out the current session first; the same network is a no-op. Does not switch the wallet network. */
   async setNetwork(network: Network) { if (!isNetwork(network)) throw new GhostlinkError('INVALID_REQUEST', 'Unsupported network.'); if (network !== this.state.network) { await this.disconnect(); this.patch({ network }); } }
   /** Ask the selected wallet to switch to the application network. May request wallet approval; rejects UNSUPPORTED if the adapter cannot switch. Does not authenticate. */
-  async switchWalletNetwork() { const a = this.adapter(); if (!a.switchNetwork) throw new GhostlinkError('UNSUPPORTED', 'Switch networks in your wallet.'); await this.run(async epoch => { this.patch({ step: 'connecting' }); await a.switchNetwork!(this.state.network); this.check(epoch); }); }
+  async switchWalletNetwork() { const a = this.adapter(); if (a.capabilities.networkSwitching === false || !a.switchNetwork) throw new GhostlinkError('UNSUPPORTED', 'Select the application network in your wallet, then reconnect.'); await this.run(async epoch => { this.patch({ step: 'connecting' }); await a.switchNetwork!(this.state.network); this.check(epoch); }); }
   /** Refresh bigint sompi balance for an authenticated live wallet. No-op when unavailable; read snapshot.balance afterward. Read failures set balance to null. */
   async refreshBalance() {
     const epoch = this.epoch; const a = this.adapters.find(a => a.id === this.state.walletId);
@@ -389,7 +394,7 @@ export class Ghostlink {
     });
   }
   /** Request a signature for a 1–2000 character message. Requires a verified session and live wallet; rechecks identity and requests approval. Returns the wallet signature; concurrent approvals reject BUSY. */
-  signMessage = (message: string) => this.signing(async (a, epoch) => { if (!message || message.length > 2000) throw new GhostlinkError('INVALID_REQUEST', 'Messages must contain 1–2000 characters.'); await this.reviewRequest('Signature request', message); this.check(epoch); await this.checkAccount(epoch); return a.signMessage(message); });
+  signMessage = (message: string) => this.signing(async (a, epoch) => { if (!a.capabilities.messageSigning) throw new GhostlinkError('UNSUPPORTED', 'This wallet does not support arbitrary message signing.'); if (!message || message.length > 2000) throw new GhostlinkError('INVALID_REQUEST', 'Messages must contain 1–2000 characters.'); await this.reviewRequest('Signature request', message); this.check(epoch); await this.checkAccount(epoch); return a.signMessage(message); });
   /** Request approval to sign supported native transaction JSON for the current account/network. Requires an authenticated live wallet. Returns signed data and never broadcasts. */
   signTransaction = (input: TransactionRequest) => { const request = Object.freeze({ ...input }); return this.signing(async (a, epoch) => {
     if (request.network !== this.state.network || request.address !== this.state.account?.address) throw new GhostlinkError('NETWORK_MISMATCH', 'The transaction account and network must match this session.');

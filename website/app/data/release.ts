@@ -1,6 +1,6 @@
-// Verified against the public npm registry and package archives on 2026-11-23.
-// Keep marketing examples tied to a published release, not workspace-only exports.
-export const releaseVersion = '0.1.0-beta.2';
+// Prepared for the coordinated beta.3 release. Deploy only after human approval
+// and verification of all four public registry packages.
+export const releaseVersion = '0.1.0-beta.3';
 export const repositoryUrl = 'https://github.com/ghostdagger-labs/ghostlink';
 export const guideUrl = (name: string) => `/docs/${name}`;
 export const npmUrl = (name: string) => `https://www.npmjs.com/package/@ghostdagger/ghostlink-${name}/v/${releaseVersion}`;

@@ -45,10 +45,12 @@ export interface WalletCapabilities {
   transactionFormats: readonly TransactionFormat[];
   /** Whether the adapter can request a transfer that signs and broadcasts. */
   transfer: boolean;
+  /** Whether the wallet can switch networks on request. False means select the network in the wallet and reconnect; omitted preserves legacy adapter behavior. */
+  networkSwitching?: boolean;
   /** Evidence for wallet-side domain enforcement; backend verification alone does not establish it. */
   domainBinding: 'unknown' | 'not-enforced' | 'conformance-tested';
   /** Native sign-in or generic compatibility signing. Native failures never fall back silently. */
-  authentication: 'compatibility' | 'caip122';
+  authentication: 'compatibility' | 'caip122' | 'native' | 'unavailable';
 }
 /** Implement to integrate a wallet. Provider approval calls are serialized by the controller. */
 export interface WalletAdapter {
@@ -209,7 +211,7 @@ export interface GhostlinkConfig {
   };
   /** Application network. Defaults to testnet-11; the server must allow the same network. */
   network?: Network;
-  /** Replaces the default KasWare/Kastle adapters. IDs must be unique; [] disables all wallets. */
+  /** Replaces the default KasWare/Kastle/Kasten adapters. IDs must be unique; [] disables all wallets. */
   adapters?: WalletAdapter[];
   /** Custom transport or same-origin HTTP options. Defaults to /auth/ghostlink with global fetch. */
   auth?: AuthTransport | {

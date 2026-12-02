@@ -30,7 +30,7 @@ for (const width of [1280, 390]) for (const theme of ['dark', 'light']) test(`Vu
   await expect(page.getByRole('button', { name: 'Connect wallet', exact: true }).first()).toHaveScreenshot(`connect-${theme}-${width}.png`);
   await page.getByRole('button', { name: 'Connect wallet', exact: true }).first().click();
   const dialog = page.getByRole('dialog'); await expect(dialog).toBeVisible();
-  await expect(dialog.locator('.gl-wallet-name')).toHaveText(['KasWare', 'Kastle']);
+  await expect(dialog.locator('.gl-wallet-name')).toHaveText(['KasWare', 'Kastle', 'Kasten']);
   await expect(dialog.getByRole('textbox', { name: 'Search wallets' })).toHaveCount(0);
   await expect(dialog.getByLabel('Wallet categories')).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: /mobile|hardware|Kaspium/i })).toHaveCount(0);
@@ -56,7 +56,7 @@ for (const theme of ['dark', 'light']) test(`native Vue and React ${theme} rende
   const reactButton = await connectScreenshot(reactPage, background);
   expect(reactButton.equals(vueButton), 'Both renderers should produce identical connect controls').toBe(true);
   await reactPage.getByRole('button', { name: 'Connect wallet', exact: true }).click();
-  await expect(reactPage.locator('.gl-wallet-name')).toHaveText(['KasWare', 'Kastle']);
+  await expect(reactPage.locator('.gl-wallet-name')).toHaveText(['KasWare', 'Kastle', 'Kasten']);
   await expect(reactPage.getByRole('textbox', { name: 'Search wallets' })).toHaveCount(0);
   await expect(reactPage.getByLabel('Wallet categories')).toHaveCount(0);
   await expect(reactPage.getByRole('button', { name: /mobile|hardware|Kaspium/i })).toHaveCount(0);
@@ -115,6 +115,8 @@ for (const theme of ['dark', 'light']) test(`${theme} tokens follow the brand wh
   await test.info().attach(`wallet-focus-${theme}`, { body: await page.getByRole('dialog').screenshot(), contentType: 'image/png' });
   await page.keyboard.press('Tab');
   await expect(page.locator('.gl-wallet').nth(1)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.gl-wallet').nth(2)).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Get started →' })).toBeFocused();
   await page.keyboard.press('Tab');

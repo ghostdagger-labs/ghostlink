@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0-beta.3 — Unreleased
+
+- Add Kasten as the third default wallet with official branding, native website login, and mature bigint balances on Mainnet and Testnet 10. Requires Kasten 0.2.0 / provider API 1.1.0 on HTTPS.
+- Add passive and delayed provider discovery, removable listeners, update guidance, and manual-network reconnection in Vue and React. Kasten does not expose general message signing or transactions through this adapter.
+- Refresh balances when a connected session is restored. Preserve the existing authentication protocol and backend session behavior.
+- Add submitted-production-ZIP acceptance coverage alongside Vue, React, Nuxt, Next.js, SSR, and clean package consumers. Store delivery verification remains pending Google review.
+- Apply three compatible transitive security fixes; document one unreachable build-path tar advisory exception for release review.
+- Prepare all four packages together; publication and website deployment require human approval.
+
 ## 0.1.0-beta.2 — 2026-11-22
 
 - Add transactional Postgres storage and migrations using a host-owned `pg.Pool` or Neon WebSocket `Pool`, with no required runtime database driver dependency.

@@ -7,6 +7,9 @@ export function getPresentation(s: GhostlinkSnapshot, app: GhostlinkConfig['app'
   const live = s.connection === 'connected';
   return {
     title: titles[s.step], wallet, domain: new URL(app.url).host,
+    walletUpdateRequired: !!wallet?.available && wallet.capabilities.authentication === 'unavailable',
+    loginOnly: !!wallet && !wallet.capabilities.messageSigning && !wallet.capabilities.transfer && !wallet.capabilities.transactionFormats.length,
+    networkRetryLabel: wallet?.capabilities.networkSwitching === false ? 'Reconnect wallet' : `Switch to ${s.network}`,
     networkLabel: s.network === 'mainnet' ? 'Kaspa Mainnet' : `Kaspa Testnet ${s.network.slice('testnet-'.length)}`,
     address: shortenAddress(s.session?.address ?? s.account?.address ?? ''),
     status: s.authentication === 'authenticated' ? 'signed in' : s.connection === 'manual' ? 'manual signing' : live ? 'wallet connected' : 'ready',

@@ -1,10 +1,10 @@
 # Ghostlink
 
-Kaspa wallet login for TypeScript applications, with native Vue and React UI and a Node verification backend. Connect the KasWare or Kastle browser extension. Authentication is established by the backend, independently from live wallet connectivity.
+Kaspa wallet login for TypeScript applications, with native Vue and React UI and a Node verification backend. Connect the KasWare, Kastle, or Kasten browser extension. Authentication is established by the backend, independently from live wallet connectivity.
 
 Mobile and hardware options are hidden from the default UI while their UX and security are evaluated. See the [deferred integration findings](docs/roadmap/wallet-integrations.md) for Kaspire, Ledger and KSPR. Kaspium manual signing remains an [explicit SDK opt-in](docs/integration/kaspium.md).
 
-The current public **beta release is `0.1.0-beta.2`** under `@ghostdagger`. Install matching versions using `@beta` or the exact version. npm's `latest` tag remains on the initial `0.1.0-beta.1`; use `@beta` or `@0.1.0-beta.2` for the Postgres update. Source-backed adapters and automated fixtures are included; real-wallet version certification and testnet transaction evidence are tracked in [the compatibility record](docs/testing/compatibility-v1.json). See [release setup and publishing](docs/releases/publishing.md) for GitHub Actions, npm ownership and remaining release prerequisites.
+This branch prepares **`0.1.0-beta.3`**, adding native Kasten login and balances. Publication and the website deployment require separate human approval; the current published beta remains `0.1.0-beta.2`. All four packages advance together. Kasten requires extension 0.2.0 / provider API 1.1.0 and a top-level HTTPS page. Its submitted production ZIP is tested locally while Google review is pending; Store installation/update delivery remains an outstanding check. See [Kasten integration](docs/integration/kasten.md), [compatibility evidence](docs/testing/compatibility-v1.json), and [release setup](docs/releases/publishing.md).
 
 ## Integration guides
 
@@ -26,13 +26,13 @@ pnpm build
 pnpm dev
 ```
 
-Open http://127.0.0.1:5173 in the browser where your wallet is installed. Select Testnet 11 for KasWare or Testnet 10 for Kastle in both the application and wallet. Mainnet is also available for login. Login requires no funds. The backend uses SQLite under `examples/vue/.data/`. The example also includes an explicit transfer form and signing-only payload input; only approve transactions you intend to send. Test fixtures never submit mainnet transactions.
+Open http://127.0.0.1:5173 in the browser where your wallet is installed. Select Testnet 11 for KasWare or Testnet 10 for Kastle in both the application and wallet. Mainnet is also available for login. Login requires no funds. Kasten supports Mainnet and Testnet 10; use the [HTTPS acceptance harness](docs/integration/kasten.md#local-acceptance) with the production extension. The backend uses SQLite under `examples/vue/.data/`. The example also includes an explicit transfer form and signing-only payload input; only approve transactions you intend to send. Test fixtures never submit mainnet transactions.
 
 To serve the production build locally with the same Node process, use `pnpm --filter ghostlink-example-vue start` and open http://127.0.0.1:5174. Configure `GHOSTLINK_ORIGIN`, `PORT`, and `GHOSTLINK_DATABASE` for your environment. The sample listens on loopback. A deployed HTTPS reverse proxy must preserve the configured Host.
 
 ## Minimal Vue setup
 
-Install `@ghostdagger/ghostlink-core@0.1.0-beta.2` and `@ghostdagger/ghostlink-vue@0.1.0-beta.2`, alongside Vue 3.5+. Set up the server below first.
+After beta.3 publication, install `@ghostdagger/ghostlink-core@0.1.0-beta.3` and `@ghostdagger/ghostlink-vue@0.1.0-beta.3`, alongside Vue 3.5+. Set up the server below first.
 
 ```ts
 import { createApp } from 'vue';

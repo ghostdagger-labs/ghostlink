@@ -35,7 +35,7 @@ function Account() {
   return <main className="gl-theme">
     <p className="eyebrow">Ghostlink / Vercel + Neon</p>
     <h1>Your wallet. Your session.</h1>
-    <p>Sign in with KasWare or Kastle. Reload to restore your session, then try a protected request. Login requires no funds.</p>
+    <p>Sign in with KasWare, Kastle, or Kasten. Reload to restore your session, then try a protected request. Login requires no funds.</p>
     <fieldset disabled={!ready || changingNetwork} aria-label="Wallet actions">
       <label>Network <select aria-label="Network" value={snapshot.network} disabled={snapshot.busy || snapshot.open} onChange={event => void changeNetwork(event.target.value as Network)}>
         <option value="testnet-11">Testnet 11 · KasWare</option><option value="testnet-10">Testnet 10 · Kastle</option>

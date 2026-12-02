@@ -1,0 +1,23 @@
+{
+  "framework": "next",
+  "network": "testnet-10",
+  "address": "kaspatest:qredkfk6506qk227yc4s6xwt7k7t9akyzyydzq7tr6ym535lsw2k7j2skpyjh",
+  "extensionVersion": "0.2.0",
+  "providerVersion": "1.1.0",
+  "releaseSha256": "031279b23948aa098b17025ddedaf47c0b46c6022e88ee1d0d0b9ea3e7d72e66",
+  "distribution": "exact submitted Chrome ZIP loaded unpacked in an isolated Chromium profile",
+  "browser": "159.0.8154.6",
+  "testedAt": "2026-12-02T00:18:13.666Z",
+  "checks": [
+    "HTTPS provider discovery",
+    "separate connection and login approvals",
+    "rejection leaves API 401",
+    "real SDK signature accepted by unchanged server verifier",
+    "protected API 200",
+    "mature bigint balance",
+    "rotated address grant retained",
+    "reload and balance restoration",
+    "logout and API 401",
+    "disconnect revokes site grant"
+  ]
+}

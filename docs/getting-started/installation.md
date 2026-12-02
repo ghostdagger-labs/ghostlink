@@ -10,13 +10,13 @@ Install the core package and the binding for your framework. These commands pin 
 
 ```sh
 # Vue
-npm install @ghostdagger/ghostlink-core@0.1.0-beta.2 @ghostdagger/ghostlink-vue@0.1.0-beta.2
+npm install @ghostdagger/ghostlink-core@0.1.0-beta.3 @ghostdagger/ghostlink-vue@0.1.0-beta.3
 
 # React
-npm install @ghostdagger/ghostlink-core@0.1.0-beta.2 @ghostdagger/ghostlink-react@0.1.0-beta.2
+npm install @ghostdagger/ghostlink-core@0.1.0-beta.3 @ghostdagger/ghostlink-react@0.1.0-beta.3
 
 # Headless TypeScript
-npm install @ghostdagger/ghostlink-core@0.1.0-beta.2
+npm install @ghostdagger/ghostlink-core@0.1.0-beta.3
 ```
 
 Nuxt applications use the Vue binding. There is no `@ghostlink/nuxt` package or module.
@@ -26,7 +26,7 @@ Nuxt applications use the Vue binding. There is no `@ghostlink/nuxt` package or 
 Run this in your server project, or in the same project when your framework has server routes:
 
 ```sh
-npm install @ghostdagger/ghostlink-server@0.1.0-beta.2
+npm install @ghostdagger/ghostlink-server@0.1.0-beta.3
 
 # Only when using Postgres: choose one driver
 npm install pg

@@ -49,7 +49,7 @@ test('missing metadata, invalid review dates and multiple H1s fail the build', (
 
 test('publication is explicit, raw content is exact, and navigation/search are complete', async () => {
   const result = await compileDocs();
-  assert.equal(result.pages.length, 24);
+  assert.equal(result.pages.length, 25);
   assert.equal(result.pages[0]?.previous, null);
   assert.equal(result.pages.at(-1)?.next, null);
   for (const page of result.pages) {

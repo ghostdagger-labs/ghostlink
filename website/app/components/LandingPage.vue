@@ -2,6 +2,7 @@
 import { ArrowRight, Check, CodeXml, Palette, TriangleAlert, RotateCw } from '@lucide/vue';
 import { snippets } from 'virtual:ghostlink-code';
 import kaswareLogo from '@ghostdagger/ghostlink-core/assets/kasware.png?url&no-inline';
+import kastenLogo from '@ghostdagger/ghostlink-core/assets/kasten.png?url&no-inline';
 import kastleLogo from '@ghostdagger/ghostlink-core/assets/kastle.png?url&no-inline';
 import { npmUrl, releaseVersion, repositoryUrl } from '../data/release';
 const { theme, ready } = useLandingTheme();
@@ -18,7 +19,7 @@ const codeTabs = computed(() => (Object.keys(snippets) as (keyof typeof snippets
 const heroStats = [{ v: '4', k: 'npm packages' }, { v: 'Vue + React', k: 'native components' }, { v: 'MIT', k: 'original code' }];
 const payoffs = [
  { text: 'Connect and authenticate through one TypeScript controller.' },
- { text: 'Give KasWare and Kastle users the same familiar login flow.' },
+ { text: 'Give KasWare, Kastle, and Kasten users the same familiar login flow.' },
  { text: 'Handle rejection, expiry, and network mismatches with typed errors.' },
  { text: 'Keep your own backend, session storage, and application permissions.' },
 ];
@@ -32,6 +33,7 @@ const compare = [
 const wallets = [
  { name: 'KasWare', kind: 'Browser extension · login', logo: kaswareLogo, status: 'Supported' },
  { name: 'Kastle', kind: 'Browser extension · login', logo: kastleLogo, status: 'Supported' },
+ { name: 'Kasten', kind: 'Browser extension · native login', logo: kastenLogo, status: '0.2.0 required' },
 ].map(w => ({ ...w, fg: 'var(--okText)', chip: 'var(--okSoft)' }));
 const marquee = Array.from({ length: 8 }, () => wallets).flat();
 const preview = wallets.map(w => ({ ...w, badge: 'Extension', fg: 'var(--ink2)', chip: 'var(--chip)' }));
@@ -124,7 +126,7 @@ const preview = wallets.map(w => ({ ...w, badge: 'Extension', fg: 'var(--ink2)',
         </div>
         <span style="font:600 11px 'JetBrains Mono',monospace;color:var(--ink3)">01 · choose</span>
         <div style="font-size:17px;font-weight:700;color:var(--ink)">Choose your wallet</div>
-        <p style="margin:0;font-size:13.5px;line-height:1.6;color:var(--ink2);text-wrap:pretty">Let users connect KasWare or Kastle from the same chooser. Ghostlink detects the browser extension and guides the connection.</p>
+        <p style="margin:0;font-size:13.5px;line-height:1.6;color:var(--ink2);text-wrap:pretty">Let users connect KasWare, Kastle, or Kasten from the same chooser. Ghostlink detects the browser extension and guides the connection.</p>
       </div>
       <div style="border:1px solid var(--line);border-radius:18px;background:var(--surf);padding:24px;display:flex;flex-direction:column;gap:16px">
         <div style="height:120px;border-radius:13px;background:var(--surf2);display:grid;place-items:center;padding:0 18px">
@@ -204,9 +206,9 @@ const preview = wallets.map(w => ({ ...w, badge: 'Extension', fg: 'var(--ink2)',
     <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-bottom:32px">
       <div style="max-width:46ch">
         <span style="font:600 10.5px Figtree;letter-spacing:.09em;text-transform:uppercase;color:var(--acc)">Wallet support</span>
-        <h2 style="margin:12px 0 0;font-family:Sora,sans-serif;font-size:38px;line-height:1.1;letter-spacing:-1.6px;font-weight:600;color:var(--ink);text-wrap:balance">Two wallets. One integration.</h2>
+        <h2 style="margin:12px 0 0;font-family:Sora,sans-serif;font-size:38px;line-height:1.1;letter-spacing:-1.6px;font-weight:600;color:var(--ink);text-wrap:balance">Three wallets. One integration.</h2>
       </div>
-      <p style="margin:0;max-width:40ch;font-size:14px;line-height:1.6;color:var(--ink2);text-wrap:pretty">Connect with the KasWare or Kastle browser extension. Both use wallet-approved login messages and server-verified sessions.</p>
+      <p style="margin:0;max-width:40ch;font-size:14px;line-height:1.6;color:var(--ink2);text-wrap:pretty">Connect with the KasWare, Kastle, or Kasten browser extension. They use wallet-approved login messages and server-verified sessions.</p>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px">
       <template v-for="(w, index) in wallets" :key="index">
@@ -220,7 +222,7 @@ const preview = wallets.map(w => ({ ...w, badge: 'Extension', fg: 'var(--ink2)',
         </div>
       </template>
     </div>
-    <p class="support-note">Login has been tested with KasWare and Kastle browser extensions. Operation and network support vary by wallet; real testnet transaction validation is still pending. <a :href="`${repositoryUrl}/blob/main/docs/testing/compatibility-v1.json`">See the compatibility record →</a></p>
+    <p class="support-note">Login has been tested with KasWare and Kastle, and with the Kasten 0.2.0 production candidate. Operation and network support vary by wallet; real testnet transaction validation is still pending. <a :href="`${repositoryUrl}/blob/main/docs/testing/compatibility-v1.json`">See the compatibility record →</a></p>
   </div>
 </section>
 

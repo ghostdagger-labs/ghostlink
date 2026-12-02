@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "profile": "ghostlink-kaspa-v1",
-  "updatedAt": "2026-09-16",
-  "note": "Implemented source-backed API candidates. Runtime capability detection is not real-wallet certification. Mainnet transactions are never automated by tests.",
+  "updatedAt": "2026-12-01",
+  "note": "Per-wallet evidence distinguishes provider fixtures, user-confirmed checks, and exact-production-artifact tests. Mainnet transactions are never automated.",
   "wallets": [
     {
       "wallet": "KasWare",
@@ -106,6 +106,58 @@
         }
       },
       "releaseStatus": "mainnet-and-testnet10-login-and-network-switch-confirmed; protected-api-and-transaction-evidence-pending"
+    },
+    {
+      "wallet": "Kasten",
+      "adapter": "kasten",
+      "provider": "window.kasten",
+      "connection": "requestAccounts(); getAccounts() is silent",
+      "signing": "signIn({ message })",
+      "formats": [],
+      "transfer": null,
+      "networkSwitching": "manual selection and reconnection",
+      "balance": "mature decimal sompi converted directly to bigint",
+      "source": "https://github.com/ghostdagger-labs/kaspa-wallet/tree/db9f524d7dbe8b916640118985b3c14c97eb9b8c",
+      "storeUrl": "https://chromewebstore.google.com/detail/kasten-%E2%80%94-kaspa-wallet/lahpnjkpkmpnoiamcciajffkgpjgjfoi",
+      "networks": [
+        "mainnet",
+        "testnet-10"
+      ],
+      "signatureEncoding": "64-byte lowercase Schnorr hex",
+      "authenticationRoute": "native",
+      "domainEnforcement": {
+        "status": "conformance-tested",
+        "testedWalletBehavior": "Kasten Pass 1 validates trusted browser origin, authorized address, network, exact message and expiry before password-approved signing; cancellation on context changes and worker restart tested."
+      },
+      "evidence": {
+        "sourceRevision": "db9f524d7dbe8b916640118985b3c14c97eb9b8c",
+        "testedWalletVersions": [
+          "0.2.0"
+        ],
+        "providerApiVersion": "1.1.0",
+        "releaseZipSha256": "031279b23948aa098b17025ddedaf47c0b46c6022e88ee1d0d0b9ea3e7d72e66",
+        "distribution": "Exact submitted production ZIP loaded unpacked in isolated Chromium profiles; not Store-delivery certification",
+        "frameworks": {
+          "vue": [
+            "mainnet",
+            "testnet-10"
+          ],
+          "react": [
+            "testnet-10"
+          ],
+          "nuxt": [
+            "mainnet",
+            "testnet-10"
+          ],
+          "next": [
+            "testnet-10"
+          ]
+        },
+        "records": "evidence/kasten-0.2.0/",
+        "userDevCheck": "Maintainer confirmed connection, sign-in and protected API 200 in Brave on 2026-12-01",
+        "testnetTransactions": []
+      },
+      "releaseStatus": "Production-artifact interoperability verified; Google review and Store-delivery verification outstanding; Ghostlink publication requires separate human approval"
     },
     {
       "wallet": "Kaspium",

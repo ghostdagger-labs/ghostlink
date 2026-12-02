@@ -1,0 +1,23 @@
+{
+  "framework": "react",
+  "network": "testnet-10",
+  "address": "kaspatest:qp7u3a6jz7th4hshj8rqxsf9qpvmcqg5qalh70yv2cwpglk6ggecz88683uw0",
+  "extensionVersion": "0.2.0",
+  "providerVersion": "1.1.0",
+  "releaseSha256": "031279b23948aa098b17025ddedaf47c0b46c6022e88ee1d0d0b9ea3e7d72e66",
+  "distribution": "exact submitted Chrome ZIP loaded unpacked in an isolated Chromium profile",
+  "browser": "159.0.8154.6",
+  "testedAt": "2026-12-02T00:17:37.410Z",
+  "checks": [
+    "HTTPS provider discovery",
+    "separate connection and login approvals",
+    "rejection leaves API 401",
+    "real SDK signature accepted by unchanged server verifier",
+    "protected API 200",
+    "mature bigint balance",
+    "rotated address grant retained",
+    "reload and balance restoration",
+    "logout and API 401",
+    "disconnect revokes site grant"
+  ]
+}

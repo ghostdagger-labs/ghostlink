@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { injectWallet, login } from '../browser/helpers';
 
-for (const wallet of ['KasWare', 'Kastle'] as const) test(`${wallet}: Nuxt login, API, reload and sign out`, async ({ page }) => {
-  await injectWallet(page, wallet === 'KasWare' ? 'kasware' : 'kastle', 'normal', wallet === 'KasWare' ? 'testnet-11' : 'testnet-10');
+for (const wallet of ['KasWare', 'Kastle', 'Kasten'] as const) test(`${wallet}: Nuxt login, API, reload and sign out`, async ({ page }) => {
+  await injectWallet(page, wallet.toLowerCase() as 'kasware' | 'kastle' | 'kasten', 'normal', wallet === 'KasWare' ? 'testnet-11' : 'testnet-10');
   await page.goto('/demo');
   await page.getByLabel('Network', { exact: true }).selectOption(wallet === 'KasWare' ? 'testnet-11' : 'testnet-10');
   await expect(page.getByRole('button', { name: 'Connect wallet', exact: true }).first()).toBeEnabled();
@@ -20,12 +20,12 @@ for (const wallet of ['KasWare', 'Kastle'] as const) test(`${wallet}: Nuxt login
 test('demo chooser and onboarding expose only browser wallets', async ({ page }) => {
   await page.goto('/demo'); await page.getByRole('button', { name: 'Connect wallet', exact: true }).first().click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.locator('.gl-wallet-name')).toHaveText(['KasWare', 'Kastle']);
+  await expect(dialog.locator('.gl-wallet-name')).toHaveText(['KasWare', 'Kastle', 'Kasten']);
   await expect(dialog.getByRole('textbox', { name: 'Search wallets' })).toHaveCount(0);
   await expect(dialog.getByLabel('Wallet categories')).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: /mobile|hardware|Kaspium/i })).toHaveCount(0);
   await page.getByRole('button', { name: 'Get started →', exact: true }).click();
-  await expect(dialog.getByRole('link')).toHaveText(['KasWare', 'Kastle']);
+  await expect(dialog.getByRole('link')).toHaveText(['KasWare', 'Kastle', 'Kasten']);
 });
 
 test('rejection and expired challenges never report successful login', async ({ page }) => {

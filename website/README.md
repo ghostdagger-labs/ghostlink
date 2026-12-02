@@ -1,6 +1,6 @@
 # Ghostlink website
 
-Nuxt 4 / Vue / TypeScript landing page, Markdown documentation reader, and the existing Vue example at `/demo`. The default experience presents KasWare and Kastle browser wallets only; mobile/hardware options and prospective wallet cards are hidden. The [deferred integration findings](../docs/roadmap/wallet-integrations.md) record the UX policy and future candidates. The Node server uses `@ghostdagger/ghostlink-server` with Neon/Postgres on Vercel and SQLite by default for local development. Both use real signature verification, server-side sessions, and the protected API. The original design files are preserved; the [claim audit and roadmap](../docs/roadmap/landing-page-reconciliation.md) explain copy corrections.
+Nuxt 4 / Vue / TypeScript landing page, Markdown documentation reader, and the existing Vue example at `/demo`. The default experience presents KasWare, Kastle, and Kasten browser wallets; mobile/hardware options and prospective wallet cards are hidden. The [deferred integration findings](../docs/roadmap/wallet-integrations.md) record the UX policy and future candidates. The Node server uses `@ghostdagger/ghostlink-server` with Neon/Postgres on Vercel and SQLite by default for local development. Both use real signature verification, server-side sessions, and the protected API. The original design files are preserved; the [claim audit and roadmap](../docs/roadmap/landing-page-reconciliation.md) explain copy corrections.
 
 ## Documentation reader
 
@@ -20,7 +20,7 @@ pnpm build:website
 pnpm dev:website
 ```
 
-Open **http://127.0.0.1:3000**. Use that exact host for authentication. The standalone example remains available through `pnpm dev` on port 5173. Development uses `website/.data/ghostlink.sqlite`; set `GHOSTLINK_DATABASE` to change it.
+Open **http://127.0.0.1:3000**. Use that exact host for authentication. The standalone example remains available through `pnpm dev` on port 5173. Kasten production builds require HTTPS; use the [Kasten acceptance harness](../docs/integration/kasten.md#local-acceptance) for real extension testing. Development uses `website/.data/ghostlink.sqlite`; set `GHOSTLINK_DATABASE` to change it.
 
 ```sh
 pnpm typecheck

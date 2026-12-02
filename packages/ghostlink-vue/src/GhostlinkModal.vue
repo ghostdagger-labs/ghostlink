@@ -26,7 +26,7 @@ async function startCamera() {
   catch { camera.value = false; notice.value = 'Camera unavailable. Paste the signature or upload its QR image.'; }
 }
 async function upload(event: Event) { const file = (event.target as HTMLInputElement).files?.[0]; if (!file) return; try { signature.value = (await scanQrImage(file)).trim(); notice.value = 'Signature scanned'; } catch { notice.value = 'No readable QR code found. Paste the signature instead.'; } }
-async function retry() { if (view.value.wallet?.kind === 'manual' && s.value.error?.code === 'INVALID_REQUEST' && s.value.walletId) { await act(() => client.connect(s.value.walletId!)); } else if (s.value.error?.code === 'NETWORK_MISMATCH' && !s.value.session && s.value.walletId) { const id = s.value.walletId; await act(async () => { await client.switchWalletNetwork(); await client.connect(id); }); } else if (s.value.session) client.open(); else if (s.value.account) await act(() => client.prepareAuthentication()); else if (s.value.walletId) await act(() => client.connect(s.value.walletId!)); else client.back(); }
+async function retry() { if (view.value.wallet?.kind === 'manual' && s.value.error?.code === 'INVALID_REQUEST' && s.value.walletId) { await act(() => client.connect(s.value.walletId!)); } else if (s.value.error?.code === 'NETWORK_MISMATCH' && !s.value.session && s.value.walletId) { const id = s.value.walletId; await act(async () => { if (view.value.wallet?.capabilities.networkSwitching !== false) await client.switchWalletNetwork(); await client.connect(id); }); } else if (s.value.session) client.open(); else if (s.value.account) await act(() => client.prepareAuthentication()); else if (s.value.walletId) await act(() => client.connect(s.value.walletId!)); else client.back(); }
 watch(() => s.value.open, async open => { await nextTick(); if (open && !dialog.value?.open) dialog.value?.showModal(); else if (!open && dialog.value?.open) dialog.value.close(); if (!open) stop(); }, { flush: 'post' });
 watch(() => s.value.challenge?.id, async () => { signature.value = ''; qr.value = ''; const message = s.value.challenge?.message; if (message) { const image = await createMessageQr(message); if (message === s.value.challenge?.message) qr.value = image; } });
 watch(() => s.value.step, () => { notice.value = ''; stop(); });
@@ -48,7 +48,7 @@ onUnmounted(() => { clearInterval(tick); detach?.(); stop(); });
             <button v-for="w in s.wallets" :key="w.id" type="button" class="gl-wallet" :disabled="s.busy" @click="act(() => client.connect(w.id))">
               <span class="gl-wallet-mark" :data-wallet="w.id"><img v-if="w.icon" :src="w.icon" alt="" /><template v-else>{{ w.mark }}</template></span>
               <span class="gl-wallet-copy"><span class="gl-wallet-name">{{ w.name }}</span><span class="gl-wallet-note">{{ w.kind === 'manual' ? 'Mobile · manual message signing' : 'Browser wallet' }}</span></span>
-              <span class="gl-badge" :data-installed="w.kind === 'injected' && w.available">{{ w.kind === 'manual' ? 'QR / paste' : w.available ? 'Installed' : 'Install' }}</span>
+              <span class="gl-badge" :data-installed="w.kind === 'injected' && w.available">{{ w.kind === 'manual' ? 'QR / paste' : w.available ? (w.capabilities.authentication === 'unavailable' ? 'Update' : 'Installed') : 'Install' }}</span>
             </button>
             <p v-if="!s.wallets.length" class="gl-copy gl-center">No wallets configured.</p>
           </div>
@@ -67,7 +67,7 @@ onUnmounted(() => { clearInterval(tick); detach?.(); stop(); });
           <h3 class="gl-label">Requested access · Kaspa</h3>
           <div class="gl-rows"><div class="gl-row"><span class="gl-row-label">chain</span><span class="gl-chip">kaspa:{{ s.network }}</span></div><div class="gl-row"><span class="gl-row-label">requests</span><span class="gl-chips"><span v-for="method in view.methods" :key="method" class="gl-chip">{{ method }}</span></span></div></div>
           <h3 class="gl-label">Signing account</h3><div class="gl-rows"><div class="gl-row"><Check :size="16" /><span class="gl-row-value">{{ s.account?.address }}</span></div></div>
-          <div class="gl-notice"><TriangleAlert :size="15" /><span>This session can <strong>request signatures</strong>, but every transaction still needs a separate in-wallet approval.</span></div>
+          <div class="gl-notice"><TriangleAlert :size="15" /><span v-if="view.loginOnly">Sign in with this account and read its balance. Each login requires approval in your wallet.</span><span v-else>This session can <strong>request signatures</strong>, but every transaction still needs a separate in-wallet approval.</span></div>
           <div class="gl-actions"><button type="button" class="gl-button" @click="act(() => client.disconnect())">Reject</button><button type="button" class="gl-button gl-primary" :disabled="s.busy" @click="act(() => client.prepareAuthentication())">Continue to sign in</button></div>
         </section>
         <section v-else-if="s.step === 'address'" class="gl-body">
@@ -105,8 +105,8 @@ onUnmounted(() => { clearInterval(tick); detach?.(); stop(); });
         </section>
         <section v-else-if="s.step === 'error'" class="gl-body gl-center" style="padding:30px 22px 20px">
           <span class="gl-error-icon"><CircleX :size="28" /></span><h3 class="gl-heading">{{ s.error?.code === 'USER_REJECTED' ? 'Request rejected' : s.error?.code === 'EXPIRED' ? 'Login request expired' : 'Unable to complete request' }}</h3><p class="gl-copy" role="alert">{{ s.error?.message }}</p><span class="gl-code">{{ s.error?.code }}</span>
-          <a v-if="s.error?.code === 'UNAVAILABLE' && view.wallet" class="gl-button gl-full" :href="view.wallet.installUrl" target="_blank" rel="noopener noreferrer" style="margin-top:12px">Get {{ view.wallet.name }}</a>
-          <div class="gl-actions"><button type="button" class="gl-button" @click="client.back">All wallets</button><button type="button" class="gl-button gl-primary" :disabled="s.busy" @click="retry">{{ s.session ? 'Back to session' : view.wallet?.kind === 'manual' && s.error?.code === 'INVALID_REQUEST' ? 'Edit address' : s.error?.code === 'NETWORK_MISMATCH' ? `Switch to ${s.network}` : 'Try again' }}</button></div>
+          <a v-if="(s.error?.code === 'UNAVAILABLE' || view.walletUpdateRequired) && view.wallet" class="gl-button gl-full" :href="view.wallet.installUrl" target="_blank" rel="noopener noreferrer" style="margin-top:12px">{{ view.walletUpdateRequired ? 'Update' : 'Get' }} {{ view.wallet.name }}</a>
+          <div class="gl-actions"><button type="button" class="gl-button" @click="client.back">All wallets</button><button type="button" class="gl-button gl-primary" :disabled="s.busy" @click="retry">{{ s.session ? 'Back to session' : view.wallet?.kind === 'manual' && s.error?.code === 'INVALID_REQUEST' ? 'Edit address' : s.error?.code === 'NETWORK_MISMATCH' ? view.networkRetryLabel : 'Try again' }}</button></div>
         </section>
         <section v-else-if="s.step === 'getwallet'" class="gl-body">
           <p class="gl-copy">A wallet holds your KAS and signs for you. Install a wallet, then return to sign in. Login itself requires no funds.</p>

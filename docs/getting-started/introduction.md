@@ -31,10 +31,10 @@ The browser asks a wallet for approval. Your Node backend verifies the signature
 
 Ghostlink does not hold funds, collect private keys, build transaction payloads, or assign application roles. Connecting a wallet is not authentication. Your server remains responsible for authorization and for protecting your own mutations.
 
-The default chooser contains KasWare and Kastle browser extensions. It does not provide a WalletConnect relay, automatic mobile pairing, or a standalone Nuxt module. See [networks and capabilities](../concepts/networks.md) for the evidence and limits of each integration.
+The default chooser contains KasWare, Kastle, and Kasten browser extensions. It does not provide a WalletConnect relay, automatic mobile pairing, or a standalone Nuxt module. See [networks and capabilities](../concepts/networks.md) for the evidence and limits of each integration.
 
 > [!NOTE]
-> These docs cover the public `0.1.0-beta.2` release. Ghostlink's original code is MIT licensed; bundled third-party assets retain their own terms. No independent security audit is claimed.
+> These docs prepare the upcoming `0.1.0-beta.3` release. Ghostlink's original code is MIT licensed; bundled third-party assets retain their own terms. No independent security audit is claimed.
 
 ## Next
 

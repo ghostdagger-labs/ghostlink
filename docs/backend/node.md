@@ -6,7 +6,7 @@ updated: '2026-11-23'
 
 ## Choose storage
 
-Use Node 24 and `@ghostdagger/ghostlink-server@0.1.0-beta.2`. Choose [SQLite](sqlite.md) for a persistent Node host or [Postgres/Neon](../integration/postgres.md) for shared storage across instances.
+Use Node 24 and `@ghostdagger/ghostlink-server@0.1.0-beta.3`. Choose [SQLite](sqlite.md) for a persistent Node host or [Postgres/Neon](../integration/postgres.md) for shared storage across instances.
 
 Keep this module in server-only code. Creating a server does not start an HTTP listener.
 

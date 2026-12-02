@@ -5,21 +5,21 @@ import { keyAccount } from '../fixtures/keys';
 const signedOut = 'Signed out. Connect a wallet and sign the login message.';
 const protectedMessage = 'Your protected backend request succeeded.';
 
-for (const wallet of ['kasware', 'kastle'] as const) {
+for (const wallet of ['kasware', 'kastle', 'kasten'] as const) {
   test(`${wallet}: login, protected API, cookie restoration without a wallet, and logout`, async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
     await injectWallet(page, wallet, 'normal', 'testnet-10');
     expect((await page.request.get('/api/private')).status()).toBe(401);
     // A non-root SPA route also verifies production's index.html fallback.
-    await login(page, wallet === 'kasware' ? 'KasWare' : 'Kastle', '/account');
+    await login(page, wallet === 'kasware' ? 'KasWare' : wallet === 'kasten' ? 'Kasten' : 'Kastle', '/account');
     await expect(page.getByRole('heading', { name: 'Signed in', exact: true })).toBeVisible();
     await expect(page.getByText(protectedMessage)).toBeVisible();
     const response = await page.request.get('/api/private');
     expect(response.status()).toBe(200);
     const profile = await response.json();
     await expect(page.getByText(`Verified account: ${profile.accountId}`, { exact: true })).toBeVisible();
-    expect(await page.evaluate(() => (window as any).__walletCalls)).toEqual(['signMessage']);
+    expect(await page.evaluate(() => (window as any).__walletCalls)).toEqual(wallet === 'kasten' ? ['requestAccounts', 'signIn'] : ['signMessage']);
 
     // A fresh page keeps cookies but has no injected extension or fixture.
     const restored = await page.context().newPage();

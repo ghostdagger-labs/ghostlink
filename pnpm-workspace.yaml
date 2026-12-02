@@ -12,3 +12,16 @@ allowBuilds:
 # Remove when archiver adopts readdir-glob 4 (GHSA-g3hv-75wg-m249).
 overrides:
   'archiver@8>readdir-glob': 4.0.0
+
+  # Compatible fixes for GHSA-ghv9-86vm-4v8m, GHSA-w73w-hhm4-q25p,
+  # and GHSA-6jpm-p5cq-9q44. Remove when upstream ranges resolve these versions.
+  'cross-spawn@7': 7.1.0
+  'node-forge@1': 1.4.4
+  'terser@5': 5.51.3
+
+# Build tracing uses node-pre-gyp.find(), never tar's affected UnpackSync API.
+# Explicit beta.3 release-review exception; see docs/security/dependencies-beta.3.md.
+# Remove when node-pre-gyp supports a compatible fixed tar release.
+auditConfig:
+  ignoreGhsas:
+    - GHSA-25mm-r35j-6hgm

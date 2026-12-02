@@ -1,4 +1,6 @@
 import { GhostlinkError } from './types.js';
+import { kastenAdapter } from './kasten.js';
+export { kastenAdapter } from './kasten.js';
 import type { Network } from './protocol.js';
 import { isNetwork } from './protocol.js';
 import type { WalletAdapter, WalletAccount, WalletCapabilities, TransferRequest } from './types.js';
@@ -54,7 +56,7 @@ function injected(id: 'kasware' | 'kastle'): WalletAdapter {
     installUrl: kasware ? 'https://www.kasware.xyz/' : 'https://kastle.cc/',
     get capabilities(): WalletCapabilities {
       const p = provider();
-      return { ...baseCaps, messageSigning: typeof p?.signMessage === 'function', transfer: typeof p?.sendKaspa === 'function', transactionFormats: kasware ? (typeof p?.signPskt === 'function' ? ['pskt-json'] : []) : (typeof p?.signTx === 'function' ? ['kaspa-transaction-json'] : []) };
+      return { ...baseCaps, networkSwitching: typeof p?.switchNetwork === 'function', messageSigning: typeof p?.signMessage === 'function', transfer: typeof p?.sendKaspa === 'function', transactionFormats: kasware ? (typeof p?.signPskt === 'function' ? ['pskt-json'] : []) : (typeof p?.signTx === 'function' ? ['kaspa-transaction-json'] : []) };
     },
     isAvailable: () => !!provider(), getAccount,
     async connect(network) {
@@ -102,5 +104,5 @@ export function kaspiumAdapter(): WalletAdapter {
   return { id: 'kaspium', icon: new URL('./assets/kaspium.png', import.meta.url).href, name: 'Kaspium', kind: 'manual', mark: 'KM', installUrl: 'https://kaspium.io/', capabilities: { ...baseCaps }, isAvailable: () => true, connect: unavailable, getAccount: async () => null, signMessage: unavailable };
 }
 // Manual mobile signing remains available through explicit adapter configuration.
-/** Create the default KasWare and Kastle browser adapters. Mobile/manual adapters require explicit opt-in. */
-export const defaultAdapters = () => [kaswareAdapter(), kastleAdapter()];
+/** Create the default KasWare, Kastle and Kasten browser adapters. Mobile/manual adapters require explicit opt-in. */
+export const defaultAdapters = () => [kaswareAdapter(), kastleAdapter(), kastenAdapter()];

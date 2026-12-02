@@ -2,7 +2,7 @@
 description: "Configuration, controller methods, snapshots, adapters, transports, protocol utilities, and presentation helpers."
 updated: '2026-11-23'
 api:
-  "@ghostdagger/ghostlink-core": ["createGhostlink","Ghostlink","GhostlinkConfig","GhostlinkSnapshot","AuthSession","AuthChallenge","AuthTransport","WalletAccount","WalletAdapter","WalletDescriptor","WalletCapabilities","TransactionRequest","TransactionFormat","TransferRequest","GhostlinkError","ErrorCode","FlowStep","InitializationState","AuthenticationListener","createAuthClient","defaultAdapters","kaswareAdapter","kastleAdapter","kaspiumAdapter","PROFILE","NETWORKS","Network","ChainId","LoginMessageFields","chainId","addressPrefix","accountId","isNetwork","serializeLoginMessage","parseLoginMessage","parseKasAmount","formatKas","shortenAddress","getPresentation","remainingTime","createMessageQr","scanQrImage","scanQrCamera","trapDialogFocus"]
+  "@ghostdagger/ghostlink-core": ["createGhostlink","Ghostlink","GhostlinkConfig","GhostlinkSnapshot","AuthSession","AuthChallenge","AuthTransport","WalletAccount","WalletAdapter","WalletDescriptor","WalletCapabilities","TransactionRequest","TransactionFormat","TransferRequest","GhostlinkError","ErrorCode","FlowStep","InitializationState","AuthenticationListener","createAuthClient","defaultAdapters","kaswareAdapter","kastleAdapter","kastenAdapter","kaspiumAdapter","PROFILE","NETWORKS","Network","ChainId","LoginMessageFields","chainId","addressPrefix","accountId","isNetwork","serializeLoginMessage","parseLoginMessage","parseKasAmount","formatKas","shortenAddress","getPresentation","remainingTime","createMessageQr","scanQrImage","scanQrCamera","trapDialogFocus"]
 ---
 # Core API
 
@@ -15,7 +15,7 @@ Import from `@ghostdagger/ghostlink-core`. `createGhostlink(config)` returns a `
 | `app.name`, `app.url` | Required application name and absolute HTTP(S) URL; URL origin must match the backend |
 | `app.icon` | Optional icon URL shown during review |
 | `network` | `testnet-11` |
-| `adapters` | KasWare and Kastle; an explicit array replaces the defaults; IDs must be unique |
+| `adapters` | KasWare, Kastle, and Kasten; an explicit array replaces the defaults; IDs must be unique |
 | `auth` | Same-origin transport at `/auth/ghostlink`; accept custom transport or `{ baseUrl, fetch }` |
 | `closeOnAuthenticate` | `true`; only a fresh verified login closes automatically |
 
@@ -75,7 +75,7 @@ Custom modal renderers can acquire `attachUI()` and release its returned callbac
 
 ## Adapters and transport
 
-`kaswareAdapter()`, `kastleAdapter()`, and `kaspiumAdapter()` construct adapters. `defaultAdapters()` returns KasWare and Kastle only.
+`kaswareAdapter()`, `kastleAdapter()`, `kastenAdapter()`, and `kaspiumAdapter()` construct adapters. `defaultAdapters()` returns KasWare, Kastle, and Kasten in that order. Kasten uses native `signIn` on Mainnet/Testnet 10 and exposes mature balances as bigint sompi. It requires HTTPS and Kasten 0.2.0 or later; arbitrary message signing, transfers, and programmatic network switching are unavailable. See [Kasten integration](../integration/kasten.md).
 
 `createAuthClient({ baseUrl?, fetch? }?)` implements `AuthTransport` with same-origin cookies, no-store requests, and CSRF bootstrapping. Its `challenge(account)` and `verify(input)` return a challenge and session; `session({ signal }?)` returns a session or null; `logout()` revokes the session. A custom transport must preserve the documented server trust boundaries.
 

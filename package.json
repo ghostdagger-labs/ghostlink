@@ -26,7 +26,8 @@
     "test:release": "node --test tests/release/*.test.mjs",
     "release:prepare": "node tools/release.mjs",
     "release:verify": "node tools/release.mjs --mode verify",
-    "release:dry-run": "node tools/release.mjs --mode dry-run"
+    "release:dry-run": "node tools/release.mjs --mode dry-run",
+    "test:kasten": "playwright test --config playwright.kasten.config.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",

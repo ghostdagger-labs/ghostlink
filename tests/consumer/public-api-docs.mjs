@@ -8,6 +8,7 @@ import ts from 'typescript';
 const filename = resolve('hover-contract.ts');
 const checks = [
   ['createGhostlink', 'createGhostlink', [/passive/i, /SSR/i]],
+  ['kastenAdapter', 'kastenAdapter', [/native/i, /HTTPS/, /0.2.0/]],
   ['createAuthClient', 'createAuthClient', [/same-origin/i, /CSRF/]],
   ['snapshot', 'client.getSnapshot', [/read-only/i, /stable/i]],
   ['subscribe', 'client.subscribe', [/unsubscribe/i]],
@@ -28,7 +29,7 @@ const checks = [
   ['session', 'snapshot.session', [/retained/i, /signed out/i]],
   ['capabilities', 'snapshot.wallets[0]!.capabilities', [/read-only/i]],
   ['network-default', 'config.network', [/testnet-11/]],
-  ['adapters-default', 'config.adapters', [/KasWare/, /Kastle/, /unique/i]],
+  ['adapters-default', 'config.adapters', [/KasWare/, /Kastle/, /Kasten/, /unique/i]],
   ['close-default', 'config.closeOnAuthenticate', [/true/, /restoration/i]],
   ['app-url', 'config.app.url', [/origin/i, /HTTP/]],
   ['auth-url', 'http.baseUrl', [/trailing slash/i, /\/auth\/ghostlink/]],
@@ -61,7 +62,7 @@ const checks = [
   ['vue-modal', 'VueModal', [/one modal/i, /dark/, /--ghostlink-/]],
 ];
 let source = `
-import { createGhostlink, createAuthClient, type GhostlinkConfig, type GhostlinkSnapshot } from '@ghostdagger/ghostlink-core';
+import { createGhostlink, createAuthClient, kastenAdapter, type GhostlinkConfig, type GhostlinkSnapshot } from '@ghostdagger/ghostlink-core';
 import { createGhostlinkServer, createNodeHandler, createSqliteStorage, type GhostlinkServerConfig, type GhostlinkStorage } from '@ghostdagger/ghostlink-server';
 import { createPostgresStorage, migratePostgresStorage } from '@ghostdagger/ghostlink-server/postgres';
 import { GhostlinkProvider as ReactProvider, GhostlinkConnectButton as ReactButton, GhostlinkModal as ReactModal, useGhostlink as useReact } from '@ghostdagger/ghostlink-react';

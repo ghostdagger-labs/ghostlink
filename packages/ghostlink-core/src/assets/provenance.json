@@ -35,5 +35,20 @@
     "gitBlob": "13b35eba55c6dabc3aac36f33d859266c18fa0d0",
     "sha256": "15591f03f31313af6fd644ed0512106cc04365130b8b73244f1cfa6dddfb4400",
     "retrieved": "2026-09-16"
+  },
+  {
+    "wallet": "kasten",
+    "repository": "https://github.com/ghostdagger-labs/kaspa-wallet",
+    "sourcePath": "icons/128.png",
+    "sourceRevision": "db9f524d7dbe8b916640118985b3c14c97eb9b8c",
+    "sourceArtifact": "kasten-chrome-0.2.0.zip",
+    "sourceArtifactSha256": "031279b23948aa098b17025ddedaf47c0b46c6022e88ee1d0d0b9ea3e7d72e66",
+    "sha256": "865cca58ff4b1b7cd4a5415f7cedfd6318b3f8fda0c7d120a8489ba0de3911ea",
+    "retrieved": "2026-12-01",
+    "redistributionPermission": {
+      "status": "maintainer-requested",
+      "confirmedAt": "2026-12-01",
+      "scope": "Official Kasten branding for the first-class Ghostlink wallet integration"
+    }
   }
 ]
