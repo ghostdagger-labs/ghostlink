@@ -40,6 +40,8 @@ const latest = await client.paymentStatus(orderId);
 
 `latest` can be null if this account has no matching order. Display every transaction ID for `submitted` as unverified. For `unknown`, check the wallet and network before attempting any further payment. Never resubmit or fulfill automatically.
 
+With [independent payment verification](../../docs/protocol/desktop-verification-v1.md), `latest?.verification` shows the server's latest observation. Show its status, time, depth and network transaction separately from the wallet report. A lost wallet report can coexist with a confirmed payment. Only the protected backend should authorize access, using `getDesktopPaymentEntitlement` on each request.
+
 The three optional transport operations use Tauri commands `start_payment`, `payment_status` and `copy_payment_link` with `{ orderId }`. They return `{ payment, opened }`, `{ payment }` and a void result respectively. Private launch URLs stay in native memory and can only be copied through an explicit action.
 
 ## Other UI frameworks

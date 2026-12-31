@@ -17,6 +17,13 @@ function render(next, title, description, actions = []) {
   element('countdown').hidden = next !== 'waiting';
   element('identity').hidden = next !== 'signedIn';
   element('checkout').hidden = next !== 'payment';
+  // A refresh or failure must never leave a prior confirmation visible as current.
+  element('verification').hidden = true;
+  delete element('verification').dataset.status;
+  element('evidence').open = false;
+  for (const id of ['verification-status', 'verification-detail', 'depth', 'checked-at', 'granted-at',
+    'grant-note', 'chain-transaction', 'accepting-block']) element(id).textContent = '';
+  element('checked-at').dateTime = element('granted-at').dateTime = '';
   if (next !== 'payment') {
     element('order').value = '';
     element('details').hidden = true;
@@ -122,6 +129,51 @@ const outcomes = {
   expired: ['Order expired', 'The link expired or the original session ended before wallet approval.'],
   unknown: ['Payment status unknown', 'Approval may still be in progress or funds may have moved. Check wallet Activity and the network. Do not send again.'],
 };
+
+const observations = {
+  pending: ['Pending', 'The service has not yet matched a payment to this order.'],
+  confirming: ['Confirming', 'The service found a matching transaction. It needs more blue score depth.'],
+  confirmed: ['Confirmed at last check', 'The matching transaction reached the required blue score depth.'],
+  reorged: ['Reorganization detected', 'The previous network acceptance no longer holds. Check with the service before taking action.'],
+  conflict: ['Payment conflict', 'The service found conflicting payment evidence. Contact the service before taking action.'],
+  unavailable: ['Verification unavailable', 'The service could not verify the current network state. Check again later. Do not resend.'],
+};
+
+function showVerification(snapshot) {
+  if (!snapshot) return;
+  const { status, blueScoreDepth, requiredBlueScoreDepth, checkedAt, grantedAt } = snapshot;
+  const [heading, detail] = observations[status];
+  element('verification').dataset.status = status;
+  element('verification-status').textContent = heading;
+  element('verification-detail').textContent = checkedAt ? detail : 'The service has not checked the network yet.';
+  element('depth').textContent = snapshot.transactionId ? 'Depth ' + blueScoreDepth + ' / ' + requiredBlueScoreDepth : '';
+  element('check-time').hidden = !checkedAt;
+  if (checkedAt) {
+    const check = element('checked-at');
+    check.dateTime = checkedAt;
+    const updateAge = () => {
+      const minutes = Math.floor((Date.now() - Date.parse(checkedAt)) / 60_000);
+      check.textContent = new Date(checkedAt).toLocaleString() +
+        (minutes >= 1 ? ' · ' + minutes + ' min ago. Check status for a fresh result.' : '');
+    };
+    updateAge();
+    // Update only the displayed age. The service owns network checks and grants.
+    timer = setInterval(updateAge, 30_000);
+  }
+  element('grant').hidden = !grantedAt;
+  if (grantedAt) {
+    element('granted-at').dateTime = grantedAt;
+    element('granted-at').textContent = new Date(grantedAt).toLocaleString();
+    element('grant-note').textContent = status === 'confirmed'
+      ? 'Delivery is tracked separately.'
+      : 'A grant was already recorded. It does not establish current confirmation or delivery.';
+  }
+  element('evidence').hidden = !snapshot.transactionId;
+  element('chain-transaction').textContent = snapshot.transactionId ?? '';
+  element('accepting-block').textContent = snapshot.acceptingBlockHash ?? '';
+  element('verification').hidden = false;
+}
+
 function checkout() {
   render('payment', 'Payment orders', 'Enter the order ID from your payment service. The service sets the recipient and amount.', ['back', 'lookup', 'review']);
   order.readOnly = false;
@@ -153,7 +205,16 @@ async function updateOrder(start) {
     }
     const actions = ['back', 'lookup'];
     if (payment.status === 'pending') actions.push('copy-payment');
-    render('payment', ...outcomes[payment.status], actions);
+    let outcome = outcomes[payment.status];
+    if (payment.verification && payment.status === 'submitted') {
+      outcome = ['Submission reported', 'Your wallet reported transaction IDs. The service checks network acceptance separately.'];
+    } else if (payment.verification && payment.status === 'unknown') {
+      outcome = ['Wallet outcome unknown', 'The wallet did not report a definite outcome. Check the independent network result. Do not send again.'];
+    } else if (payment.verification && payment.status === 'rejected') {
+      outcome = ['Wallet declined', 'The wallet reported a rejection. Check the independent network result before taking any action.'];
+    }
+    render('payment', ...outcome, actions);
+    showVerification(payment.verification);
     if (payment.status === 'pending' && result.opened === false) {
       element('notice').textContent = 'Use the original browser tab or copy the link if it is still available on this device.';
     }

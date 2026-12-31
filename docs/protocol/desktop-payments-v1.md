@@ -2,7 +2,7 @@
 
 **Phase 2 source preview.** A signed-in desktop client can request a single wallet approval for a native KAS order. The backend owns the terms. The user reviews them in the system browser and approves or rejects in the extension. The native app reads a persistent order record over HTTPS. No callback from a browser can mark an invoice paid.
 
-**Never fulfill from a wallet report.** The browser can misreport a transaction ID, an outcome or even the wallet used. The authorization flow does not establish whether a transfer occurred, which outputs paid an invoice, or whether a transaction was accepted. Independent verification and duplicate transaction attribution are [Phase 3](../roadmap/desktop.md).
+**Never fulfill from a wallet report.** The browser can misreport a transaction ID, an outcome or even the wallet used. Enable [independent verification](desktop-verification-v1.md) for new orders to check acceptance, attribute a transaction once and gate access on the server. When enabled, native start and status receipts include a separate `payment.verification` observation.
 
 ## Configure your order service
 
@@ -38,7 +38,7 @@ const auth = createGhostlinkServer({
 - Assign a stable, unique order ID within each client. Use 1–96 ASCII letters, digits, underscores or hyphens. Do not put personal information or secrets in IDs. Persist the ID in your app so a user can check the same order after a restart.
 - Resolve only orders the caller owns and is eligible to pay. The resolver can run concurrently. Make it read-only and return null for unavailable orders. The server freezes the first accepted terms. Subsequent reads and claims use that snapshot. Reserve the order in your own application for the duration of the authorization window if it can be paid elsewhere. Do not reuse an order ID for a different invoice.
 - Supply a canonical, checksummed Schnorr address and a positive bigint amount in sompi. Preserve amounts as decimal strings across JSON. The wallet computes and presents the final fee for approval. No fee override or arbitrary transaction payload is accepted.
-- SQLite installs `desktop_payments` automatically. For Postgres or Neon, rerun `migratePostgresStorage(pool)` with the migration role and grant the runtime role `SELECT, INSERT, UPDATE` on `desktop_payments` in your chosen schema. The table extends schema v1. Custom adapters must implement `DesktopPaymentStorage` with atomic transitions across processes.
+- SQLite installs `desktop_payments` automatically. For Postgres or Neon, rerun `migratePostgresStorage(pool)` with the migration role and grant the runtime role `SELECT, INSERT, UPDATE` on both `desktop_payments` and `desktop_payment_recipients` in your chosen schema. The [recipient reservation trigger](desktop-verification-v1.md#storage-upgrade) applies to all payment inserts after migration. Custom adapters must implement `DesktopPaymentStorage` with atomic transitions across processes.
 - Order records survive logout, restart and authentication pruning. They include both public addresses, amount, status and reported IDs. Plan access controls, backup and retention accordingly. Deleting records or restoring an old backup can remove duplicate protection. Keep order IDs reserved through any archival or recovery.
 
 ## Order lifecycle
@@ -50,7 +50,7 @@ const auth = createGhostlinkServer({
 | `expired` | The review window or originating session ended before the claim. | Close the request. No link can be reissued. |
 | `unknown` | The browser claimed the handoff. A wallet prompt may still be open, the order may have been sent, or the result may be lost. | Check the same order, wallet Activity and network. Never resend automatically. |
 | `rejected` | The browser reported explicit wallet rejection. | Display the report. The order stays closed. |
-| `submitted` | The browser reported one or more transaction IDs. | Display every ID as unverified. Keep fulfillment disabled. |
+| `submitted` | The browser reported one or more transaction IDs. | Display every ID as unverified. Check the server entitlement separately. |
 
 The **claim** is the point of no automatic retry. One atomic update moves an eligible order from `pending` to `unknown` before a wallet call. If the response is lost, no second caller can claim the order. An on-time report can refine that outcome once. Closing the browser, revoking a session or losing a connection cannot undo a wallet broadcast. If a claim response never reaches the page, even an unsent order may remain unknown.
 

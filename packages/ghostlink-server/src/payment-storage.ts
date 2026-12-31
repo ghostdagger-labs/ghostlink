@@ -40,7 +40,7 @@ export interface DesktopPaymentStorage {
 }
 
 type Row = Record<string, unknown>;
-type QueryOne = (sql: string, values: (string | number)[]) => Promise<Row | undefined>;
+export type QueryOne = (sql: string, values: (string | number | null)[]) => Promise<Row | undefined>;
 const reportWindowMs = 30 * 60_000;
 
 // Both engines support BIGINT timestamps, numbered parameters, ->> and RETURNING.
@@ -61,7 +61,7 @@ export function paymentSchema(schema?: string) {
   );`;
 }
 
-function record(row: Row): DesktopPaymentRecord {
+export function paymentRecord(row: Row): DesktopPaymentRecord {
   // Project public fields explicitly so neither private hash nor report authority
   // can be returned by read() or inspect(). Both drivers return JSON text here.
   return {
@@ -71,6 +71,36 @@ function record(row: Row): DesktopPaymentRecord {
     updatedAt: Number(row.updated_at), status: row.status as DesktopPaymentRecord['status'],
     walletId: row.wallet_id as Wallet | null, transactionIds: JSON.parse(row.transaction_ids as string),
   };
+}
+
+// Verification is opt-in. Keep the original INSERT shape for ordinary payments
+// so existing Postgres installations can still run without the new migration.
+export async function insertPayment(one: QueryOne, schema: string | undefined, r: DesktopPaymentRecord,
+  sessionHash: string, requestHash: string, now: number, idleMs: number,
+  verification?: { state: string; startBlueScore: number; requiredBlueScoreDepth: number }): Promise<boolean> {
+  if (r.status !== 'pending' || r.walletId !== null || r.transactionIds.length || r.expiresAt <= now) return false;
+  const prefix = schema ? schema + '.' : '';
+  const values = [r.clientId, r.orderId, r.accountId, r.network, r.fromAddress, r.toAddress, r.amountSompi,
+    r.createdAt, r.expiresAt, r.updatedAt, sessionHash, requestHash, now, now - idleMs];
+  if (verification) values.push(verification.state, verification.startBlueScore, verification.requiredBlueScoreDepth);
+  try {
+    const row = await one(`INSERT INTO ${prefix}desktop_payments (
+        client_id, order_id, account_id, network, from_address, to_address, amount_sompi,
+        created_at, expires_at, updated_at, session_hash, request_hash, status
+        ${verification ? ', verification_state, start_blue_score, required_blue_score_depth, next_check_at' : ''})
+      SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,s.hash,$12,'pending'${verification ? ',$15,$16,$17,$8' : ''}
+      FROM ${prefix}desktop_sessions s
+      WHERE s.hash=$11 AND s.client_id=$1 AND s.data->>'accountId'=$3
+        AND s.data->>'network'=$4 AND s.data->>'address'=$5 AND s.expires>$13 AND s.last_seen>$14
+        ${schema ? 'FOR UPDATE OF s' : ''}
+      ON CONFLICT DO NOTHING RETURNING order_id`, values);
+    return !!row;
+  } catch (cause) {
+    // The Postgres recipient reservation trigger aborts the entire insert.
+    const err = cause as { code?: string; constraint?: string };
+    if (err?.code === '23505' && err.constraint === 'desktop_payment_recipient_reserved') return false;
+    throw cause;
+  }
 }
 
 export function paymentStorage(one: QueryOne, schema?: string): DesktopPaymentStorage {
@@ -85,19 +115,7 @@ export function paymentStorage(one: QueryOne, schema?: string): DesktopPaymentSt
   const eligible = `${pending} AND EXISTS (SELECT 1 FROM ${sessions} s
     WHERE ${owner} AND s.expires>$2 AND s.last_seen>$3${lock})`;
   return {
-    async create(r, sessionHash, requestHash, now, idleMs) {
-      if (r.status !== 'pending' || r.walletId !== null || r.transactionIds.length || r.expiresAt <= now) return false;
-      const row = await one(`INSERT INTO ${orders} (
-          client_id, order_id, account_id, network, from_address, to_address, amount_sompi,
-          created_at, expires_at, updated_at, session_hash, request_hash, status)
-        SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,s.hash,$12,'pending' FROM ${sessions} s
-        WHERE s.hash=$11 AND s.client_id=$1 AND s.data->>'accountId'=$3
-          AND s.data->>'network'=$4 AND s.data->>'address'=$5 AND s.expires>$13 AND s.last_seen>$14${lock}
-        ON CONFLICT DO NOTHING RETURNING order_id`,
-      [r.clientId, r.orderId, r.accountId, r.network, r.fromAddress, r.toAddress, r.amountSompi,
-        r.createdAt, r.expiresAt, r.updatedAt, sessionHash, requestHash, now, now - idleMs]);
-      return !!row;
-    },
+    create: (r, sessionHash, requestHash, now, idleMs) => insertPayment(one, schema, r, sessionHash, requestHash, now, idleMs),
     async read(clientId, orderId, accountId, now, idleMs) {
       const key = [clientId, orderId, accountId];
       const match = 'client_id=$1 AND order_id=$2 AND account_id=$3';
@@ -108,12 +126,12 @@ export function paymentStorage(one: QueryOne, schema?: string): DesktopPaymentSt
           SELECT 1 FROM ${sessions} s WHERE ${owner} AND s.expires>$4 AND s.last_seen>$5))
         RETURNING *`, [...key, now, now - idleMs]);
       const row = expired ?? await one(`SELECT * FROM ${orders} WHERE ${match}`, key);
-      return row ? record(row) : null;
+      return row ? paymentRecord(row) : null;
     },
     async inspect(requestHash, now, idleMs) {
       const row = await one(`SELECT p.* FROM ${orders} p JOIN ${sessions} s ON ${owner}
         WHERE ${pending} AND s.expires>$2 AND s.last_seen>$3`, [requestHash, now, now - idleMs]);
-      return row ? record(row) : null;
+      return row ? paymentRecord(row) : null;
     },
     async deny(requestHash, now, idleMs) {
       return !!await one(`UPDATE ${orders} AS p SET status='denied', updated_at=$2

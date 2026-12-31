@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline';
 import { after, before, test } from 'node:test';
 import { chromium, expect, type Browser } from '@playwright/test';
 import { startHost } from '../../examples/desktop/server.js';
+import type { DesktopVerificationConfig, KaspaPaymentSnapshot } from '../../packages/ghostlink-server/dist/index.js';
 import { injectWallet } from '../browser/helpers.js';
 import { keyAccount } from '../fixtures/keys.js';
 
@@ -18,11 +19,12 @@ let host: Awaited<ReturnType<typeof startHost>>;
 const account = keyAccount(undefined, 'testnet-10');
 const recipient = keyAccount('2'.padStart(64, '0'), 'testnet-10').address;
 const ids = ['a'.repeat(64), 'b'.repeat(64)];
-async function testService(name: string) {
+async function testService(name: string, verification?: DesktopVerificationConfig) {
   const cert = await readFile(join(directory, 'cert.pem'));
   return startHost({ cert, key: await readFile(join(directory, 'key.pem')) }, 0, {
     database: join(directory, name + '.sqlite'),
     payments: {
+      verification,
       resolveOrder: ({ orderId }) => orderId.startsWith('test-')
         ? { network: 'testnet-10', amountSompi: 123456789n, toAddress: recipient } : null,
     },
@@ -73,6 +75,7 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
     let signedIn = false;
     let cancel: () => void;
     let first = true;
+    let checks = 0;
     const issued = Date.now();
     const identity = {
       accountId, address, network: 'testnet-10', chainId: 'kaspa:testnet-10',
@@ -103,7 +106,13 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
             if (args.orderId !== payment.orderId) throw new Error();
             return { payment, opened: false };
           case 'copy_payment_link': return null;
-          case 'payment_status': return { payment: { ...payment, status: 'submitted', walletId: 'kasten', transactionIds: ['1'.repeat(64)] } };
+          case 'payment_status': return { payment: {
+            ...payment, status: 'submitted', walletId: 'kasten', transactionIds: ['1'.repeat(64)],
+            ...(++checks === 1 ? {} : { verification: {
+              status: 'confirmed', transactionId: '2'.repeat(64), acceptingBlockHash: '3'.repeat(64),
+              blueScoreDepth: 10, requiredBlueScoreDepth: 10, grantedAt: identity.issuedAt, checkedAt: identity.issuedAt,
+            } }),
+          } };
           case 'cancel_login': cancel(); return null;
           case 'check_api': return signedIn ? accountId : null;
           case 'logout': signedIn = false; return null;
@@ -134,6 +143,10 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
   await expect(page.locator('#ids')).toHaveText('1'.repeat(64));
   await expect(page.locator('#description')).toContainText('unverified');
   await expect(page.locator('#copy-payment')).toBeHidden();
+  await click('Check status');
+  await expect(page.locator('#verification-status')).toHaveText('Confirmed at last check');
+  await expect(page.locator('#chain-transaction')).toHaveText('2'.repeat(64));
+  await expect(page.locator('#ids')).toHaveText('1'.repeat(64));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await click('Back to account');
   await click('Sign out');
@@ -242,11 +255,15 @@ for (const [wallet, outcome] of payments) {
   test('native order → hosted wallet → durable receipt: ' + wallet + ' ' + outcome, { timeout: 25_000 }, async t => {
     const orderId = 'test-' + wallet + '-' + outcome;
     // Keep per-origin rate limits and stored receipts isolated between scenarios.
-    const host = await testService(orderId);
+    const verify = wallet === 'kasten' && (outcome === 'submitted' || outcome === 'report-lost');
+    let evidence: KaspaPaymentSnapshot = { network: 'testnet-10', blueScore: 100, transactions: [] };
+    const host = await testService(orderId, verify ? {
+      requiredBlueScoreDepth: 10, source: { inspect: async () => evidence },
+    } : undefined);
     t.after(() => host.close());
     const page = await browser.newPage({ viewport: { width: 375, height: 850 } });
     page.setDefaultTimeout(4000);
-    const child = spawn(native, [host.origin, join(directory, 'cert.pem'), accountId, orderId],
+    const child = spawn(native, [host.origin, join(directory, 'cert.pem'), accountId, orderId, ...(verify ? ['recheck'] : [])],
       { stdio: ['pipe', 'pipe', 'inherit'], timeout: 20_000 });
     const done = new Promise<number | null>((ok, fail) => { child.on('exit', ok); child.on('error', fail); });
     t.after(async () => { if (child.exitCode === null) child.kill(); await page.close(); });
@@ -313,13 +330,33 @@ for (const [wallet, outcome] of payments) {
     await open();
     await expect(page.locator('#title')).toHaveText('Payment unavailable');
     assert.deepEqual(await sends(), []);
-    child.stdin.end('status\n');
+    if (verify) child.stdin.write('status\n');
+    else child.stdin.end('status\n');
     const receipt = (await lines.next()).value;
     assert.ok(receipt);
     const payment = JSON.parse(receipt);
     assert.equal(payment.status, outcome === 'report-lost' ? 'unknown' : outcome);
     assert.equal(payment.orderId, orderId);
     assert.deepEqual(payment.transactionIds, outcome !== 'submitted' ? [] : wallet === 'kasten' ? ids : ids.slice(0, 1));
+    if (verify) {
+      assert.equal(payment.verification.status, 'pending');
+      const transactionId = 'c'.repeat(64);
+      evidence = { network: 'testnet-10', blueScore: 120, transactions: [{
+        transactionId, accepted: true, acceptingBlockHash: 'd'.repeat(64), acceptingBlockBlueScore: 110,
+        acceptingBlockTime: Date.parse(payment.createdAt), outputs: [{ address: recipient, amountSompi: 123456789n }],
+      }] };
+      const results = await host.paymentVerification!.reconcileDue();
+      assert.equal(results.length, 1);
+      assert.equal(results[0]!.newlyGranted, true);
+      child.stdin.end('status\n');
+      const updated = (await lines.next()).value;
+      assert.ok(updated);
+      const confirmed = JSON.parse(updated);
+      assert.equal(confirmed.verification.status, 'confirmed');
+      assert.equal(confirmed.verification.transactionId, transactionId);
+      assert.equal(confirmed.status, payment.status);
+      assert.deepEqual(confirmed.transactionIds, payment.transactionIds);
+    } else assert.equal(payment.verification, undefined);
     assert.equal(await done, 0);
   });
 }

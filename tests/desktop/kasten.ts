@@ -31,7 +31,10 @@ export async function kastenFixture(profile: string, spki: string) {
         const params = command === 'draft.patch' ? { nickname: 'Desktop test', password, confirmation: password }
           : command === 'preferences' ? { network: 'testnet-10' } : {};
         const result = await (window as any).chrome.runtime.sendMessage({ channel: 'kasten.ui', command: 'wallet', params: { command, params } });
-        if (!result.ok) throw new Error('Could not initialize disposable wallet.');
+        if (!result.ok) {
+          const idle = await (window as any).chrome.idle.queryState(300);
+          throw new Error('Disposable wallet failed during ' + command + '. Browser idle state is ' + idle + '.');
+        }
         if (command === 'setup.begin') {
           const picks: Record<number, string> = {};
           for (const index of result.value.verifyIndexes) picks[index] = result.value.mnemonic.split(' ')[index];
@@ -53,11 +56,16 @@ export async function kastenFixture(profile: string, spki: string) {
       await page.waitForFunction(() => (window as any).kasten?.version === '1.2.0');
       const connect = await prompt('Kasten');
       const unlock = connect.getByRole('button', { name: 'Unlock', exact: true });
+      const approve = connect.getByRole('button', { name: 'Connect', exact: true });
+      await expect(unlock.or(approve).first()).toBeVisible();
       if (await unlock.isVisible()) {
         await connect.getByPlaceholder('Password', { exact: true }).fill(password);
         await unlock.click();
       }
-      await connect.getByRole('button', { name: 'Connect', exact: true }).click();
+      await approve.click().catch(async error => {
+        const idle = await ui.evaluate(() => (window as any).chrome.idle.queryState(300));
+        throw new Error('Kasten failed to connect. Browser idle state is ' + idle + '.', { cause: error });
+      });
       await expect(page.locator('#address')).toHaveText(/^kaspatest:/);
       const address = await page.locator('#address').innerText();
       const signin = await prompt('Sign in with wallet');

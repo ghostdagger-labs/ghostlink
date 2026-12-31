@@ -1,6 +1,8 @@
 import type { AuthChallenge, AuthSession, Network } from '@ghostdagger/ghostlink-core';
 import type { DesktopPaymentStorage } from './payment-storage.js';
+import type { DesktopVerificationStorage } from './verification-storage.js';
 export type { DesktopPaymentRecord, DesktopPaymentStorage } from './payment-storage.js';
+export type { DesktopVerificationStorage, StoredVerification } from './verification-storage.js';
 export interface BrowserRecord { hash: string; csrf: string; expiresAt: number; }
 export interface ChallengeRecord extends AuthChallenge { browserHash: string; issuedAt: number; desktopRequestHash?: string; }
 export interface SessionRecord { hash: string; browserHash: string; session: AuthSession; lastSeen: number; receipt: { profile: string; message: string; signature: string; publicKey?: string; desktopRequestHash?: string }; }
@@ -42,6 +44,8 @@ export interface GhostlinkStorage {
   desktop?: DesktopStorage;
   /** Required only for applications that enable desktop payments. */
   payments?: DesktopPaymentStorage;
+  /** Required only for applications that enable independent payment verification. */
+  verification?: DesktopVerificationStorage;
   /** Look up an unexpired browser record by its hashed cookie token. */
   getBrowser(hash: string, now: number): Promise<BrowserRecord | null>;
   /** Persist the browser binding and CSRF token. */

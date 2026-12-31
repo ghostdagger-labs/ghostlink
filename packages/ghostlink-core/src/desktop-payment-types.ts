@@ -3,6 +3,18 @@ import { accountId, addressPrefix, isNetwork } from './protocol.js';
 import type { Network } from './protocol.js';
 import { GhostlinkError } from './types.js';
 
+/** Latest independent server observation. A previous entitlement grant can survive a reorganization. */
+export interface DesktopPaymentVerification {
+  readonly status: 'pending' | 'confirming' | 'confirmed' | 'reorged' | 'conflict' | 'unavailable';
+  readonly transactionId: string | null;
+  readonly acceptingBlockHash: string | null;
+  readonly blueScoreDepth: number;
+  readonly requiredBlueScoreDepth: number;
+  readonly checkedAt: string | null;
+  /** First server grant for this order. Downstream delivery is tracked separately. */
+  readonly grantedAt: string | null;
+}
+
 /** Public desktop order metadata. A submitted payment is a wallet report, never proof of settlement. */
 export interface DesktopPayment {
   readonly clientId: string;
@@ -19,6 +31,8 @@ export interface DesktopPayment {
   readonly status: 'pending' | 'denied' | 'expired' | 'unknown' | 'rejected' | 'submitted';
   readonly walletId: 'kasware' | 'kastle' | 'kasten' | null;
   readonly transactionIds: readonly string[];
+  /** Optional when independent network verification is disabled. Never replaces the wallet report. */
+  readonly verification?: DesktopPaymentVerification;
 }
 
 function invalid(): never {
@@ -34,11 +48,39 @@ function address(value: unknown, network: Network): value is string {
   return typeof value === 'string' && value.startsWith(prefix) && /^[a-z0-9]{61}$/.test(value.slice(prefix.length));
 }
 
+/** Validate a public network snapshot. Set unclaimed for pending, denied or expired orders. */
+export function parseDesktopPaymentVerification(input: unknown, unclaimed = false): DesktopPaymentVerification {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) invalid();
+  const keys = ['status', 'transactionId', 'acceptingBlockHash', 'blueScoreDepth', 'requiredBlueScoreDepth',
+    'checkedAt', 'grantedAt'];
+  if (Object.keys(input).length !== keys.length || !keys.every(key => Object.hasOwn(input, key))) invalid();
+  const { status, transactionId, acceptingBlockHash, blueScoreDepth, requiredBlueScoreDepth,
+    checkedAt, grantedAt } = input as Record<string, unknown>;
+  if (status !== 'pending' && status !== 'confirming' && status !== 'confirmed' &&
+      status !== 'reorged' && status !== 'conflict' && status !== 'unavailable') invalid();
+  if (typeof blueScoreDepth !== 'number' || !Number.isSafeInteger(blueScoreDepth) || blueScoreDepth < 0 ||
+      typeof requiredBlueScoreDepth !== 'number' || !Number.isSafeInteger(requiredBlueScoreDepth) || requiredBlueScoreDepth <= 0 ||
+      (checkedAt !== null && !timestamp(checkedAt)) || (grantedAt !== null && !timestamp(grantedAt)) ||
+      (grantedAt !== null && (checkedAt === null || Date.parse(grantedAt) > Date.parse(checkedAt)))) invalid();
+  const initial = status === 'pending' && checkedAt === null && grantedAt === null;
+  if ((unclaimed || checkedAt === null) && !initial) invalid();
+  if (status === 'confirming' || status === 'confirmed') {
+    if (typeof transactionId !== 'string' || !/^[0-9a-f]{64}$/.test(transactionId) ||
+        typeof acceptingBlockHash !== 'string' || !/^[0-9a-f]{64}$/.test(acceptingBlockHash) ||
+        (status === 'confirmed' && (blueScoreDepth < requiredBlueScoreDepth || grantedAt === null)) ||
+        (status === 'confirming' && blueScoreDepth >= requiredBlueScoreDepth)) invalid();
+  } else if (transactionId !== null || acceptingBlockHash !== null || blueScoreDepth !== 0) invalid();
+  return Object.freeze({ status, transactionId, acceptingBlockHash, blueScoreDepth, requiredBlueScoreDepth,
+    checkedAt, grantedAt });
+}
+
 /** Validate and freeze public order metadata received from the host. Address checksum verification belongs to the server. */
 export function parseDesktopPayment(value: unknown): Readonly<DesktopPayment> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
   const keys = ['clientId', 'orderId', 'accountId', 'network', 'fromAddress', 'toAddress', 'amountSompi',
     'createdAt', 'expiresAt', 'updatedAt', 'status', 'walletId', 'transactionIds'];
+  const hasVerification = Object.hasOwn(value, 'verification');
+  if (hasVerification) keys.push('verification');
   if (Object.keys(value).length !== keys.length || !keys.every(key => Object.hasOwn(value, key))) invalid();
   const { clientId, orderId, accountId: identity, network, fromAddress, toAddress, amountSompi,
     createdAt, expiresAt, updatedAt, status, walletId, transactionIds } = value as Record<string, unknown>;
@@ -66,6 +108,9 @@ export function parseDesktopPayment(value: unknown): Readonly<DesktopPayment> {
       if (typeof id !== 'string' || id !== transactionIds[index]) invalid();
     }
   }
+  const verification = hasVerification ? parseDesktopPaymentVerification((value as Record<string, unknown>).verification, unclaimed) : undefined;
+  if (verification && [verification.checkedAt, verification.grantedAt].some(date => date && Date.parse(date) < Date.parse(createdAt))) invalid();
   return Object.freeze({ clientId, orderId, accountId: identity, network, fromAddress, toAddress, amountSompi,
-    createdAt, expiresAt, updatedAt, status, walletId, transactionIds: ids });
+    createdAt, expiresAt, updatedAt, status, walletId, transactionIds: ids,
+    ...(verification ? { verification } : {}) });
 }

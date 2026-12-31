@@ -11,6 +11,7 @@ import { account, sign } from '../fixtures/keys';
 import { startNeonProxy } from './neon-proxy';
 import { checkDesktopStorage } from './desktop-contract';
 import { checkPaymentStorage, idle, login, now as paymentTime, order } from './payment-contract';
+import { checkVerificationStorage, initial } from './verification-contract';
 
 const connectionString = process.env.GHOSTLINK_TEST_DATABASE_URL!;
 interface TestPool extends PostgresPool {
@@ -71,6 +72,24 @@ describe.each(['pg', 'neon'] as const)('%s Postgres storage', driver => {
   });
   it('protects desktop payments across independent clients', async () => {
     await checkPaymentStorage(store, peer);
+  });
+  it('arbitrates grants, recipients and stale reconciliation across independent clients', async () => {
+    await checkVerificationStorage(store, peer);
+  });
+  it('migrates legacy payment addresses and preserves disabled verification compatibility', async () => {
+    await pool.query(`DROP TRIGGER desktop_payments_reserve ON "${schema}".desktop_payments;
+      DROP TABLE "${schema}".desktop_payment_recipients;
+      ALTER TABLE "${schema}".desktop_payments DROP COLUMN verification_state, DROP COLUMN next_check_at,
+        DROP COLUMN verification_version, DROP COLUMN granted_transaction_id, DROP COLUMN granted_at,
+        DROP COLUMN start_blue_score, DROP COLUMN required_blue_score_depth;`);
+    await login(store);
+    expect(await store.payments!.create(order('old'), 'access', 'old', paymentTime, idle)).toBe(true);
+    await migratePostgresStorage(pool, { schema });
+    expect(await peer.verification!.create(order('verified'), 'access', 'verified', paymentTime, idle, initial, 10)).toBe(false);
+    expect(await peer.payments!.create(order('ordinary'), 'access', 'ordinary', paymentTime, idle)).toBe(true);
+    expect(await peer.verification!.create({ ...order('verified'), toAddress: 'fresh' }, 'access', 'verified', paymentTime, idle, initial, 10)).toBe(true);
+    await migratePostgresStorage(pool, { schema });
+    expect((await store.verification!.load('app', 'verified'))?.startBlueScore).toBe(10);
   });
   it.each(['create', 'claim'] as const)('locks the native session against logout during payment %s', async operation => {
     await login(store);

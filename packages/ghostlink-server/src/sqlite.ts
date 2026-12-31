@@ -3,7 +3,8 @@ import { mkdirSync, chmodSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { AuthSession } from '@ghostdagger/ghostlink-core';
 import type { BrowserRecord, ChallengeRecord, DesktopRequestRecord, GhostlinkStorage } from './storage.js';
-import { paymentSchema, paymentStorage } from './payment-storage.js';
+import { paymentSchema, paymentStorage, type QueryOne } from './payment-storage.js';
+import { verificationColumns, verificationIndexes, verificationStorage } from './verification-storage.js';
 
 /** Open a Node 24 SQLite store, creating parent directories and schema as needed. Use :memory: for isolated tests; otherwise persist this file. The caller must close the store on shutdown. */
 export function createSqliteStorage(filename: string): GhostlinkStorage {
@@ -41,12 +42,28 @@ export function createSqliteStorage(filename: string): GhostlinkStorage {
     try { const result = work(); db.exec('COMMIT'); return result; }
     catch (e) { db.exec('ROLLBACK'); throw e; }
   }
+  transaction(() => {
+    const columns = new Set(db.prepare('PRAGMA table_info(desktop_payments)').all().map(row => row.name));
+    for (const [name, type] of Object.entries(verificationColumns)) {
+      if (!columns.has(name)) db.exec(`ALTER TABLE desktop_payments ADD COLUMN ${name} ${type}`);
+    }
+    // SQLite serializes writers. Guard both directions, including an ordinary
+    // payment from an older SDK attempting to reuse a dedicated address.
+    db.exec(`
+      ${verificationIndexes()}
+      CREATE INDEX IF NOT EXISTS desktop_payments_recipient ON desktop_payments(network, to_address);
+      CREATE TRIGGER IF NOT EXISTS desktop_payments_reserve BEFORE INSERT ON desktop_payments
+      WHEN EXISTS (SELECT 1 FROM desktop_payments p WHERE p.network=NEW.network AND p.to_address=NEW.to_address
+        AND (NEW.verification_state IS NOT NULL OR p.verification_state IS NOT NULL))
+      BEGIN SELECT RAISE(IGNORE); END;
+    `);
+  });
+  // Node SQLite treats $1, $2, ... as named parameters.
+  const bind = (values: (string | number | null)[]) => Object.fromEntries(values.map((value, i) => ['$' + (i + 1), value]));
+  const one: QueryOne = async (sql, values) => db.prepare(sql).get(bind(values));
   return {
-    payments: paymentStorage(async (sql, values) => {
-      // Node SQLite treats $1, $2, ... as named parameters.
-      const params = Object.fromEntries(values.map((value, i) => ['$' + (i + 1), value]));
-      return db.prepare(sql).get(params);
-    }),
+    payments: paymentStorage(one),
+    verification: verificationStorage(one, async (sql, values) => db.prepare(sql).all(bind(values))),
     desktop: {
       async putRequest(r) {
         return db.prepare(`INSERT INTO desktop_requests (hash, client_id, redirect_uri, state, network, code_challenge, expires)

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { GhostlinkError, isNetwork, type AuthSession, type Network } from '@ghostdagger/ghostlink-core';
-import type { DesktopStorage, DesktopPaymentStorage } from './storage.js';
+import type { DesktopStorage, DesktopPaymentStorage, DesktopVerificationStorage } from './storage.js';
 import { createDesktopPayments, type DesktopPaymentConfig } from './desktop-payments.js';
 import { hash, hexToken, token } from './tokens.js';
 
@@ -19,6 +19,7 @@ interface Policy {
   origin: URL;
   storage?: DesktopStorage;
   paymentStorage?: DesktopPaymentStorage;
+  verificationStorage?: DesktopVerificationStorage;
   networks: readonly Network[];
   idleMs: number;
   now: () => number;
@@ -60,7 +61,7 @@ export function createDesktopAuthorization(config: DesktopConfig, policy: Policy
   }
   if (!clients.size) throw new Error('Register at least one desktop client.');
   const payments = config.payments && createDesktopPayments(config.payments, {
-    origin, page, clients, networks, now, idleMs, storage: policy.paymentStorage,
+    origin, page, clients, networks, now, idleMs, storage: policy.paymentStorage, verificationStorage: policy.verificationStorage,
   });
   // Separate token namespaces, including the issuer even if a store is misconfigured.
   const digest = (kind: 'request' | 'code' | 'access', value: string) => hash(`${origin.origin}|${kind}|${value}`);
@@ -160,7 +161,7 @@ export function createDesktopAuthorization(config: DesktopConfig, policy: Policy
       if (intent.network !== network) invalid();
       return intent.hash;
     },
-    isNativeRequest, native, browser, getSession,
+    isNativeRequest, native, browser, getSession, verification: payments?.verification,
     prune: (time: number) => store.prune(time),
   };
 }

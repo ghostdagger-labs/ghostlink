@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AuthChallenge } from '@ghostdagger/ghostlink-core';
-import { account, sign } from '../../../tests/fixtures/keys';
+import { account, keyAccount, sign } from '../../../tests/fixtures/keys';
+import type { DesktopVerificationConfig, KaspaPaymentSnapshot } from './verification';
 import { createGhostlinkServer, type GhostlinkServerConfig } from './server';
 import { createSqliteStorage } from './sqlite';
 
@@ -197,8 +198,9 @@ describe('hosted desktop authorization', () => {
 const checkout = '/desktop/payments/';
 const terms = { network: account.network, toAddress: account.address, amountSompi: 123456789n };
 const order = { clientId, orderId: 'invoice-42' };
-async function checkoutFixture(resolveOrder: import('./desktop-payments').DesktopPaymentConfig['resolveOrder'] = () => terms) {
-  const f = fixture({ desktop: { clients, payments: { resolveOrder } } });
+async function checkoutFixture(resolveOrder: import('./desktop-payments').DesktopPaymentConfig['resolveOrder'] = () => terms,
+  verification?: DesktopVerificationConfig) {
+  const f = fixture({ desktop: { clients, payments: { resolveOrder, verification } } });
   async function login() {
     const { exchange, accountId } = await f.grant();
     const result = await f.post('/desktop/token', exchange);
@@ -221,6 +223,69 @@ async function checkoutFixture(resolveOrder: import('./desktop-payments').Deskto
   }
   return { ...f, accountId, headers, native, call, start, login };
 }
+
+describe('desktop payment entitlements', () => {
+  const recipient = keyAccount('2'.padStart(64, '0')).address;
+  const other = keyAccount('3'.padStart(64, '0')).address;
+  const empty = { network: account.network, blueScore: 100, transactions: [] };
+  it('fails before issuing a link on source failure, self-payment or reused recipient', async () => {
+    let unavailable = true;
+    let toAddress = account.address;
+    const f = await checkoutFixture(() => ({ ...terms, toAddress }), {
+      requiredBlueScoreDepth: 10, source: { inspect: async () => {
+        if (unavailable) throw new Error('secret provider details');
+        return empty;
+      } },
+    });
+    expect((await f.native('start')).status).toBe(400);
+    toAddress = recipient;
+    const failure = await f.native('start');
+    expect(failure.status).toBe(503);
+    expect(await failure.text()).not.toContain('secret');
+    expect(await (await f.native('status')).json()).toEqual({ payment: null });
+    unavailable = false;
+    await f.start();
+    expect((await f.native('start', { ...order, orderId: 'invoice-2' })).ok).toBe(false);
+  });
+
+  it('authenticates the beneficiary, ignores forged reports and never grants two invoices for one transaction', async () => {
+    let evidence: KaspaPaymentSnapshot = empty;
+    const f = await checkoutFixture(({ orderId }) => ({ ...terms, toAddress: orderId === order.orderId ? recipient : other }),
+      { requiredBlueScoreDepth: 10, source: { inspect: async () => evidence } });
+    const worker = f.server.paymentVerification!;
+    const grant = (headers = f.headers, client = clientId, id = order.orderId) =>
+      f.server.getDesktopPaymentEntitlement(new Request(origin + '/api/order', { headers }), client, id);
+    const { claim, payment } = await f.start();
+    expect(payment.verification).toMatchObject({ status: 'pending', grantedAt: null, checkedAt: null });
+    const { reportToken } = await (await f.call('claim', claim)).json();
+    const report = { reportToken, status: 'submitted', transactionIds: ['f'.repeat(64)] };
+    expect((await f.call('report', { ...report, verification: { status: 'confirmed' } })).status).toBe(400);
+    expect((await f.call('report', report)).status).toBe(200);
+    expect(await worker.reconcileDue()).toMatchObject([{ newlyGranted: false, verification: { status: 'pending' } }]);
+    expect(await grant()).toBeNull();
+    const second = { ...order, orderId: 'invoice-2' };
+    const { authorizationUrl } = await (await f.native('start', second)).json();
+    expect((await f.call('claim', { ...claim, requestId: authorizationUrl.split('=')[1] })).status).toBe(200);
+    const transactionId = 'a'.repeat(64);
+    evidence = { ...empty, blueScore: 120, transactions: [{
+      transactionId, accepted: true, acceptingBlockHash: 'b'.repeat(64), acceptingBlockBlueScore: 110,
+      acceptingBlockTime: Date.parse(payment.createdAt),
+      outputs: [recipient, other].map(address => ({ address, amountSompi: terms.amountSompi })),
+    }] };
+    expect((await worker.reconcile(clientId, order.orderId))?.newlyGranted).toBe(true);
+    expect(await worker.reconcile(clientId, second.orderId)).toMatchObject({ newlyGranted: false, verification: { status: 'conflict' } });
+    expect(await (await f.native('status')).json()).toMatchObject({ payment: {
+      status: report.status, transactionIds: report.transactionIds, verification: { status: 'confirmed', transactionId },
+    } });
+    expect(await grant()).toMatchObject({ ...order, transactionId, accountId: f.accountId });
+    expect(await grant({ Authorization: 'Bearer invalid' })).toBeNull();
+    expect(await grant(f.headers, 'other')).toBeNull();
+    expect(await grant(f.headers, clientId, second.orderId)).toBeNull();
+    f.advance(60_000);
+    expect(await grant()).toBeNull();
+    expect(await (await f.native('status')).json()).toMatchObject({ payment: { verification: { status: 'unavailable' } } });
+  });
+});
 
 describe('hosted desktop payment authorization', () => {
   it('requires explicit policy, authenticated native credentials and an exact order reference', async () => {

@@ -7,6 +7,9 @@ import type { GhostlinkStorage, BrowserRecord, ChallengeRecord } from './storage
 
 export type { DesktopConfig } from './desktop.js';
 export type { DesktopPaymentConfig, DesktopOrder } from './desktop-payments.js';
+export { createKaspaRestSource, type KaspaRestSourceOptions } from './kaspa-rest.js';
+export type { DesktopVerificationConfig, DesktopVerificationWorker, DesktopPaymentEntitlement,
+  KaspaPaymentSource, KaspaPaymentSnapshot, KaspaPaymentTransaction, ReconciliationResult } from './verification.js';
 
 /** Trusted authentication policy. Origin/network configuration must agree with the browser client. */
 export interface GhostlinkServerConfig {
@@ -72,7 +75,8 @@ export function createGhostlinkServer(config: GhostlinkServerConfig) {
   const networks = config.networks ?? NETWORKS;
   if (!networks.length || networks.some(n => !isNetwork(n))) throw new Error('Configure supported Kaspa networks.');
   const desktop = config.desktop && createDesktopAuthorization(config.desktop, {
-    origin, storage: store.desktop, paymentStorage: store.payments, idleMs: idleTtl, networks, now,
+    origin, storage: store.desktop, paymentStorage: store.payments, verificationStorage: store.verification,
+    idleMs: idleTtl, networks, now,
   });
   const paymentsEnabled = !!config.desktop?.payments;
   // Only wallet reports can contain up to 10,000 transaction IDs.
@@ -192,7 +196,8 @@ export function createGhostlinkServer(config: GhostlinkServerConfig) {
       if (!committed) throw new GhostlinkError('EXPIRED', 'The challenge expired or was already used. Generate a new message.');
       return response(session, 200, [cookie(names.session, value, proof ? Math.min(sessionTtl, 300_000) : sessionTtl)]);
     } catch (error) {
-      if (error instanceof GhostlinkError) return response({ code: error.code, error: error.message }, error.code === 'INVALID_REQUEST' ? 400 : 401);
+      if (error instanceof GhostlinkError) return response({ code: error.code, error: error.message },
+        error.code === 'INVALID_REQUEST' ? 400 : error.code === 'SERVER_ERROR' ? 503 : 401);
       return response({ code: 'SERVER_ERROR', error: 'The authentication service could not complete this request.' }, 500);
     }
   }
@@ -206,6 +211,14 @@ export function createGhostlinkServer(config: GhostlinkServerConfig) {
     /** Look up a native bearer credential for the expected registered client. No browser cookie fallback. */
     async getDesktopSession(request: Request, clientId: string): Promise<AuthSession | null> {
       return desktop ? desktop.getSession(request, clientId) : null;
+    },
+    /** Trusted reconciliation methods. Schedule reconcileDue() independently of browser and desktop activity. */
+    paymentVerification: desktop?.verification?.worker,
+    /** Check the caller's current server-side entitlement. Never authorize from a wallet report or a cached UI snapshot. */
+    async getDesktopPaymentEntitlement(request: Request, clientId: string, orderId: string) {
+      if (!desktop?.verification || typeof orderId !== 'string' || !/^[A-Za-z0-9_-]{1,96}$/.test(orderId)) return null;
+      const session = await desktop.getSession(request, clientId);
+      return session ? desktop.verification.entitlement(clientId, orderId, session.accountId) : null;
     },
     /** Validated public origin used for audience and Host checks. */
     origin: origin.origin,

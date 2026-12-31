@@ -58,12 +58,18 @@ export async function startHost(tls: { key: Buffer; cert: Buffer }, port = 3443,
       const path = req.url ?? '';
       if (path.startsWith(auth.prefix + '/')) return await handle(req, res);
       if (req.method !== 'GET') return res.writeHead(405).end();
-      if (path === '/api/private') {
+      const order = /^\/api\/orders\/([A-Za-z0-9_-]{1,96})\/entitlement$/.exec(path);
+      if (path === '/api/private' || order) {
         const headers = new Headers();
         for (const [key, values] of Object.entries(req.headersDistinct)) {
           for (const value of values ?? []) headers.append(key, value);
         }
         const request = new Request(origin + path, { headers });
+        if (order) {
+          const grant = await auth.getDesktopPaymentEntitlement(request, clientId, order[1]!);
+          if (!grant) return res.writeHead(403).end();
+          return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(grant));
+        }
         const session = await auth.getDesktopSession(request, clientId);
         return res.writeHead(session ? 200 : 401, { 'Content-Type': 'application/json' })
           .end(JSON.stringify({ accountId: session?.accountId ?? null }));
@@ -77,7 +83,7 @@ export async function startHost(tls: { key: Buffer; cert: Buffer }, port = 3443,
     }
   });
   return {
-    origin,
+    origin, paymentVerification: auth.paymentVerification,
     async close() {
       server.closeAllConnections();
       await new Promise<void>(ok => server.close(() => ok()));

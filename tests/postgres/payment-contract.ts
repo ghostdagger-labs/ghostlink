@@ -4,7 +4,6 @@ import type { DesktopPaymentRecord, GhostlinkStorage, SessionRecord } from '../.
 export const now = Date.parse('2026-12-01T00:00:00Z');
 export const idle = 10_000;
 const absolute = 20_000;
-const iso = (offset: number) => new Date(now + offset).toISOString();
 const ids = ['a'.repeat(64), 'b'.repeat(64)];
 
 export function order(orderId: string): DesktopPaymentRecord {
@@ -17,11 +16,14 @@ export function order(orderId: string): DesktopPaymentRecord {
 }
 
 /** Establish an originating desktop session through the public storage APIs. */
-export async function login(store: GhostlinkStorage, access = 'access', clientId = 'app') {
+export async function login(store: GhostlinkStorage, access = 'access', clientId = 'app',
+  network: SessionRecord['session']['network'] = 'testnet-10', time = now) {
+  const now = time;
+  const iso = (offset: number) => new Date(now + offset).toISOString();
   const browserHash = 'browser-' + access, profile = 'ghostlink-kaspa-v1', message = 'fixture';
   const desktop = store.desktop!;
   const session: SessionRecord['session'] = {
-    address: 'sender', accountId: 'account', network: 'testnet-10', chainId: 'kaspa:testnet-10',
+    address: 'sender', accountId: 'account', network, chainId: `kaspa:${network}`,
     issuedAt: iso(0), expiresAt: iso(absolute), idleExpiresAt: iso(idle),
   };
   const request = { hash: 'request-' + access, state: 'state-' + access, clientId, redirectUri: 'http://127.0.0.1:50200/callback',

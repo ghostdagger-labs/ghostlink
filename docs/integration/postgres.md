@@ -39,6 +39,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 
 Keep schema ownership and all database credentials on the server. Do not grant browser clients access to these tables. Receipts contain signed login messages and wallet addresses; restrict their access along with the rest of the authentication state.
 
+For the source preview, also apply the [desktop sign-in grants](../protocol/desktop-authorization-v1.md) if using desktop sessions. Payment deployments must grant access to [both payment tables](../protocol/desktop-verification-v1.md#storage-upgrade) after migration, including deployments that use wallet authorization alone.
+
 ## Create the server
 
 ```ts

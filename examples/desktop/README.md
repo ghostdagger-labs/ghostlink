@@ -18,7 +18,7 @@ cargo check --locked --manifest-path examples/desktop/src-tauri/Cargo.toml
 
 The automated suite runs Rust unit tests and a native client against a temporary HTTPS server in Chromium. It exercises three simulated wallet providers, denial before and after signing, session restoration, a protected request and logout. A separate test runs the bundled desktop UI in Chromium with simulated Tauri commands, including browser launch failure, copy, cancel and retry. The suite uses in-memory credentials and trusts the temporary certificate only in test processes. It leaves system certificate trust and personal browser profiles alone.
 
-The payment tests simulate wallet sends, denial, rejection, interrupted requests, lost reporting and replay. To add a real extension run, provide the approved [Kasten 0.3.0 ZIP](../../docs/releases/0.1.0-beta.4-publication.md). The test checks its SHA-256, creates a disposable wallet in a fresh profile, signs in on Testnet 10 and rejects the payment in the extension. No test approves a real transaction.
+The payment tests simulate wallet sends, denial, rejection, interrupted requests, lost reporting and replay. To add a real extension run, provide the approved [Kasten 0.3.0 ZIP](../../docs/releases/0.1.0-beta.4-publication.md). The test checks its SHA-256, creates a disposable wallet in a fresh profile, signs in on Testnet 10 and rejects the payment in the extension. Run it during an active desktop session. Kasten can lock the disposable wallet if Chromium reports the system is idle. No test approves a real transaction.
 
 ```sh
 KASTEN_RELEASE_ZIP=/absolute/path/to/kasten-chrome-0.3.0.zip pnpm test:desktop
@@ -68,6 +68,19 @@ pnpm dev:desktop:host
 3. Return to the desktop app and select **Check status**. A wallet rejection should read **Wallet declined**. Restart the desktop app and check the same order. A repeat review returns the receipt. There is no second wallet prompt.
 
 The example uses `.data/desktop/orders.sqlite` when payments are configured. Keep this file across restarts to retain sessions, order history and duplicate protection. Changing the environment does not change an existing order. The initial link lasts at most five minutes. If your browser fails to launch, use **Copy payment link** while the original native app is running. Treat an unknown outcome as potentially sent. A submitted receipt alone cannot establish payment. See [receipt states and recovery](../../docs/protocol/desktop-payments-v1.md).
+
+## Check the payment independently
+
+Choose a new order ID and a fresh merchant-controlled receiving address. Set `TEST_INDEXER` to the canonical HTTPS origin of a [trusted Testnet 10 indexer](../../docs/protocol/kaspa-rest-source.md) with complete address history. Set `TEST_DEPTH` to a positive integer under your [confirmation policy](../../docs/protocol/desktop-verification-v1.md). Add both settings to the order command above or export them before launching the host.
+
+```sh
+export GHOSTLINK_KASPA_REST_ORIGIN="$TEST_INDEXER"
+export GHOSTLINK_REQUIRED_BLUE_SCORE_DEPTH="$TEST_DEPTH"
+```
+
+The host checks the address before issuing a link and runs the verification worker in the background. If the indexer fails or disagrees with its own history count, the host refuses to start that order. Existing orders keep their original policy. In the unfunded walkthrough, rejecting the wallet prompt leaves the independent result pending. **Check status** reads the server's last observation. It never sends again.
+
+The example protects `GET /api/orders/{orderId}/entitlement` with the native bearer credential. Access requires a current confirmation for the signed-in account. `pnpm test:desktop` exercises both denial and access with simulated evidence, including an interrupted wallet report. See the [server integration guide](../../docs/protocol/desktop-verification-v1.md#read-the-result-and-gate-access) before connecting fulfillment.
 
 ## Adapt this example
 

@@ -2,7 +2,7 @@
 //! travel only over the test runner's pipe. No browser launch, keychain access or real funds.
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    use ghostlink_desktop::{DesktopClient, Error};
+    use ghostlink_desktop::{DesktopClient, DesktopPayment, Error, VerificationStatus};
     use std::io::Write;
     let args: Vec<String> = std::env::args().collect();
     let client = DesktopClient::for_testing(
@@ -45,15 +45,53 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .ok_or("Expected a new payment link")?
             );
             std::io::stdout().flush()?;
-            let mut action = String::new();
-            std::io::stdin().read_line(&mut action)?;
-            assert_eq!(action.trim(), "status");
-            let payment = client
-                .payment_status(order_id)
-                .await?
-                .ok_or("Missing payment")?;
-            println!("{}", serde_json::to_string(&payment)?);
-            std::io::stdout().flush()?;
+            let reads = if args.get(5).is_some_and(|value| value == "recheck") {
+                2
+            } else {
+                1
+            };
+            let mut report = None;
+            for index in 0..reads {
+                let mut action = String::new();
+                std::io::stdin().read_line(&mut action)?;
+                assert_eq!(action.trim(), "status");
+                let payment = client
+                    .payment_status(order_id)
+                    .await?
+                    .ok_or("Missing payment")?;
+                if reads == 2 {
+                    let path = format!("/api/orders/{order_id}/entitlement");
+                    let result = client.get_authenticated::<serde_json::Value>(&path).await;
+                    let snapshot = payment
+                        .verification
+                        .as_ref()
+                        .ok_or("Missing verification")?;
+                    if index == 0 {
+                        assert_ne!(snapshot.status, VerificationStatus::Confirmed);
+                        assert!(matches!(result, Err(Error::Forbidden)));
+                    } else {
+                        let grant = result?;
+                        assert_eq!(snapshot.status, VerificationStatus::Confirmed);
+                        assert_eq!(grant["orderId"], order_id.as_str());
+                        assert_eq!(grant["accountId"], session.account_id);
+                        assert_eq!(
+                            grant["transactionId"].as_str(),
+                            snapshot.transaction_id.as_deref()
+                        );
+                    }
+                }
+                let receipt = serde_json::to_string(&payment)?;
+                let wallet = DesktopPayment {
+                    verification: None,
+                    ..payment
+                };
+                if let Some(first) = report.as_ref() {
+                    assert_eq!(&wallet, first, "Network checks changed the wallet report");
+                }
+                report = Some(wallet);
+                println!("{receipt}");
+                std::io::stdout().flush()?;
+            }
         }
         client.logout().await?;
         assert!(matches!(

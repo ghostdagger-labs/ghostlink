@@ -34,6 +34,79 @@ pub enum WalletId {
     Kasten,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VerificationStatus {
+    Pending,
+    Confirming,
+    Confirmed,
+    Reorged,
+    Conflict,
+    Unavailable,
+}
+
+/// A separate, read-only view of the backend's latest network observation.
+/// A prior grant may persist after the accepting block changes. It does not
+/// establish that a downstream product was delivered.
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DesktopPaymentVerification {
+    pub status: VerificationStatus,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub transaction_id: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub accepting_block_hash: Option<String>,
+    pub blue_score_depth: u64,
+    pub required_blue_score_depth: u64,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub checked_at: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub granted_at: Option<String>,
+}
+
+impl DesktopPaymentVerification {
+    fn validate(&self, attempted: bool, created: OffsetDateTime) -> Result<()> {
+        const MAX_SAFE: u64 = 9_007_199_254_740_991;
+        let checked = self.checked_at.as_deref().map(payment_time).transpose()?;
+        let granted = self.granted_at.as_deref().map(payment_time).transpose()?;
+        let initial =
+            self.status == VerificationStatus::Pending && checked.is_none() && granted.is_none();
+        if ((!attempted || checked.is_none()) && !initial)
+            || checked.is_some_and(|time| {
+                time < created || time > OffsetDateTime::now_utc() + Duration::from_secs(30)
+            })
+            || granted.is_some_and(|time| time < created || Some(time) > checked)
+            || self.blue_score_depth > MAX_SAFE
+            || !(1..=MAX_SAFE).contains(&self.required_blue_score_depth)
+        {
+            return Err(Error::InvalidPayment);
+        }
+        let valid = match self.status {
+            VerificationStatus::Confirming | VerificationStatus::Confirmed => {
+                let threshold = self.blue_score_depth >= self.required_blue_score_depth;
+                self.transaction_id.as_deref().is_some_and(is_hex_token)
+                    && self
+                        .accepting_block_hash
+                        .as_deref()
+                        .is_some_and(is_hex_token)
+                    && match self.status {
+                        VerificationStatus::Confirmed => threshold && granted.is_some(),
+                        _ => !threshold,
+                    }
+            }
+            _ => {
+                self.transaction_id.is_none()
+                    && self.accepting_block_hash.is_none()
+                    && self.blue_score_depth == 0
+            }
+        };
+        if !valid {
+            return Err(Error::InvalidPayment);
+        }
+        Ok(())
+    }
+}
+
 /// Public metadata for one server-owned order. Keep amounts in integer sompi
 /// strings across IPC and retain every transaction ID for reconciliation.
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
@@ -53,6 +126,13 @@ pub struct DesktopPayment {
     #[serde(deserialize_with = "Option::deserialize")]
     pub wallet_id: Option<WalletId>,
     pub transaction_ids: Vec<String>,
+    /// Absent for servers without an independent network verifier.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub verification: Option<DesktopPaymentVerification>,
 }
 
 fn payment_time(value: &str) -> Result<OffsetDateTime> {
@@ -127,20 +207,25 @@ impl DesktopPayment {
         {
             return Err(Error::InvalidPayment);
         }
+        if let Some(verification) = &self.verification {
+            verification.validate(attempted, created)?;
+        }
         Ok(())
     }
 }
 
-// A launch URL is optional on the wire, but an explicit null is invalid.
-fn launch_url<'de, D: Deserializer<'de>>(de: D) -> std::result::Result<Option<String>, D::Error> {
-    String::deserialize(de).map(Some)
+// Optional fields may be omitted, but an explicit null is invalid.
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    de: D,
+) -> std::result::Result<Option<T>, D::Error> {
+    T::deserialize(de).map(Some)
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct StartResponse {
     payment: DesktopPayment,
-    #[serde(default, deserialize_with = "launch_url")]
+    #[serde(default, deserialize_with = "present")]
     authorization_url: Option<String>,
 }
 

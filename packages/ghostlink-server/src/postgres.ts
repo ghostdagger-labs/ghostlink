@@ -1,6 +1,7 @@
 import type { AuthSession } from '@ghostdagger/ghostlink-core';
 import type { BrowserRecord, ChallengeRecord, DesktopRequestRecord, GhostlinkStorage } from './storage.js';
-import { paymentSchema, paymentStorage } from './payment-storage.js';
+import { paymentSchema, paymentStorage, type QueryOne } from './payment-storage.js';
+import { verificationColumns, verificationIndexes, verificationStorage } from './verification-storage.js';
 
 /** Structural subset shared by pg and @neondatabase/serverless Pool clients. */
 export interface PostgresConnection {
@@ -92,6 +93,37 @@ export async function migratePostgresStorage(pool: PostgresPool, options: Postgr
       CREATE INDEX IF NOT EXISTS desktop_sessions_expires ON ${ns}.desktop_sessions (expires);
       ${paymentSchema(ns)}
     `);
+    // Backfill all previous recipients before opening verification. The primary
+    // key arbitrates concurrent writers across clients, including older SDKs.
+    const additions = Object.entries(verificationColumns).map(([name, type]) => `ADD COLUMN IF NOT EXISTS ${name} ${type}`);
+    await client.query(`
+      ALTER TABLE ${ns}.desktop_payments ${additions.join(', ')};
+      ${verificationIndexes(ns)}
+      CREATE TABLE IF NOT EXISTS ${ns}.desktop_payment_recipients (
+        network TEXT NOT NULL, to_address TEXT NOT NULL, reserved BOOLEAN NOT NULL,
+        PRIMARY KEY (network, to_address)
+      );
+      INSERT INTO ${ns}.desktop_payment_recipients (network, to_address, reserved)
+        SELECT network, to_address, bool_or(verification_state IS NOT NULL)
+        FROM ${ns}.desktop_payments GROUP BY network, to_address ON CONFLICT DO NOTHING;
+      CREATE OR REPLACE FUNCTION ${ns}.reserve_payment_recipient() RETURNS TRIGGER
+      LANGUAGE plpgsql SET search_path = pg_catalog AS $reservation$
+      BEGIN
+        INSERT INTO ${ns}.desktop_payment_recipients AS recipient (network, to_address, reserved)
+          VALUES (NEW.network, NEW.to_address, NEW.verification_state IS NOT NULL)
+          ON CONFLICT (network, to_address) DO UPDATE SET reserved=FALSE
+          WHERE NOT recipient.reserved AND NOT EXCLUDED.reserved;
+        IF NOT FOUND THEN
+          RAISE EXCEPTION USING ERRCODE = '23505', CONSTRAINT = 'desktop_payment_recipient_reserved',
+            MESSAGE = 'A dedicated payment address cannot be reused.';
+        END IF;
+        RETURN NULL;
+      END;
+      $reservation$;
+      DROP TRIGGER IF EXISTS desktop_payments_reserve ON ${ns}.desktop_payments;
+      CREATE TRIGGER desktop_payments_reserve AFTER INSERT ON ${ns}.desktop_payments
+        FOR EACH ROW EXECUTE FUNCTION ${ns}.reserve_payment_recipient();
+    `);
   });
 }
 
@@ -99,12 +131,14 @@ export async function migratePostgresStorage(pool: PostgresPool, options: Postgr
 export function createPostgresStorage(pool: PostgresPool, options: PostgresStorageOptions = {}): GhostlinkStorage {
   const ns = namespace(options);
   const query = (sql: string, values?: unknown[]) => connection(pool, client => client.query(sql, values));
+  const one: QueryOne = async (sql, values) => (await query(sql, values)).rows[0];
   // Every operation that replaces/consumes/revokes browser state takes this lock
   // first, so logout also orders against logins on other function instances.
   const lockBrowser = async (client: PostgresConnection, hash: string) =>
     (await client.query(`SELECT expires FROM ${ns}.browsers WHERE hash=$1 FOR UPDATE`, [hash])).rows[0];
   return {
-    payments: paymentStorage(async (sql, values) => (await query(sql, values)).rows[0], ns),
+    payments: paymentStorage(one, ns),
+    verification: verificationStorage(one, async (sql, values) => (await query(sql, values)).rows, ns),
     desktop: {
       async putRequest(r) {
         const result = await query(`INSERT INTO ${ns}.desktop_requests (hash, client_id, redirect_uri, state, network, code_challenge, expires)

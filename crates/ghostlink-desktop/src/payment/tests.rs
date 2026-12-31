@@ -225,3 +225,117 @@ async fn maximum_receipt_fits_the_payment_limit_only() {
         .push(json!("f".repeat(64)));
     assert!(parse(json!({"payment":payment})).is_err());
 }
+
+fn initial_verification() -> Value {
+    json!({
+        "status": "pending", "transactionId": null, "acceptingBlockHash": null,
+        "blueScoreDepth": 0, "requiredBlueScoreDepth": 15, "checkedAt": null, "grantedAt": null
+    })
+}
+
+fn confirmed_verification() -> Value {
+    let checked = iso(OffsetDateTime::now_utc());
+    json!({
+        "status": "confirmed", "transactionId": "b".repeat(64), "acceptingBlockHash": "c".repeat(64),
+        "blueScoreDepth": 15, "requiredBlueScoreDepth": 15, "checkedAt": checked, "grantedAt": checked
+    })
+}
+
+fn check_payment(receipt: &Value, snapshot: &Value) -> Result<DesktopPayment> {
+    let mut payment = receipt.clone();
+    payment["verification"] = snapshot.clone();
+    let response: StatusResponse =
+        serde_json::from_value(json!({"payment":payment})).map_err(|_| Error::InvalidPayment)?;
+    let receipt = response.payment.ok_or(Error::InvalidPayment)?;
+    receipt.validate(CLIENT, ORDER, &session())?;
+    // Exactly the same public metadata is sent to the desktop WebView.
+    assert_eq!(serde_json::to_value(&receipt).unwrap(), payment);
+    Ok(receipt)
+}
+
+#[test]
+fn network_verification_is_separate_from_the_wallet_report() {
+    let mut payment = order();
+    for status in ["pending", "denied", "expired"] {
+        payment["status"] = json!(status);
+        assert!(check_payment(&payment, &initial_verification()).is_ok());
+        assert!(check_payment(&payment, &confirmed_verification()).is_err());
+    }
+
+    payment["walletId"] = json!("kasten");
+    for status in ["unknown", "rejected", "submitted"] {
+        payment["status"] = json!(status);
+        if status == "submitted" {
+            payment["transactionIds"] = json!(["a".repeat(64)]);
+        }
+        let confirmed = confirmed_verification();
+        let checked = check_payment(&payment, &confirmed).unwrap();
+        assert_eq!(
+            checked.verification.unwrap().status,
+            VerificationStatus::Confirmed
+        );
+        let mut confirming = confirmed.clone();
+        confirming["status"] = json!("confirming");
+        confirming["blueScoreDepth"] = json!(14);
+        assert!(check_payment(&payment, &confirming).is_ok());
+
+        for observation in ["pending", "reorged", "conflict", "unavailable"] {
+            let mut snapshot = initial_verification();
+            snapshot["status"] = json!(observation);
+            snapshot["checkedAt"] = confirmed["checkedAt"].clone();
+            snapshot["grantedAt"] = confirmed["grantedAt"].clone();
+            let receipt = check_payment(&payment, &snapshot).unwrap();
+            assert!(receipt.verification.unwrap().granted_at.is_some());
+        }
+    }
+}
+
+#[test]
+fn rejects_inconsistent_network_snapshots() {
+    let mut payment = order();
+    payment["status"] = json!("unknown");
+    payment["walletId"] = json!("kasware");
+    for invalid in [Value::Null, json!({}), json!([])] {
+        assert!(check_payment(&payment, &invalid).is_err());
+    }
+    for (field, value) in [
+        ("accessToken", json!("private")),
+        ("status", json!("paid")),
+        ("transactionId", Value::Null),
+        ("transactionId", json!("A".repeat(64))),
+        ("acceptingBlockHash", json!("bad")),
+        ("checkedAt", Value::Null),
+        ("grantedAt", Value::Null),
+        ("checkedAt", json!("not-a-date")),
+        ("grantedAt", json!("2026-01-02")),
+        (
+            "grantedAt",
+            json!(iso(OffsetDateTime::now_utc() - Duration::from_secs(60))),
+        ),
+        (
+            "grantedAt",
+            json!(iso(OffsetDateTime::now_utc() + Duration::from_secs(60))),
+        ),
+        ("blueScoreDepth", json!(14)),
+        ("blueScoreDepth", json!(-1)),
+        ("blueScoreDepth", json!(15.5)),
+        ("blueScoreDepth", json!(9_007_199_254_740_992_u64)),
+        ("requiredBlueScoreDepth", json!(0)),
+        ("requiredBlueScoreDepth", json!(9_007_199_254_740_992_u64)),
+        ("status", json!("confirming")),
+        ("status", json!("conflict")),
+    ] {
+        let mut invalid = confirmed_verification();
+        invalid[field] = value;
+        assert!(check_payment(&payment, &invalid).is_err(), "{field}");
+    }
+    let mut missing = initial_verification();
+    missing.as_object_mut().unwrap().remove("checkedAt");
+    assert!(check_payment(&payment, &missing).is_err());
+    let mut invalid = initial_verification();
+    invalid["status"] = json!("unavailable");
+    assert!(check_payment(&payment, &invalid).is_err());
+    invalid["checkedAt"] = json!(iso(OffsetDateTime::now_utc()));
+    invalid["blueScoreDepth"] = json!(1);
+    assert!(check_payment(&payment, &invalid).is_err());
+}

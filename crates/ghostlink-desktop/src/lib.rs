@@ -12,7 +12,10 @@ mod protocol;
 mod store;
 
 use callback::Callback;
-pub use payment::{DesktopPayment, PaymentStart, PaymentStatus, WalletId};
+pub use payment::{
+    DesktopPayment, DesktopPaymentVerification, PaymentStart, PaymentStatus, VerificationStatus,
+    WalletId,
+};
 pub use protocol::AuthSession;
 use protocol::{
     LogoutResponse, SessionResponse, StartResponse, TokenResponse, challenge, is_hex_token,
@@ -51,6 +54,8 @@ pub enum Error {
     Rejected,
     #[error("The authorization is invalid or expired. Sign in again.")]
     Unauthorized,
+    #[error("The service has not granted access to this resource.")]
+    Forbidden,
     #[error("Sign-in was declined in the browser.")]
     Denied,
     #[error("Sign-in cancelled.")]

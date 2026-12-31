@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createSqliteStorage } from './sqlite';
 import { assertStorageConformance } from './storage-conformance';
 import { checkDesktopStorage } from '../../../tests/postgres/desktop-contract';
 import { checkPaymentStorage, idle, login, now, order } from '../../../tests/postgres/payment-contract';
+import { checkVerificationStorage, confirmed, initial } from '../../../tests/postgres/verification-contract';
+import { paymentSchema } from './payment-storage';
 describe('SQLite storage contract', () => {
   it('passes the reusable asynchronous contract', async () => { const store = createSqliteStorage(':memory:'); try { await assertStorageConformance(store); } finally { store.close?.(); } });
   it('persists across reopen with private file permissions', async () => {
@@ -36,6 +39,43 @@ describe('SQLite storage contract', () => {
     const a = createSqliteStorage(path), b = createSqliteStorage(path);
     try { await checkPaymentStorage(a, b); }
     finally { a.close?.(); b.close?.(); rmSync(directory, { recursive: true }); }
+  });
+  it('arbitrates grants, recipients and stale reconciliation across file connections', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'ghostlink-verify-')); const path = join(directory, 'state.sqlite');
+    const a = createSqliteStorage(path), b = createSqliteStorage(path);
+    try { await checkVerificationStorage(a, b); }
+    finally { a.close?.(); b.close?.(); rmSync(directory, { recursive: true }); }
+  });
+  it('upgrades legacy recipients, restores polling and refuses corrupted grants', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'ghostlink-migration-')); const path = join(directory, 'state.sqlite');
+    const legacy = new DatabaseSync(path);
+    legacy.exec(paymentSchema() + `
+      INSERT INTO desktop_payments(client_id, order_id, account_id, network, from_address, to_address, amount_sompi,
+        created_at, expires_at, updated_at, session_hash, request_hash, status)
+      VALUES ('old', 'old', 'old', 'testnet-10', 'sender', 'recipient', '100', 1, 2, 1, 'old', 'old', 'expired');
+      PRAGMA user_version=1;`);
+    legacy.close();
+    let db = createSqliteStorage(path);
+    try {
+      await login(db);
+      expect(await db.verification!.create(order('a'), 'access', 'a', now, idle, initial, 10)).toBe(false);
+      expect(await db.verification!.create({ ...order('a'), toAddress: 'new' }, 'access', 'a', now, idle, initial, 10)).toBe(true);
+      expect(await db.payments!.claim('a', 'kasten', 'report', now, idle)).toBe(true);
+      const current = (await db.verification!.load('app', 'a'))!;
+      expect(await db.verification!.save(current, confirmed, now + 20)).toBe('saved');
+      db.close?.();
+      db = createSqliteStorage(path);
+      expect(await db.verification!.due(now + 20, 2)).toEqual([{ clientId: 'app', orderId: 'a' }]);
+      expect(await db.verification!.load('app', 'a')).toMatchObject({ state: confirmed, startBlueScore: 10, version: 1 });
+      const raw = new DatabaseSync(path);
+      try {
+        for (const changed of [{ checkedAt: 'invalid' }, { grantedAt: null }, { requiredBlueScoreDepth: 1 },
+          { transactionId: 'a'.repeat(64) }, { blueScoreDepth: 11 }, { extra: 'field' }]) {
+          raw.prepare("UPDATE desktop_payments SET verification_state=? WHERE order_id='a'").run(JSON.stringify({ ...confirmed, ...changed }));
+          await expect(db.verification!.load('app', 'a')).rejects.toThrow();
+        }
+      } finally { raw.close(); }
+    } finally { db.close?.(); rmSync(directory, { recursive: true }); }
   });
   it('keeps the unknown outcome after a restart and the receipt after logout', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'ghostlink-restart-test-')); const path = join(directory, 'state.sqlite');

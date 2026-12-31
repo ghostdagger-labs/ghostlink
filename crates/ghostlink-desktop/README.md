@@ -50,7 +50,24 @@ async fn review_order(
 
 Call this only in response to a payment action. The server issues a private launch URL once. A repeat call returns the existing order without reopening the browser. The Tauri example keeps the original link in native memory for an explicit copy action and verifies the order is still pending before writing to the clipboard. The browser asks the user for a separate wallet approval. Payments use no loopback callback.
 
-Call `client.payment_status(order_id).await?` to retrieve the latest public order metadata, including after restart. `Ok(None)` means there is no matching order for this identity. If a request fails, check the same order again. Never create a replacement payment automatically. `PaymentStatus::Unknown` means the wallet may have broadcast already. `PaymentStatus::Submitted` means a wallet reported transaction IDs. Preserve all IDs and verify the network, outputs, exact amount and settlement independently before fulfilling an order.
+Call `client.payment_status(order_id).await?` to retrieve the latest public order metadata, including after restart. `Ok(None)` means there is no matching order for this identity. If a request fails, check the same order again. Never create a replacement payment automatically. `PaymentStatus::Unknown` means the wallet may have broadcast already. `PaymentStatus::Submitted` means a wallet reported transaction IDs. Preserve all IDs for reconciliation.
+
+## Read verification and request access
+
+The wallet report stays in `payment.status`, `wallet_id` and `transaction_ids`. The optional `payment.verification` field holds the server's latest independent network observation. If it is absent, the client has no verification result for this order. An order can reach `VerificationStatus::Confirmed` even if the wallet reported an unknown outcome or rejection. Display both results separately.
+
+| Verification status | What to show |
+| --- | --- |
+| `Pending` | No matching payment yet. A missing `checked_at` means the first check is pending. |
+| `Confirming` | A matching transaction is below the required blue score depth. |
+| `Confirmed` | The transaction reached the required depth at the last check. |
+| `Reorged` | Earlier acceptance changed or disappeared. |
+| `Conflict` | The payment evidence conflicts with the order. |
+| `Unavailable` | Verification failed or the observation is stale. |
+
+Show the observation time and refresh through `payment_status`. A status read does not trigger a network scan. The backend runs those checks and decides whether access is currently allowed. A historical `granted_at` can persist after a reorganization and does not establish current access or delivery.
+
+For protected content, have the backend enforce the current entitlement at request time. The example server exposes `GET /api/orders/{order_id}/entitlement` for a validated order ID. Request it through `get_authenticated` in native code. HTTP 403 maps to `Error::Forbidden`. Keep access closed on any failure and never unlock content from a cached receipt, transaction ID or WebView event.
 
 ## Runtime and testing
 

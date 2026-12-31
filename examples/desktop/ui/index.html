@@ -41,6 +41,23 @@
         <div id="checkout" hidden>
           <label for="order">Order ID</label>
           <input id="order" maxlength="96" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter your order ID">
+          <div id="verification" role="group" aria-labelledby="network-heading" hidden>
+            <h2 id="network-heading">Network verification</h2>
+            <div id="verification-summary" role="status">
+              <strong id="verification-status"></strong>
+              <span id="depth"></span>
+            </div>
+            <p id="verification-detail"></p>
+            <p id="check-time">Last check <time id="checked-at"></time></p>
+            <p id="grant" hidden>Server grant <time id="granted-at"></time>. <span id="grant-note"></span></p>
+            <details id="evidence" hidden>
+              <summary>Network transaction and accepting block</summary>
+              <dl>
+                <div class="stack"><dt>Transaction ID</dt><dd id="chain-transaction"></dd></div>
+                <div class="stack"><dt>Accepting block hash</dt><dd id="accepting-block"></dd></div>
+              </dl>
+            </details>
+          </div>
           <dl id="details" hidden>
             <div><dt>Amount</dt><dd id="total"></dd></div>
             <div class="stack"><dt>From</dt><dd id="payer"></dd></div>

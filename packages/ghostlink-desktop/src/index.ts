@@ -1,5 +1,5 @@
 import { parseDesktopPayment, type AuthSession, type DesktopPayment } from '@ghostdagger/ghostlink-core';
-export type { DesktopPayment } from '@ghostdagger/ghostlink-core';
+export type { DesktopPayment, DesktopPaymentVerification } from '@ghostdagger/ghostlink-core';
 
 /** Only the first start for an order can launch a page. Inspect the receipt even when opened is false. */
 export interface DesktopPaymentStart {

@@ -139,6 +139,7 @@ pub(crate) async fn request_bounded<T: DeserializeOwned>(
     match response.status().as_u16() {
         200 => {}
         401 => return Err(Error::Unauthorized),
+        403 => return Err(Error::Forbidden),
         _ => return Err(Error::Rejected),
     }
     let mime = response
