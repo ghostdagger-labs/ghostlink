@@ -4,7 +4,7 @@ Kaspa wallet login for TypeScript applications, with native Vue and React UI and
 
 Mobile and hardware options are hidden from the default UI while their UX and security are evaluated. See the [deferred integration findings](docs/roadmap/wallet-integrations.md) for Kaspire, Ledger and KSPR. Kaspium manual signing remains an [explicit SDK opt-in](docs/integration/kaspium.md).
 
-**Desktop sign-in is a source preview.** A native app can open your hosted HTTPS page, ask for a fresh wallet signature and let the user approve desktop access. The [Tauri example](examples/desktop/README.md) uses Testnet 10. Desktop access covers identity only. See the [protocol](docs/protocol/desktop-authorization-v1.md) and [five-phase roadmap](docs/roadmap/desktop.md).
+**Desktop sign-in and payment authorization are available as a source preview.** The [Tauri example](examples/desktop/README.md) uses a hosted HTTPS page and Testnet 10. [Desktop sign-in](docs/protocol/desktop-authorization-v1.md) grants identity access only. Optional [payment requests](docs/protocol/desktop-payments-v1.md) require separate wallet approval for every order. Wallet submissions remain unverified until checked independently. See the [five-phase roadmap](docs/roadmap/desktop.md).
 
 The [published web SDK release](docs/releases/0.1.0-beta.4-publication.md) is `0.1.0-beta.4` under `@ghostdagger`. Use matching versions of the web packages. See [Kasten integration](docs/integration/kasten.md), [payment acceptance](docs/testing/kasten-payments.md), [compatibility evidence](docs/testing/compatibility-v1.json), and [release setup](docs/releases/publishing.md).
 

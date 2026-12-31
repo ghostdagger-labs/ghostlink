@@ -1,6 +1,6 @@
 # Ghostlink desktop client for Rust
 
-This local crate handles sign-in through a hosted Ghostlink approval page and a loopback callback. It requires a Tokio runtime with I/O and timers enabled. See the [Tauri example](../../examples/desktop/README.md) for a complete app and local HTTPS setup. This version supports sign-in only.
+This local crate handles wallet sign-in and separate payment approvals through a hosted Ghostlink page. It requires a Tokio runtime with I/O and timers enabled. See the [Tauri example](../../examples/desktop/README.md) for a complete app and local HTTPS setup.
 
 Create one client in the native process and share its clones. Use the registered desktop client ID and exact public HTTPS origin, without a trailing slash. The browser page lives at `/desktop` and the native endpoints at `/auth/ghostlink/desktop`.
 
@@ -27,6 +27,32 @@ async fn sign_in(
 - Keep a `pending.cancellation()` handle for a cancel button. Call `cancel()` on the handle and continue awaiting `finish()` so an exchange already in progress can be revoked. Dropping the pending request before exchange closes the listener. A desktop cancellation does not dismiss a wallet prompt or cancel the hosted browser session.
 - For protected data, call `client.get_authenticated::<ResponseType>("/api/private").await?` with an application-owned path. The helper expects same-origin HTTP 200 JSON up to 64 KiB and follows no redirects. Expose specific application actions to the WebView. Keep credential handling, URL selection and arbitrary HTTP access in native code.
 - Call `client.logout().await?` to revoke desktop access. An offline revocation leaves a pending record that blocks access. Retry with `logout()` or `session()` after reconnecting. A storage error means the requested credential change could not be verified.
+
+## Request a payment
+
+Enable desktop payments on the backend with a trusted order resolver. The native app provides a stable order ID. The server chooses the recipient, network, amount and deadline for the verified account. Keep the same order ID across retries and restarts.
+
+```rust
+use ghostlink_desktop::{DesktopClient, DesktopPayment};
+
+async fn review_order(
+    client: &DesktopClient,
+    order_id: &str,
+    open_in_browser: impl FnOnce(&str) -> std::io::Result<()>,
+) -> Result<DesktopPayment, Box<dyn std::error::Error>> {
+    let start = client.start_payment(order_id).await?;
+    if let Some(url) = start.authorization_url() {
+        open_in_browser(url)?;
+    }
+    Ok(start.payment)
+}
+```
+
+Call this only in response to a payment action. The server issues a private launch URL once. A repeat call returns the existing order without reopening the browser. The Tauri example keeps the original link in native memory for an explicit copy action and verifies the order is still pending before writing to the clipboard. The browser asks the user for a separate wallet approval. Payments use no loopback callback.
+
+Call `client.payment_status(order_id).await?` to retrieve the latest public order metadata, including after restart. `Ok(None)` means there is no matching order for this identity. If a request fails, check the same order again. Never create a replacement payment automatically. `PaymentStatus::Unknown` means the wallet may have broadcast already. `PaymentStatus::Submitted` means a wallet reported transaction IDs. Preserve all IDs and verify the network, outputs, exact amount and settlement independently before fulfilling an order.
+
+## Runtime and testing
 
 The client uses macOS Keychain, Windows Credential Manager or Linux Secret Service. Linux builds require D-Bus development headers and a running Secret Service provider for credential access. The credential is scoped by client ID, origin and network. Run one application instance per credential. Cloned handles serialize operations within the native process.
 

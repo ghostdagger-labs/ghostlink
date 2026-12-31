@@ -10,6 +10,7 @@ import { createGhostlinkServer } from '../../packages/ghostlink-server/src/serve
 import { account, sign } from '../fixtures/keys';
 import { startNeonProxy } from './neon-proxy';
 import { checkDesktopStorage } from './desktop-contract';
+import { checkPaymentStorage, idle, login, now as paymentTime, order } from './payment-contract';
 
 const connectionString = process.env.GHOSTLINK_TEST_DATABASE_URL!;
 interface TestPool extends PostgresPool {
@@ -68,14 +69,44 @@ describe.each(['pg', 'neon'] as const)('%s Postgres storage', driver => {
   it('binds and consumes desktop authorizations across independent clients', async () => {
     await checkDesktopStorage(store, peer);
   });
+  it('protects desktop payments across independent clients', async () => {
+    await checkPaymentStorage(store, peer);
+  });
+  it.each(['create', 'claim'] as const)('locks the native session against logout during payment %s', async operation => {
+    await login(store);
+    const intent = order('locked');
+    if (operation === 'claim') expect(await store.payments!.create(intent, 'access', 'request', paymentTime, idle)).toBe(true);
+    const tx = await pool.connect();
+    // Hold the statement open until a second connection tries to take the
+    // exclusive session lock required for deletion. NOWAIT avoids timing sleeps.
+    const held = createPostgresStorage({ connect: async () => ({
+      query: (sql, values) => tx.query(sql, values), release() {},
+    }) }, { schema }).payments!;
+    try {
+      await tx.query('BEGIN');
+      const result = operation === 'create'
+        ? await held.create(intent, 'access', 'request', paymentTime, idle)
+        : await held.claim('request', 'kasten', 'report', paymentTime, idle);
+      expect(result).toBe(true);
+      await expect(peerPool.query(`SELECT hash FROM "${schema}".desktop_sessions WHERE hash='access' FOR UPDATE NOWAIT`))
+        .rejects.toMatchObject({ code: '55P03' });
+    } finally {
+      try { await tx.query('ROLLBACK'); } finally { tx.release(); }
+    }
+    await peer.desktop!.revokeSession('access', 'app');
+    expect(await store.payments!.claim('request', 'kasten', 'report', paymentTime, idle)).toBe(false);
+    expect((await store.payments!.read('app', 'locked', 'account', paymentTime, idle))?.status)
+      .toBe(operation === 'create' ? undefined : 'expired');
+  });
   it('adds the desktop tables to v1 without disturbing existing browser sessions', async () => {
-    await pool.query(`DROP TABLE "${schema}".desktop_requests, "${schema}".desktop_sessions`);
+    await pool.query(`DROP TABLE "${schema}".desktop_requests, "${schema}".desktop_sessions, "${schema}".desktop_payments`);
     await store.putBrowser(browser()); await store.putChallenge(challenge());
     expect(await store.commitLogin('c', 'a', now, session())).toBe(true);
     await store.prune(now);
     await Promise.all([migratePostgresStorage(pool, { schema }), migratePostgresStorage(peerPool, { schema })]);
     expect(await peer.getSession('s', 'a', now, 2000)).not.toBeNull();
     expect(await peer.desktop!.getRequest('missing', now)).toBeNull();
+    expect(await peer.payments!.inspect('missing', now, 2000)).toBeNull();
     await store.desktop!.prune(now);
   });
   it('migrates concurrently, is idempotent, and refuses unknown versions', async () => {

@@ -1,4 +1,5 @@
 import { createTauriDesktopClient } from '@ghostdagger/ghostlink-desktop';
+import { formatKas } from '@ghostdagger/ghostlink-core';
 
 const desktop = createTauriDesktopClient();
 const { invoke } = window.__TAURI__.core;
@@ -15,6 +16,12 @@ function render(next, title, description, actions = []) {
   element('error').textContent = element('notice').textContent = '';
   element('countdown').hidden = next !== 'waiting';
   element('identity').hidden = next !== 'signedIn';
+  element('checkout').hidden = next !== 'payment';
+  if (next !== 'payment') {
+    element('order').value = '';
+    element('details').hidden = true;
+    for (const id of ['total', 'payer', 'recipient', 'ids']) element(id).textContent = '';
+  }
   element('address').textContent = next === 'signedIn' ? account.address : '';
   for (const button of document.querySelectorAll('button')) {
     button.disabled = false;
@@ -28,7 +35,7 @@ function showSession(session) {
     render('ready', 'Sign in with Kaspa', 'Use your browser wallet to verify your account, then approve access for Ghostlink Desktop.', ['login']);
     return;
   }
-  render('signedIn', 'Signed in', 'Your desktop session is active. Test access to the protected endpoint with this account.', ['logout', 'check']);
+  render('signedIn', 'Signed in', 'Use this account for protected requests or review an order in your browser wallet.', ['logout', 'check', 'payments']);
   // Check once when the known session expires. Never keep a session alive by polling.
   const delay = Math.min(Date.parse(session.idleExpiresAt), Date.parse(session.expiresAt)) - Date.now();
   timer = setTimeout(restore, Math.max(0, Math.min(delay, 2147483647)));
@@ -106,7 +113,80 @@ element('logout').onclick = async () => {
 };
 
 element('retry').onclick = restore;
-window.addEventListener('focus', () => { if (phase === 'signedIn') void restore(); });
+const order = element('order');
+const outcomes = {
+  pending: ['Awaiting approval', 'Review the recipient, amount and final fee in your wallet. Check status when you return.'],
+  submitted: ['Submission reported', 'These wallet-reported IDs are unverified. Network acceptance and payment remain unconfirmed.'],
+  denied: ['Payment denied', 'This order was declined before wallet approval.'],
+  rejected: ['Wallet declined', 'The wallet reported that this payment was declined.'],
+  expired: ['Order expired', 'The link expired or the original session ended before wallet approval.'],
+  unknown: ['Payment status unknown', 'Approval may still be in progress or funds may have moved. Check wallet Activity and the network. Do not send again.'],
+};
+function checkout() {
+  render('payment', 'Payment orders', 'Enter the order ID from your payment service. The service sets the recipient and amount.', ['back', 'lookup', 'review']);
+  order.readOnly = false;
+  element('details').hidden = true;
+  order.focus();
+}
+let checking = false;
+async function updateOrder(start) {
+  if (checking || phase !== 'payment') return;
+  const id = order.value;
+  if (!/^[A-Za-z0-9_-]{1,96}$/.test(id)) {
+    element('error').textContent = 'Enter an order ID using letters, numbers, underscores or hyphens.';
+    return;
+  }
+  checking = true;
+  order.readOnly = true;
+  render('payment', start ? 'Opening payment…' : 'Checking order…', 'Contacting your sign-in service.');
+  try {
+    const result = start ? await desktop.startPayment(id) : { payment: await desktop.paymentStatus(id) };
+    const { payment } = result;
+    if (!payment) {
+      checkout();
+      element('notice').textContent = 'No payment found for this account and order.';
+      return;
+    }
+    if (payment.accountId !== account.accountId || payment.network !== account.network) {
+      recover('The order belongs to a different account. Check your session.');
+      return;
+    }
+    const actions = ['back', 'lookup'];
+    if (payment.status === 'pending') actions.push('copy-payment');
+    render('payment', ...outcomes[payment.status], actions);
+    if (payment.status === 'pending' && result.opened === false) {
+      element('notice').textContent = 'Use the original browser tab or copy the link if it is still available on this device.';
+    }
+    element('details').hidden = false;
+    element('total').textContent = formatKas(BigInt(payment.amountSompi)) + ' KAS · ' + payment.amountSompi + ' sompi';
+    element('payer').textContent = payment.fromAddress;
+    element('recipient').textContent = payment.toAddress;
+    element('receipt').hidden = !payment.transactionIds.length;
+    element('ids').textContent = payment.transactionIds.join('\n');
+  } catch (error) {
+    render('payment', 'Check this order', 'Return to your account to verify the session, or check this order again. No automatic retry will occur.', ['back', 'lookup']);
+    element('error').textContent = error.message;
+  } finally { checking = false; }
+}
+element('payments').onclick = checkout;
+element('back').onclick = restore;
+element('review').onclick = () => updateOrder(true);
+element('lookup').onclick = () => updateOrder(false);
+element('copy-payment').onclick = async () => {
+  if (checking || phase !== 'payment') return;
+  checking = true;
+  const id = order.value;
+  try {
+    await desktop.copyPaymentLink(id);
+    if (phase === 'payment' && id === order.value) element('notice').textContent = 'Private link copied. Open it on this computer.';
+  } catch (error) {
+    if (phase === 'payment' && id === order.value) element('error').textContent = error.message;
+  } finally { checking = false; }
+};
+window.addEventListener('focus', () => {
+  if (phase === 'signedIn') void restore();
+  else if (phase === 'payment' && order.readOnly) void updateOrder(false);
+});
 
 invoke('configuration').then(({ origin, network }) => {
   element('origin').textContent = origin;

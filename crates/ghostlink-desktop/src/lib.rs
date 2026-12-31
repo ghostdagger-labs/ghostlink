@@ -1,15 +1,18 @@
-//! Sign in to a trusted Ghostlink application through the system browser.
+//! Sign in and request a separate wallet-approved payment through the system browser.
 //!
 //! Create one [DesktopClient] per native app. Call [DesktopClient::session] at
 //! startup, then [DesktopClient::start] on explicit user action. Launch only
 //! [PendingLogin::authorization_url] and await [PendingLogin::finish] immediately.
-//! Keep this client in the native process. Expose only [AuthSession] to the UI.
+//! Keep this client in the native process. Expose public [AuthSession] and
+//! [DesktopPayment] metadata to the UI. Never send launch URLs over IPC.
 //! No wallet private keys, browser cookies, or credentials cross the UI boundary.
 mod callback;
+mod payment;
 mod protocol;
 mod store;
 
 use callback::Callback;
+pub use payment::{DesktopPayment, PaymentStart, PaymentStatus, WalletId};
 pub use protocol::AuthSession;
 use protocol::{
     LogoutResponse, SessionResponse, StartResponse, TokenResponse, challenge, is_hex_token,
@@ -60,6 +63,10 @@ pub enum Error {
     AlreadySignedIn,
     #[error("Signed out locally. Reconnect to finish revoking the desktop session.")]
     RevocationPending,
+    #[error("Invalid payment order ID.")]
+    InvalidOrder,
+    #[error("The payment service returned an invalid response.")]
+    InvalidPayment,
 }
 
 /// Clone this handle to share a single credential and operation lock.
@@ -200,7 +207,11 @@ impl DesktopClient {
                 return Ok(None);
             }
         };
-        match request::<SessionResponse>(self.authenticated_post("session", &token)).await {
+        self.lookup_session(&token).await
+    }
+
+    async fn lookup_session(&self, token: &str) -> Result<Option<AuthSession>> {
+        match request::<SessionResponse>(self.authenticated_post("session", token)).await {
             Ok(result) => {
                 result.session.validate(&self.network)?;
                 Ok(Some(result.session))

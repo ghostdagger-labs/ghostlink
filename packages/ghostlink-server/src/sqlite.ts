@@ -3,6 +3,7 @@ import { mkdirSync, chmodSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { AuthSession } from '@ghostdagger/ghostlink-core';
 import type { BrowserRecord, ChallengeRecord, DesktopRequestRecord, GhostlinkStorage } from './storage.js';
+import { paymentSchema, paymentStorage } from './payment-storage.js';
 
 /** Open a Node 24 SQLite store, creating parent directories and schema as needed. Use :memory: for isolated tests; otherwise persist this file. The caller must close the store on shutdown. */
 export function createSqliteStorage(filename: string): GhostlinkStorage {
@@ -32,6 +33,7 @@ export function createSqliteStorage(filename: string): GhostlinkStorage {
       hash TEXT PRIMARY KEY, client_id TEXT NOT NULL, expires INTEGER NOT NULL, last_seen INTEGER NOT NULL, data TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS desktop_sessions_expires ON desktop_sessions(expires);
+    ${paymentSchema()}
     PRAGMA user_version=1;
   `);
   function transaction<T>(work: () => T): T {
@@ -40,6 +42,11 @@ export function createSqliteStorage(filename: string): GhostlinkStorage {
     catch (e) { db.exec('ROLLBACK'); throw e; }
   }
   return {
+    payments: paymentStorage(async (sql, values) => {
+      // Node SQLite treats $1, $2, ... as named parameters.
+      const params = Object.fromEntries(values.map((value, i) => ['$' + (i + 1), value]));
+      return db.prepare(sql).get(params);
+    }),
     desktop: {
       async putRequest(r) {
         return db.prepare(`INSERT INTO desktop_requests (hash, client_id, redirect_uri, state, network, code_challenge, expires)

@@ -34,7 +34,16 @@ p { font-size: 15px; line-height: 1.5; margin: 0; overflow-wrap: anywhere }
 .gl-badge { font-size: 12px; color: var(--ghostlink-text-secondary) }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 12px; border-block: 1px solid var(--ghostlink-line); padding: 16px 0; font-size: 14px }
 dd { margin: 0; text-align: right; overflow-wrap: anywhere; font-weight: 600 }
-#address { text-align: left; grid-column: 1 / -1; margin-top: -4px }
+#address, #from-address, #to-address { text-align: left; grid-column: 1 / -1; margin-top: -4px }
+main:has(#payment:not([hidden])) { width: min(100%, 520px) }
+#payment dl { gap: 9px; padding: 14px 0; margin-top: 16px }
+#amount { font: 600 16px var(--ghostlink-font-heading) }
+#sompi { display: block; font: 500 12px/1.55 var(--ghostlink-font-mono); color: var(--ghostlink-text-secondary) }
+#from-address, #to-address, #transaction-ids { font: 500 12px/1.55 var(--ghostlink-font-mono); overflow-wrap: anywhere }
+#receipt h2 { font-size: 15px; margin: 18px 0 10px }
+#transaction-ids { padding-left: 24px; max-height: 230px; overflow: auto }
+#transaction-ids li { margin-bottom: 8px }
+#payment:not([hidden]) ~ #warning { background: var(--ghostlink-warning-soft); color: var(--ghostlink-warning); padding: 12px; border-radius: 12px }
 details { margin-top: 14px; font-size: 14px; font-weight: 600 }
 summary { cursor: pointer }
 pre { white-space: pre-wrap; padding: 12px; border-radius: 10px; background: var(--ghostlink-bg); max-height: 220px; overflow: auto }

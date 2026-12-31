@@ -2,7 +2,7 @@
   "name": "@ghostdagger/ghostlink-desktop",
   "version": "0.1.0-beta.4",
   "private": true,
-  "description": "Desktop sign-in UI bindings for the native Ghostlink client",
+  "description": "Desktop sign-in and hosted payment UI bindings for the native Ghostlink client",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

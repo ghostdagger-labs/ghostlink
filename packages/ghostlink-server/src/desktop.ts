@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { GhostlinkError, isNetwork, type AuthSession, type Network } from '@ghostdagger/ghostlink-core';
-import type { DesktopStorage } from './storage.js';
+import type { DesktopStorage, DesktopPaymentStorage } from './storage.js';
+import { createDesktopPayments, type DesktopPaymentConfig } from './desktop-payments.js';
 import { hash, hexToken, token } from './tokens.js';
 
 /** Public native client registrations. Every client uses the fixed /callback path on an ephemeral loopback port. */
@@ -9,12 +10,15 @@ export interface DesktopConfig {
   clients: readonly { clientId: string; name: string }[];
   /** Top-level HTTPS page on the configured application origin. Default /desktop. */
   approvalPath?: string;
+  /** Optional hosted, signed-in payment requests. Disabled unless a trusted resolver is provided. */
+  payments?: DesktopPaymentConfig;
 }
 
 type Body = Record<string, unknown>;
 interface Policy {
   origin: URL;
   storage?: DesktopStorage;
+  paymentStorage?: DesktopPaymentStorage;
   networks: readonly Network[];
   idleMs: number;
   now: () => number;
@@ -55,6 +59,9 @@ export function createDesktopAuthorization(config: DesktopConfig, policy: Policy
     clients.set(clientId, name);
   }
   if (!clients.size) throw new Error('Register at least one desktop client.');
+  const payments = config.payments && createDesktopPayments(config.payments, {
+    origin, page, clients, networks, now, idleMs, storage: policy.paymentStorage,
+  });
   // Separate token namespaces, including the issuer even if a store is misconfigured.
   const digest = (kind: 'request' | 'code' | 'access', value: string) => hash(`${origin.origin}|${kind}|${value}`);
   function isNativeRequest(request: Request) {
@@ -80,6 +87,12 @@ export function createDesktopAuthorization(config: DesktopConfig, policy: Policy
   async function native(endpoint: string, request: Request, body: Body) {
     const { clientId } = body;
     if (typeof clientId !== 'string' || !clients.has(clientId)) invalid();
+    if (payments?.route(endpoint) === 'native') {
+      const key = access(request);
+      const session = await getSession(request, clientId);
+      if (!key || !session) unauthorized();
+      return payments.native(endpoint, body, key, session);
+    }
     if (endpoint === '/desktop/session' || endpoint === '/desktop/logout') {
       fields(body, 'clientId');
       if (endpoint === '/desktop/session') {
@@ -114,6 +127,7 @@ export function createDesktopAuthorization(config: DesktopConfig, policy: Policy
     return { session, accessToken };
   }
   async function browser(endpoint: string, body: Body, browserHash: string, sessionToken?: string, session?: AuthSession | null) {
+    if (payments?.route(endpoint) === 'browser') return payments.browser(endpoint, body, browserHash);
     const approve = endpoint === '/desktop/approve';
     if (approve) fields(body, 'requestId', 'accountId');
     else fields(body, 'requestId');
@@ -139,6 +153,7 @@ export function createDesktopAuthorization(config: DesktopConfig, policy: Policy
     route(path: string) {
       if (['/desktop/start', '/desktop/token', '/desktop/session', '/desktop/logout'].includes(path)) return 'native';
       if (['/desktop/inspect', '/desktop/approve', '/desktop/deny'].includes(path)) return 'browser';
+      return payments?.route(path);
     },
     async bind(id: string, network: Network) {
       const intent = await pending(id);

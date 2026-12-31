@@ -22,11 +22,25 @@
       <section aria-labelledby="title">
         <div id="meta" hidden>
           <span id="network" class="gl-status"></span>
-          <span>Expires in <time id="time"></time></span>
+          <span id="expires">Expires in <time id="time"></time></span>
         </div>
         <h1 id="title" tabindex="-1">Desktop sign-in</h1>
         <p id="description">Checking the request…</p>
         <noscript>Enable JavaScript and start again from your desktop app.</noscript>
+        <div id="payment" hidden>
+          <dl>
+            <dt>Desktop app</dt><dd id="payment-app"></dd>
+            <dt>Order</dt><dd id="order-id"></dd>
+            <dt id="selected-wallet" hidden>Wallet</dt><dd id="payment-wallet" hidden></dd>
+            <dt>Amount</dt><dd id="amount"><span id="kas"></span><small id="sompi"></small></dd>
+            <dt>From</dt><dd id="from-address"></dd>
+            <dt>To</dt><dd id="to-address"></dd>
+          </dl>
+          <div id="receipt" hidden>
+            <h2>Transaction IDs</h2>
+            <ol id="transaction-ids"></ol>
+          </div>
+        </div>
         <div id="chooser" hidden>
           <div class="gl-wallets" id="wallets"></div>
           <p id="help" hidden>Open a new sign-in request in a browser with a supported Kaspa wallet installed.</p>
@@ -49,6 +63,7 @@
           <button type="button" id="deny" class="gl-button">Deny</button>
           <button type="button" id="sign" class="gl-button gl-primary" hidden>Sign in with wallet</button>
           <button type="button" id="approve" class="gl-button gl-primary" hidden>Approve sign-in</button>
+          <button type="button" id="pay" class="gl-button gl-primary" hidden>Continue in wallet</button>
         </div>
       </section>
     </main>

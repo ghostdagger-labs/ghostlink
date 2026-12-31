@@ -1,0 +1,227 @@
+use super::*;
+use serde_json::Value;
+
+const ORIGIN: &str = "https://app.example";
+const CLIENT: &str = "ghostlink-desktop";
+const ORDER: &str = "test-order";
+
+fn iso(t: OffsetDateTime) -> String {
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.000Z",
+        t.year(),
+        t.month() as u8,
+        t.day(),
+        t.hour(),
+        t.minute(),
+        t.second()
+    )
+}
+
+fn session() -> AuthSession {
+    let address = "qpumuen7l8wthtz45p3ftn58pvrs9xlumvkuu2xet8egzkcklqtes5z8rkmpd";
+    let now = OffsetDateTime::now_utc();
+    AuthSession {
+        account_id: format!("kaspa:testnet-10:{address}"),
+        address: format!("kaspatest:{address}"),
+        network: "testnet-10".into(),
+        chain_id: "kaspa:testnet-10".into(),
+        issued_at: iso(now - Duration::from_secs(10)),
+        expires_at: iso(now + Duration::from_secs(600)),
+        idle_expires_at: iso(now + Duration::from_secs(600)),
+    }
+}
+
+fn order() -> Value {
+    let session = session();
+    let now = OffsetDateTime::now_utc();
+    json!({
+        "clientId": CLIENT, "orderId": ORDER, "network": session.network,
+        "accountId": session.account_id, "fromAddress": session.address,
+        "toAddress": session.address, "amountSompi": "25000000",
+        "createdAt": iso(now), "updatedAt": iso(now),
+        "expiresAt": iso(now + Duration::from_secs(300)),
+        "status": "pending", "walletId": null, "transactionIds": [],
+    })
+}
+
+fn parse(value: Value) -> Result<PaymentStart> {
+    serde_json::from_value::<StartResponse>(value)
+        .map_err(|_| Error::InvalidPayment)?
+        .validate(ORIGIN, CLIENT, ORDER, &session())
+}
+
+#[test]
+fn accepts_one_exact_launch_link_only_for_pending_orders() {
+    let payment = order();
+    let handle = "b".repeat(64);
+    let url = format!("{ORIGIN}/desktop#payment={handle}");
+    let mut start = parse(json!({"payment": payment, "authorizationUrl": url})).unwrap();
+    assert_eq!(start.authorization_url(), Some(url.as_str()));
+    assert_eq!(serde_json::to_value(&start.payment).unwrap(), payment);
+    start.payment.expires_at = "2001-01-01T00:00:00.000Z".into();
+    assert!(start.authorization_url().is_none());
+    let repeated = parse(json!({"payment": payment})).unwrap();
+    assert!(repeated.authorization_url().is_none());
+    for bad in [
+        url.replace(ORIGIN, "https://app.example@evil.example"),
+        url.replace("https:", "http:"),
+        url.replace("#payment", "#request"),
+        url.replace("#payment", "?payment"),
+        url.replace(&handle, &handle.to_uppercase()),
+        url.clone() + "&order=test",
+        url.clone() + "\n",
+    ] {
+        assert!(parse(json!({"payment":payment,"authorizationUrl":bad})).is_err());
+    }
+    let mut denied = payment.clone();
+    denied["status"] = json!("denied");
+    assert!(parse(json!({"payment":denied,"authorizationUrl":url})).is_err());
+    assert!(parse(json!({"payment":payment,"authorizationUrl":null})).is_err());
+    assert!(parse(json!({"payment":null})).is_err());
+    assert!(
+        serde_json::from_value::<StatusResponse>(json!({"payment":null}))
+            .unwrap()
+            .payment
+            .is_none()
+    );
+    assert!(serde_json::from_value::<StatusResponse>(json!({})).is_err());
+    assert!(
+        serde_json::from_value::<StatusResponse>(json!({"payment":payment,"authorizationUrl":url}))
+            .is_err()
+    );
+}
+
+#[test]
+fn rejects_changed_identity_amount_network_and_private_projection_fields() {
+    let now = OffsetDateTime::now_utc();
+    let payment = order();
+    for (field, replacement) in [
+        ("orderId", json!("other")),
+        ("clientId", json!("other")),
+        ("accountId", json!("unverified")),
+        ("network", json!("testnet-11")),
+        ("fromAddress", json!("other")),
+        ("toAddress", json!("kaspa:other")),
+        ("amountSompi", json!("0")),
+        ("amountSompi", json!("001")),
+        ("amountSompi", json!("+1")),
+        ("amountSompi", json!("1.5")),
+        ("amountSompi", json!(10)),
+        ("amountSompi", json!("2870000000000000001")),
+        ("expiresAt", json!(iso(now + Duration::from_secs(330)))),
+        ("updatedAt", json!(iso(now - Duration::from_secs(100)))),
+        ("status", json!("confirmed")),
+        ("walletId", json!("kasten")),
+        ("transactionIds", json!(["a".repeat(64)])),
+        ("reportToken", json!("private")),
+    ] {
+        let mut changed = payment.clone();
+        changed[field] = replacement;
+        assert!(parse(json!({"payment":changed})).is_err(), "{field}");
+    }
+    let mut missing = payment;
+    missing.as_object_mut().unwrap().remove("walletId");
+    assert!(parse(json!({"payment":missing})).is_err());
+}
+
+#[test]
+fn supports_old_receipts_and_rejects_inconsistent_outcomes() {
+    let mut payment = order();
+    payment["createdAt"] = json!("2001-01-01T00:00:00.000Z");
+    payment["expiresAt"] = json!("2001-01-01T00:05:00.000Z");
+    assert!(parse(json!({"payment":payment})).is_err());
+    for status in ["expired", "denied", "unknown", "rejected", "submitted"] {
+        payment["status"] = json!(status);
+        if status == "unknown" || status == "rejected" || status == "submitted" {
+            payment["walletId"] = Value::Null;
+            assert!(parse(json!({"payment":payment})).is_err());
+            payment["walletId"] = json!("kasten");
+        }
+        if status == "submitted" {
+            assert!(parse(json!({"payment":payment})).is_err());
+            payment["transactionIds"] = json!(["1".repeat(64), "2".repeat(64)]);
+            for wallet in ["kasware", "kastle", "kasten"] {
+                payment["walletId"] = json!(wallet);
+                assert!(parse(json!({"payment":payment})).is_ok());
+            }
+            payment["amountSompi"] = json!("2870000000000000000");
+        }
+        assert!(
+            parse(json!({"payment":payment}))
+                .unwrap()
+                .authorization_url()
+                .is_none()
+        );
+    }
+    for invalid in [
+        vec!["0".repeat(64), "0".repeat(64)],
+        vec!["A".repeat(64)],
+        vec!["bad".into()],
+    ] {
+        payment["transactionIds"] = json!(invalid);
+        assert!(parse(json!({"payment":payment})).is_err());
+    }
+}
+
+#[tokio::test]
+async fn maximum_receipt_fits_the_payment_limit_only() {
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+    let mut payment = order();
+    payment["status"] = json!("submitted");
+    payment["walletId"] = json!("kasten");
+    payment["transactionIds"] = json!(
+        (0..MAX_IDS)
+            .map(|i| format!("{i:064x}"))
+            .collect::<Vec<_>>()
+    );
+    let body = serde_json::to_vec(&json!({"payment":payment})).unwrap();
+    assert!((64 * 1024..MAX_PAYMENT_RESPONSE).contains(&body.len()));
+    let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/fixture", server.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        for _ in 0..2 {
+            let mut socket = server.accept().await.unwrap().0;
+            let mut headers = [0u8; 1024];
+            socket.read_exact(&mut headers[..3]).await.unwrap();
+            assert_eq!(&headers[..3], b"GET");
+            let mut n = 3;
+            while !headers[..n].ends_with(b"\r\n\r\n") {
+                let count = socket.read(&mut headers[n..]).await.unwrap();
+                assert!(count > 0);
+                n += count;
+            }
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            socket.write_all(header.as_bytes()).await.unwrap();
+            let _ = socket.write_all(&body).await;
+        }
+    });
+    // The fixture carries no bearer credentials. Real native requests are HTTPS-only.
+    let http = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .unwrap();
+    let receipt = request_bounded::<StatusResponse>(http.get(&url), MAX_PAYMENT_RESPONSE)
+        .await
+        .unwrap()
+        .payment
+        .unwrap();
+    receipt.validate(CLIENT, ORDER, &session()).unwrap();
+    assert_eq!(receipt.transaction_ids.len(), MAX_IDS);
+    assert!(matches!(
+        crate::protocol::request::<StatusResponse>(http.get(url)).await,
+        Err(Error::InvalidResponse)
+    ));
+    server.await.unwrap();
+    payment["transactionIds"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!("f".repeat(64)));
+    assert!(parse(json!({"payment":payment})).is_err());
+}

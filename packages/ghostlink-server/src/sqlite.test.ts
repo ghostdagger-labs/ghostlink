@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createSqliteStorage } from './sqlite';
 import { assertStorageConformance } from './storage-conformance';
 import { checkDesktopStorage } from '../../../tests/postgres/desktop-contract';
+import { checkPaymentStorage, idle, login, now, order } from '../../../tests/postgres/payment-contract';
 describe('SQLite storage contract', () => {
   it('passes the reusable asynchronous contract', async () => { const store = createSqliteStorage(':memory:'); try { await assertStorageConformance(store); } finally { store.close?.(); } });
   it('persists across reopen with private file permissions', async () => {
@@ -29,5 +30,29 @@ describe('SQLite storage contract', () => {
     const a = createSqliteStorage(path), b = createSqliteStorage(path);
     try { await checkDesktopStorage(a, b); }
     finally { a.close?.(); b.close?.(); rmSync(directory, { recursive: true }); }
+  });
+  it('protects desktop payments across independent file connections', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'ghostlink-payment-test-')); const path = join(directory, 'state.sqlite');
+    const a = createSqliteStorage(path), b = createSqliteStorage(path);
+    try { await checkPaymentStorage(a, b); }
+    finally { a.close?.(); b.close?.(); rmSync(directory, { recursive: true }); }
+  });
+  it('keeps the unknown outcome after a restart and the receipt after logout', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'ghostlink-restart-test-')); const path = join(directory, 'state.sqlite');
+    let db = createSqliteStorage(path);
+    try {
+      await login(db);
+      expect(await db.payments!.create(order('restart'), 'access', 'request', now, idle)).toBe(true);
+      expect(await db.payments!.claim('request', 'kasten', 'report', now, idle)).toBe(true);
+      db.close?.();
+      db = createSqliteStorage(path);
+      expect(await db.payments!.claim('request', 'kasten', 'retry', now, idle)).toBe(false);
+      expect((await db.payments!.read('app', 'restart', 'account', now, idle))?.status).toBe('unknown');
+      await db.desktop!.revokeSession('access', 'app');
+      expect(await db.payments!.report('report', 'submitted', ['a'.repeat(64)], now)).toBe(true);
+      db.close?.();
+      db = createSqliteStorage(path);
+      expect((await db.payments!.read('app', 'restart', 'account', now, idle))?.transactionIds).toEqual(['a'.repeat(64)]);
+    } finally { db.close?.(); rmSync(directory, { recursive: true }); }
   });
 });

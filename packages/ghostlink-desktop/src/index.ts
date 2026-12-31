@@ -1,4 +1,11 @@
-import type { AuthSession } from '@ghostdagger/ghostlink-core';
+import { parseDesktopPayment, type AuthSession, type DesktopPayment } from '@ghostdagger/ghostlink-core';
+export type { DesktopPayment } from '@ghostdagger/ghostlink-core';
+
+/** Only the first start for an order can launch a page. Inspect the receipt even when opened is false. */
+export interface DesktopPaymentStart {
+  readonly opened: boolean;
+  readonly payment: DesktopPayment;
+}
 
 /** Public handoff status. The native host owns the private link and opens the browser. */
 export interface DesktopWaiting {
@@ -13,6 +20,9 @@ export interface DesktopTransport {
   logout(): Promise<unknown>;
   cancel(): Promise<unknown>;
   copyLink(): Promise<unknown>;
+  startPayment?(orderId: string): Promise<unknown>;
+  paymentStatus?(orderId: string): Promise<unknown>;
+  copyPaymentLink?(orderId: string): Promise<unknown>;
 }
 
 /** Framework-neutral UI client. All authentication and credential storage run in the native host. */
@@ -27,6 +37,12 @@ export interface DesktopClient {
   cancel(): Promise<void>;
   /** Ask the native host to copy only its pending launch link after a user gesture. */
   copyLink(): Promise<void>;
+  /** Open the hosted review on user action. The merchant supplies the terms for this order ID. */
+  startPayment(orderId: string): Promise<DesktopPaymentStart>;
+  /** Read the current order without opening a browser or prompting a wallet. */
+  paymentStatus(orderId: string): Promise<DesktopPayment | null>;
+  /** Copy an existing pending link on explicit user action. Never creates a new order. */
+  copyPaymentLink(orderId: string): Promise<void>;
 }
 
 function invalid(): never { throw new Error('Invalid response from the desktop sign-in service.'); }
@@ -63,17 +79,30 @@ const messages = new Set([
   'Clipboard unavailable. Open the wallet in your default browser.',
   'Check the HTTPS service, certificate and network connection.',
   'Another operation is already in progress.',
+  'Invalid payment order ID.', 'The payment service returned an invalid response.',
+  'This payment link is unavailable. Check the order status.',
 ]);
 
-async function call(operation: () => Promise<unknown>) {
+async function call(operation: () => Promise<unknown>, fallback = 'Could not complete the desktop sign-in request.') {
   try { return await operation(); }
   catch (error) {
-    throw new Error(typeof error === 'string' && messages.has(error) ? error : 'Could not complete the desktop sign-in request.');
+    throw new Error(typeof error === 'string' && messages.has(error) ? error : fallback);
   }
 }
 
 /** Wrap a trusted, application-owned native bridge. Construction performs no I/O. */
 export function createGhostlinkDesktop(transport: DesktopTransport): DesktopClient {
+  function paymentCall(operation: 'startPayment' | 'paymentStatus' | 'copyPaymentLink', orderId: string) {
+    if (typeof orderId !== 'string' || !/^[A-Za-z0-9_-]{1,96}$/.test(orderId)) throw new Error('Invalid payment order ID.');
+    const method = transport[operation];
+    if (!method) throw new Error('This desktop host does not support payments.');
+    return call(() => method.call(transport, orderId), 'Could not complete the payment request. Check the existing order status.');
+  }
+  function receipt(value: unknown, orderId: string) {
+    const payment = parseDesktopPayment(value);
+    if (payment.orderId !== orderId) invalid();
+    return payment;
+  }
   async function action(operation: () => Promise<unknown>) {
     if (await call(operation) != null) invalid();
   }
@@ -105,6 +134,19 @@ export function createGhostlinkDesktop(transport: DesktopTransport): DesktopClie
     logout: () => action(() => transport.logout()),
     cancel: () => action(() => transport.cancel()),
     copyLink: () => action(() => transport.copyLink()),
+    async startPayment(orderId: string) {
+      const { opened, payment } = fields(await paymentCall('startPayment', orderId), ['opened', 'payment']);
+      const result = receipt(payment, orderId);
+      if (typeof opened !== 'boolean' || (opened && result.status !== 'pending')) invalid();
+      return Object.freeze({ opened, payment: result });
+    },
+    async paymentStatus(orderId: string) {
+      const { payment } = fields(await paymentCall('paymentStatus', orderId), ['payment']);
+      return payment === null ? null : receipt(payment, orderId);
+    },
+    async copyPaymentLink(orderId: string) {
+      if (await paymentCall('copyPaymentLink', orderId) != null) invalid();
+    },
   });
 }
 
@@ -128,5 +170,8 @@ export function createTauriDesktopClient(): DesktopClient {
     logout: () => core.invoke('logout'),
     cancel: () => core.invoke('cancel_login'),
     copyLink: () => core.invoke('copy_link'),
+    startPayment: orderId => core.invoke('start_payment', { orderId }),
+    paymentStatus: orderId => core.invoke('payment_status', { orderId }),
+    copyPaymentLink: orderId => core.invoke('copy_payment_link', { orderId }),
   });
 }

@@ -1,6 +1,6 @@
 # Hosted desktop authorization v1
 
-**Source preview, identity only.** A user signs in on the app's HTTPS origin in the system browser, then approves a session for a desktop client. A desktop session identifies a network-qualified Kaspa account. It gives the app no access to wallet keys, transaction signing, funds or future wallet prompts.
+**Source preview, identity only.** A user signs in on the app's HTTPS origin in the system browser, then approves a session for a desktop client. A desktop session identifies a network-qualified Kaspa account. It gives the app no access to wallet keys or spending authority. The optional [desktop payment flow](desktop-payments-v1.md) requires a separate review and wallet approval for every order.
 
 This Ghostlink-specific JSON protocol uses the external browser and loopback redirect patterns in [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252.html#section-7.3), S256 proof of possession from [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636.html#section-4) and authorization code guidance from [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html#section-2.1.1). It does not implement a general OAuth or OpenID Connect provider. The [Kaspa login message](kaspa-authentication-profile-v1.md) stays unchanged. The server binds each challenge and resulting verification receipt to a specific desktop request.
 

@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 license = "MIT"
-description = "Native Ghostlink browser sign-in for desktop applications"
+description = "Native Ghostlink browser sign-in and payment approvals for desktop applications"
 
 [features]
 test-support = []

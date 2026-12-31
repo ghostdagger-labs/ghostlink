@@ -2,7 +2,7 @@
 
 This source preview has two independent processes. A Tauri v2 app opens the system browser. An HTTPS service displays wallet selection, verifies a fresh Kaspa login and asks for separate consent. The desktop app listens briefly on loopback to receive a one-time code. In a deployed integration, the app developer hosts the HTTPS service. Here you run it locally for development.
 
-The sample uses **Testnet 10**. You need no funds. The only wallet signature requested is a login message. Standalone operation and payments are outside [Phase 1](../../docs/roadmap/desktop.md).
+The sample uses **Testnet 10**. Sign-in is enabled by default. Payment requests require an explicitly configured order and a separate wallet approval. The test suite and rejection walkthrough need no funds. Standalone operation remains [deferred](../../docs/roadmap/desktop.md).
 
 ## Build and test
 
@@ -18,7 +18,7 @@ cargo check --locked --manifest-path examples/desktop/src-tauri/Cargo.toml
 
 The automated suite runs Rust unit tests and a native client against a temporary HTTPS server in Chromium. It exercises three simulated wallet providers, denial before and after signing, session restoration, a protected request and logout. A separate test runs the bundled desktop UI in Chromium with simulated Tauri commands, including browser launch failure, copy, cancel and retry. The suite uses in-memory credentials and trusts the temporary certificate only in test processes. It leaves system certificate trust and personal browser profiles alone.
 
-To add a real extension run, provide the approved [Kasten 0.3.0 ZIP](../../docs/releases/0.1.0-beta.4-publication.md). The test checks its SHA-256, creates a disposable wallet in a fresh profile and runs sign-in on Testnet 10.
+The payment tests simulate wallet sends, denial, rejection, interrupted requests, lost reporting and replay. To add a real extension run, provide the approved [Kasten 0.3.0 ZIP](../../docs/releases/0.1.0-beta.4-publication.md). The test checks its SHA-256, creates a disposable wallet in a fresh profile, signs in on Testnet 10 and rejects the payment in the extension. No test approves a real transaction.
 
 ```sh
 KASTEN_RELEASE_ZIP=/absolute/path/to/kasten-chrome-0.3.0.zip pnpm test:desktop
@@ -48,6 +48,26 @@ KASTEN_RELEASE_ZIP=/absolute/path/to/kasten-chrome-0.3.0.zip pnpm test:desktop
 7. Quit and reopen the app with the server still running. Check that the session restores. **Sign out** and reopen to verify revocation. If the server was unreachable during logout, reconnect and retry to finish revocation.
 
 The native app reads `GHOSTLINK_ORIGIN` and `GHOSTLINK_NETWORK` at compile time, defaulting to `https://localhost:3443` and `testnet-10`. Its client ID is `ghostlink-desktop`. For a debug build on loopback, `GHOSTLINK_DEV_CA` can point to an absolute path to the development CA's public PEM certificate. The browser must still trust the site. Never supply the CA private key.
+
+## Review an order on Testnet 10
+
+For a rejection walkthrough, use an unfunded Testnet 10 wallet. Set `TEST_PAYER` to its full public address and `TEST_RECIPIENT` to a Testnet 10 receiving address you control. Start the HTTPS service with one example order in place of the sign-in-only command above.
+
+```sh
+GHOSTLINK_TLS_CERT=.data/desktop/localhost.pem \
+GHOSTLINK_TLS_KEY=.data/desktop/localhost-key.pem \
+GHOSTLINK_ORDER_ID=example-001 \
+GHOSTLINK_ORDER_FROM="$TEST_PAYER" \
+GHOSTLINK_ORDER_TO="$TEST_RECIPIENT" \
+GHOSTLINK_ORDER_KAS=0.01 \
+pnpm dev:desktop:host
+```
+
+1. Sign in with the payer address. Select **Payment orders**, enter `example-001` and select **Review in browser**. The server supplies the payment terms. Check the app, order, network, full addresses, KAS and sompi.
+2. Choose the payer's wallet and select **Continue in wallet**. Check the details in the wallet and **reject** for this walkthrough. Approving a funded transaction would sign and broadcast it.
+3. Return to the desktop app and select **Check status**. A wallet rejection should read **Wallet declined**. Restart the desktop app and check the same order. A repeat review returns the receipt. There is no second wallet prompt.
+
+The example uses `.data/desktop/orders.sqlite` when payments are configured. Keep this file across restarts to retain sessions, order history and duplicate protection. Changing the environment does not change an existing order. The initial link lasts at most five minutes. If your browser fails to launch, use **Copy payment link** while the original native app is running. Treat an unknown outcome as potentially sent. A submitted receipt alone cannot establish payment. See [receipt states and recovery](../../docs/protocol/desktop-payments-v1.md).
 
 ## Adapt this example
 

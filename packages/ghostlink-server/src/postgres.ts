@@ -1,5 +1,6 @@
 import type { AuthSession } from '@ghostdagger/ghostlink-core';
 import type { BrowserRecord, ChallengeRecord, DesktopRequestRecord, GhostlinkStorage } from './storage.js';
+import { paymentSchema, paymentStorage } from './payment-storage.js';
 
 /** Structural subset shared by pg and @neondatabase/serverless Pool clients. */
 export interface PostgresConnection {
@@ -89,6 +90,7 @@ export async function migratePostgresStorage(pool: PostgresPool, options: Postgr
         hash TEXT PRIMARY KEY, client_id TEXT NOT NULL, expires BIGINT NOT NULL, last_seen BIGINT NOT NULL, data JSONB NOT NULL
       );
       CREATE INDEX IF NOT EXISTS desktop_sessions_expires ON ${ns}.desktop_sessions (expires);
+      ${paymentSchema(ns)}
     `);
   });
 }
@@ -102,6 +104,7 @@ export function createPostgresStorage(pool: PostgresPool, options: PostgresStora
   const lockBrowser = async (client: PostgresConnection, hash: string) =>
     (await client.query(`SELECT expires FROM ${ns}.browsers WHERE hash=$1 FOR UPDATE`, [hash])).rows[0];
   return {
+    payments: paymentStorage(async (sql, values) => (await query(sql, values)).rows[0], ns),
     desktop: {
       async putRequest(r) {
         const result = await query(`INSERT INTO ${ns}.desktop_requests (hash, client_id, redirect_uri, state, network, code_challenge, expires)

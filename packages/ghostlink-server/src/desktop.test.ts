@@ -193,3 +193,157 @@ describe('hosted desktop authorization', () => {
     expect((await f.post('/desktop/session', { clientId }, { Authorization: 'Bearer ' + accessToken })).status).toBe(401);
   });
 });
+
+const checkout = '/desktop/payments/';
+const terms = { network: account.network, toAddress: account.address, amountSompi: 123456789n };
+const order = { clientId, orderId: 'invoice-42' };
+async function checkoutFixture(resolveOrder: import('./desktop-payments').DesktopPaymentConfig['resolveOrder'] = () => terms) {
+  const f = fixture({ desktop: { clients, payments: { resolveOrder } } });
+  async function login() {
+    const { exchange, accountId } = await f.grant();
+    const result = await f.post('/desktop/token', exchange);
+    expect(result.status).toBe(200);
+    const headers = { Authorization: 'Bearer ' + (await result.json()).accessToken };
+    const native = (action: string, data = order) => f.post(checkout + action, data, headers);
+    return { accountId, headers, native };
+  }
+  const { accountId, headers, native } = await login();
+  const b = await f.browser();
+  const call = (action: string, data: unknown, overrides = {}) => b.call(checkout + action, data, overrides);
+  async function start() {
+    const response = await native('start');
+    expect(response.status).toBe(200);
+    const { payment, authorizationUrl } = await response.json();
+    expect(authorizationUrl).toMatch(/^https:\/\/login\.example\/desktop#payment=[a-f0-9]{64}$/);
+    const requestId = authorizationUrl.split('=')[1] as string;
+    const claim = { requestId, walletId: 'kasware', accountId };
+    return { requestId, payment, claim };
+  }
+  return { ...f, accountId, headers, native, call, start, login };
+}
+
+describe('hosted desktop payment authorization', () => {
+  it('requires explicit policy, authenticated native credentials and an exact order reference', async () => {
+    const disabled = fixture();
+    expect((await disabled.post(checkout + 'start', order)).status).toBe(404);
+    expect((await disabled.post(checkout + 'claim', {})).status).toBe(404);
+    const storage = createSqliteStorage(':memory:');
+    close.push(() => storage.close?.());
+    expect(() => fixture({ storage: { ...storage, payments: undefined },
+      desktop: { clients, payments: { resolveOrder: () => terms } } })).toThrow(/payment storage/);
+    const f = await checkoutFixture(() => { throw new Error('must not reach the resolver'); });
+    for (const endpoint of ['start', 'status']) {
+      expect((await f.post(checkout + endpoint, order)).status).toBe(401);
+      expect((await f.post(checkout + endpoint, order, { ...f.headers, Origin: origin })).status).toBe(400);
+      expect((await f.native(endpoint, { ...order, clientId: 'other' })).status).toBe(401);
+    }
+    for (const extra of [{ amountSompi: '1' }, { toAddress: account.address }, { network: 'mainnet' },
+      { orderId: '' }, { orderId: 7 }, { orderId: '../invoice' }, { orderId: 'a'.repeat(97) }]) {
+      expect((await f.post(checkout + 'start', { ...order, ...extra }, f.headers)).status).toBe(400);
+    }
+    expect(await (await f.native('status')).json()).toEqual({ payment: null });
+  });
+
+  it.each([
+    { amountSompi: '1' }, { amountSompi: 0n }, { amountSompi: 2870000000000000001n },
+    { priorityFeeSompi: 100n }, { toAddress: account.address + 'q' }, { network: 'testnet-10' }, { expiresAt: NaN },
+  ])('fails closed on malformed order terms %#', async override => {
+    const f = await checkoutFixture(() => ({ ...terms, ...override } as typeof terms));
+    expect((await f.native('start')).status).toBe(400);
+    expect(await (await f.native('status')).json()).toEqual({ payment: null });
+  });
+
+  it('issues a single immutable link and never trusts browser prices, identities or receipts', async () => {
+    let amount = terms.amountSompi;
+    const f = await checkoutFixture(input => {
+      expect(input).toMatchObject({ ...order, session: { address: account.address, network: account.network } });
+      expect(Object.isFrozen(input.session)).toBe(true);
+      return { ...terms, amountSompi: amount };
+    });
+    const results = await Promise.all([f.native('start'), f.native('start')]);
+    const data = await Promise.all(results.map(r => r.json()));
+    expect(data.filter(d => d.authorizationUrl)).toHaveLength(1);
+    expect(data[0].payment).toEqual(data[1].payment);
+    const { payment, authorizationUrl } = data.find(d => d.authorizationUrl);
+    const requestId = authorizationUrl.split('=')[1];
+    amount = 9n;
+    expect(await (await f.native('start')).json()).toEqual({ payment });
+    expect(payment).toMatchObject({ ...order, status: 'pending', walletId: null, transactionIds: [], amountSompi: '123456789' });
+    expect((await f.call('inspect', { requestId }, { Origin: 'https://bad.example' })).status).toBe(400);
+    expect((await f.call('inspect', { requestId }, { 'X-Ghostlink-CSRF': '' })).status).toBe(403);
+    expect(await (await f.call('inspect', { requestId })).json()).toEqual({ clientName: clients[0]!.name, payment });
+    const claim = { requestId, accountId: f.accountId, walletId: 'kasware' };
+    for (const override of [{ accountId: 'other' }, { walletId: 'kasten' }, { walletId: 'malicious' }, { amountSompi: '1' }]) {
+      expect((await f.call('claim', { ...claim, ...override })).status).toBe(400);
+    }
+    const claims = await Promise.all([f.call('claim', claim), f.call('claim', claim)]);
+    expect(claims.map(r => r.status).sort()).toEqual([200, 401]);
+    const { reportToken } = await claims.find(r => r.ok)!.json();
+    expect(reportToken).toMatch(/^[0-9a-f]{64}$/);
+    expect((await f.call('deny', { requestId })).status).toBe(401);
+    expect((await f.call('inspect', { requestId })).status).toBe(401);
+    expect(await (await f.native('start')).json()).toEqual({ payment: { ...payment, status: 'unknown', walletId: 'kasware' } });
+    const report = { reportToken, status: 'submitted', transactionIds: ['a'.repeat(64), 'b'.repeat(64)] };
+    const alien = await f.browser();
+    expect((await alien.call(checkout + 'report', report)).status).toBe(401);
+    for (const override of [{ status: 'confirmed' }, { status: 'rejected' }, { status: 'unknown' }, { orderId: 'other' },
+      { transactionIds: [] }, { transactionIds: ['bad'] }, { transactionIds: ['a'.repeat(64), 'A'.repeat(64)] }]) {
+      expect((await f.call('report', { ...report, ...override })).status).toBe(400);
+    }
+    expect((await f.call('report', report)).status).toBe(200);
+    expect((await f.call('report', report)).status).toBe(401);
+    const submitted = { ...payment, walletId: 'kasware', status: 'submitted', transactionIds: report.transactionIds };
+    expect(await (await f.native('status')).json()).toEqual({ payment: submitted });
+    expect(await (await f.native('start')).json()).toEqual({ payment: submitted });
+  });
+
+  it.each(['denied', 'expired', 'revoked'])('blocks an order after it is %s', async scenario => {
+    const f = await checkoutFixture();
+    const { requestId, claim } = await f.start();
+    if (scenario === 'denied') expect((await f.call('deny', { requestId })).status).toBe(200);
+    if (scenario === 'expired') f.advance(300_000);
+    if (scenario === 'revoked') await f.post('/desktop/logout', { clientId }, f.headers);
+    expect((await f.call('claim', claim)).status).toBe(401);
+    const fresh = await f.login();
+    const result = await (await fresh.native('start')).json();
+    expect(Object.keys(result)).toEqual(['payment']);
+    expect(result.payment.status).toBe(scenario === 'denied' ? 'denied' : 'expired');
+  });
+
+  it('can record every ID after desktop logout and intent expiry without reopening a payment', async () => {
+    const f = await checkoutFixture();
+    const { claim } = await f.start();
+    const { reportToken } = await (await f.call('claim', claim)).json();
+    await f.post('/desktop/logout', { clientId }, f.headers);
+    f.advance(29 * 60_000);
+    const transactionIds = Array.from({ length: 10_000 }, (_, i) => i.toString(16).padStart(64, '0'));
+    const report = { reportToken, status: 'submitted', transactionIds };
+    expect((await f.call('report', report)).status).toBe(200);
+    expect((await f.native('status')).status).toBe(401);
+    const fresh = await f.login();
+    expect((await (await fresh.native('status')).json()).payment.transactionIds).toEqual(transactionIds);
+  });
+
+  it('keeps a lost handoff unknown past its report window without retry', async () => {
+    const f = await checkoutFixture();
+    const { claim } = await f.start();
+    const { reportToken } = await (await f.call('claim', claim)).json();
+    f.advance(30 * 60_000);
+    expect((await f.call('report', { reportToken, status: 'rejected', transactionIds: [] })).status).toBe(401);
+    const fresh = await f.login();
+    const result = await (await fresh.native('start')).json();
+    expect(Object.keys(result)).toEqual(['payment']);
+    expect(result.payment.status).toBe('unknown');
+  });
+
+  it('respects the merchant deadline and rejects orders the merchant did not authorize', async () => {
+    const deadline = Date.now() + 60_000;
+    const f = await checkoutFixture(input => input.orderId === order.orderId ? { ...terms, expiresAt: deadline } : null);
+    expect((await f.native('start', { ...order, orderId: 'ineligible' })).status).toBe(401);
+    const { payment, claim } = await f.start();
+    expect(Date.parse(payment.expiresAt)).toBe(deadline);
+    f.advance(60_000);
+    expect((await f.call('claim', claim)).status).toBe(401);
+    expect((await (await f.native('start')).json()).payment.status).toBe('expired');
+  });
+});

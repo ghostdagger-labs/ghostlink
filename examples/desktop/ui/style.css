@@ -76,3 +76,21 @@ button:hover { background: #ffffff0e }
 button:focus-visible { outline: 3px solid #b9aeff; outline-offset: 3px }
 button:disabled { opacity: .5; cursor: wait }
 footer { margin: 18px 0 0; justify-content: center; color: #9ba2ad; font-size: 12px; gap: 7px }
+#checkout { margin-top: 16px }
+#checkout label { font-size: 13px; color: #bbc0cd }
+#order {
+  width: 100%;
+  margin-top: 6px;
+  border-radius: 10px;
+  padding: 12px;
+  font: 14px ui-monospace, monospace;
+  border: 1px solid #ffffff29;
+  background: #0c0d11;
+  color: inherit;
+}
+#order:focus-visible { outline: 2px solid #b9aeff; outline-offset: 2px }
+#details { margin-top: 12px }
+#details .stack { display: block }
+#details .stack dd { margin-top: 5px; text-align: left; user-select: all }
+#ids { white-space: pre-wrap; max-height: 10rem; overflow: auto }
+footer { line-height: 1.5 }

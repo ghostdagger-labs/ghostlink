@@ -13,7 +13,7 @@
     "test:postgres": "tsc -p tsconfig.postgres.json && vitest run --config vitest.postgres.config.ts",
     "test:vercel": "playwright test --config playwright.vercel.config.ts",
     "build:vercel": "pnpm --filter @ghostdagger/ghostlink-core build && pnpm --filter @ghostdagger/ghostlink-server build && pnpm --filter @ghostdagger/ghostlink-react build && pnpm --filter ghostlink-example-vercel-neon build",
-    "test:browser": "playwright test",
+    "test:browser": "node tools/test-browser.mjs",
     "dev": "pnpm --filter ghostlink-example-vue dev",
     "check:package": "node tools/check-packages.mjs",
     "check:guides": "node tools/check-integration-guides.mjs",

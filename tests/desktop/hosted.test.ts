@@ -16,6 +16,18 @@ let browser: Browser;
 let spki: string;
 let host: Awaited<ReturnType<typeof startHost>>;
 const account = keyAccount(undefined, 'testnet-10');
+const recipient = keyAccount('2'.padStart(64, '0'), 'testnet-10').address;
+const ids = ['a'.repeat(64), 'b'.repeat(64)];
+async function testService(name: string) {
+  const cert = await readFile(join(directory, 'cert.pem'));
+  return startHost({ cert, key: await readFile(join(directory, 'key.pem')) }, 0, {
+    database: join(directory, name + '.sqlite'),
+    payments: {
+      resolveOrder: ({ orderId }) => orderId.startsWith('test-')
+        ? { network: 'testnet-10', amountSompi: 123456789n, toAddress: recipient } : null,
+    },
+  });
+}
 const accountId = 'kaspa:testnet-10:' + account.address.split(':')[1];
 const native = resolve(process.env.CARGO_TARGET_DIR ?? 'crates/ghostlink-desktop/target',
   'debug/examples/hosted_test' + (process.platform === 'win32' ? '.exe' : ''));
@@ -31,7 +43,7 @@ before(async () => {
     '-keyout', 'key.pem', '-out', 'cert.pem'], { cwd: directory, stdio: 'ignore' });
   const cert = await readFile(join(directory, 'cert.pem'));
   spki = createHash('sha256').update(new X509Certificate(cert).publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
-  host = await startHost({ cert, key: await readFile(join(directory, 'key.pem')) }, 0);
+  host = await testService('login');
   browser = await chromium.launch({ args: ['--ignore-certificate-errors-spki-list=' + spki] });
 });
 after(async () => {
@@ -61,10 +73,16 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
     let signedIn = false;
     let cancel: () => void;
     let first = true;
+    const issued = Date.now();
     const identity = {
       accountId, address, network: 'testnet-10', chainId: 'kaspa:testnet-10',
-      issuedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 300_000).toISOString(),
-      idleExpiresAt: new Date(Date.now() + 120_000).toISOString(),
+      issuedAt: new Date(issued).toISOString(), expiresAt: new Date(issued + 300_000).toISOString(),
+      idleExpiresAt: new Date(issued + 120_000).toISOString(),
+    };
+    const payment = {
+      clientId: 'ghostlink-desktop', orderId: 'example', network: identity.network, accountId, fromAddress: address,
+      toAddress: address, amountSompi: '123456789', createdAt: identity.issuedAt, expiresAt: identity.expiresAt,
+      updatedAt: identity.issuedAt, status: 'pending', transactionIds: [], walletId: null,
     };
     (window as any).__TAURI__ = { core: {
       Channel: class {},
@@ -81,6 +99,11 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
             signedIn = true;
             return identity;
           case 'copy_link': return null;
+          case 'start_payment':
+            if (args.orderId !== payment.orderId) throw new Error();
+            return { payment, opened: false };
+          case 'copy_payment_link': return null;
+          case 'payment_status': return { payment: { ...payment, status: 'submitted', walletId: 'kasten', transactionIds: ['1'.repeat(64)] } };
           case 'cancel_login': cancel(); return null;
           case 'check_api': return signedIn ? accountId : null;
           case 'logout': signedIn = false; return null;
@@ -101,7 +124,18 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
   await expect(page.locator('#address')).toHaveText(account.address);
   await click('Test protected API');
   await expect(page.locator('#notice')).toContainText('verified your desktop session');
+  await click('Payment orders');
+  await page.getByLabel('Order ID').fill('example');
+  await click('Review in browser');
+  await expect(page.locator('#total')).toContainText('1.23456789 KAS');
+  await expect(page.locator('#review')).toBeHidden();
+  await click('Copy payment link');
+  await click('Check status');
+  await expect(page.locator('#ids')).toHaveText('1'.repeat(64));
+  await expect(page.locator('#description')).toContainText('unverified');
+  await expect(page.locator('#copy-payment')).toBeHidden();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await click('Back to account');
   await click('Sign out');
   await expect(page.locator('#address')).toBeEmpty();
   await expect(page.locator('#title')).toHaveText('Sign in with Kaspa');
@@ -160,22 +194,132 @@ for (const scenario of cases) {
   });
 }
 
-if (process.env.KASTEN_RELEASE_ZIP) test('Kasten 0.3.0 ZIP → signed Testnet 10 desktop login', { timeout: 60_000 }, async t => {
+if (process.env.KASTEN_RELEASE_ZIP) test('Kasten 0.3.0 ZIP → signed Testnet 10 desktop login and unfunded payment rejection', { timeout: 60_000 }, async t => {
   const { kastenFixture } = await import('./kasten.js');
   const fixture = await kastenFixture(join(directory, 'profile'), spki);
   t.after(fixture.close);
-  const child = spawn(native, [host.origin, join(directory, 'cert.pem'), 'extension'], {
+  const child = spawn(native, [host.origin, join(directory, 'cert.pem'), 'extension', 'test-extension'], {
     stdio: ['pipe', 'pipe', 'inherit'], timeout: 45_000,
   });
   t.after(() => { if (child.exitCode === null) child.kill(); });
   const done = new Promise<number | null>((ok, fail) => { child.on('exit', ok); child.on('error', fail); });
-  const lines = createInterface({ input: child.stdout });
-  const launch = (await lines[Symbol.asyncIterator]().next()).value;
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const launch = (await lines.next()).value;
   assert.ok(launch && launch.startsWith(host.origin + '/desktop#request='));
   await fixture.page.goto(launch).catch(() => { throw new Error('Could not open the hosted approval page.'); });
   const address = await fixture.signIn();
-  child.stdin.end('kaspa:testnet-10:' + address.split(':')[1] + '\n');
+  child.stdin.write('kaspa:testnet-10:' + address.split(':')[1] + '\n');
   await fixture.page.getByRole('button', { name: 'Approve sign-in', exact: true }).click();
   await expect(fixture.page.locator('body')).toContainText('Return to the desktop app');
+  const link = (await lines.next()).value;
+  assert.ok(link && link.startsWith(host.origin + '/desktop#payment='));
+  const { page } = fixture;
+  await page.goto(link).catch(() => { throw new Error('Could not open hosted payment review.'); });
+  await page.getByRole('button', { name: 'Kasten', exact: true }).click();
+  await expect(page.locator('#from-address')).toHaveText(address);
+  await expect(page.locator('#to-address')).toHaveText(recipient);
+  const popup = page.context().waitForEvent('page', p => p.url().includes('approval.html'));
+  await page.getByRole('button', { name: 'Continue in wallet', exact: true }).click();
+  const prompt = await popup;
+  await expect(prompt.getByText('Transaction request', { exact: true })).toBeVisible();
+  await expect(prompt.getByText('Testnet 10', { exact: true })).toBeVisible();
+  await expect(prompt.getByText(recipient, { exact: true })).toBeVisible();
+  await expect(prompt.getByRole('button', { name: 'Approve payment', exact: true })).toBeDisabled();
+  await prompt.getByRole('button', { name: 'Reject', exact: true }).click();
+  await expect(page.locator('#title')).toHaveText('Payment declined');
+  child.stdin.end('status\n');
+  const declined = (await lines.next()).value;
+  assert.ok(declined);
+  assert.equal(JSON.parse(declined).status, 'rejected');
   assert.equal(await done, 0);
 });
+
+const payments = [
+  ['kasware', 'submitted'], ['kastle', 'submitted'], ['kasten', 'submitted'], ['kasten', 'denied'],
+  ['kasware', 'rejected'], ['kastle', 'unknown'], ['kasten', 'report-lost'],
+] as const;
+for (const [wallet, outcome] of payments) {
+  test('native order → hosted wallet → durable receipt: ' + wallet + ' ' + outcome, { timeout: 25_000 }, async t => {
+    const orderId = 'test-' + wallet + '-' + outcome;
+    // Keep per-origin rate limits and stored receipts isolated between scenarios.
+    const host = await testService(orderId);
+    t.after(() => host.close());
+    const page = await browser.newPage({ viewport: { width: 375, height: 850 } });
+    page.setDefaultTimeout(4000);
+    const child = spawn(native, [host.origin, join(directory, 'cert.pem'), accountId, orderId],
+      { stdio: ['pipe', 'pipe', 'inherit'], timeout: 20_000 });
+    const done = new Promise<number | null>((ok, fail) => { child.on('exit', ok); child.on('error', fail); });
+    t.after(async () => { if (child.exitCode === null) child.kill(); await page.close(); });
+    const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+    const launch = (await lines.next()).value;
+    assert.ok(launch && launch.startsWith(host.origin + '/desktop#request='));
+    await page.addInitScript('window.__name = fn => fn');
+    await injectWallet(page, wallet, 'normal', 'testnet-10');
+    const name = { kasware: 'KasWare', kastle: 'Kastle', kasten: 'Kasten' }[wallet];
+    const click = (label: string) => page.getByRole('button', { name: label, exact: true }).click();
+    await page.goto(launch).catch(() => { throw new Error('Cannot open sign-in page.'); });
+    await click(name);
+    await click('Sign in with wallet');
+    await click('Approve sign-in');
+    await expect(page.locator('body')).toContainText('Return to the desktop app');
+    const link = (await lines.next()).value;
+    assert.ok(link && link.startsWith(host.origin + '/desktop#payment='));
+    if (outcome === 'report-lost') await page.route('**/payments/report', route => route.abort());
+    await page.addInitScript(({ wallet, outcome, ids }) => {
+      window.addEventListener('DOMContentLoaded', () => {
+        const w = window as any;
+        const provider = w[wallet];
+        w.sends = [];
+        provider.capabilities = { paymentOutcomes: true };
+        provider.sendKaspa = async (...args: unknown[]) => {
+          w.sends.push(args);
+          if (outcome === 'rejected') throw { code: 4001 };
+          if (outcome === 'unknown') throw new Error('Interrupted');
+          return wallet === 'kasten' ? ids : ids[0];
+        };
+      }, { once: true });
+    }, { wallet, outcome, ids });
+    const open = () => page.goto(link).catch(() => { throw new Error('Cannot open payment page.'); });
+    await open();
+    await expect(page.locator('#title')).toHaveText('Review payment');
+    assert.equal(page.url(), host.origin + '/desktop');
+    await expect(page.locator('#amount')).toContainText('1.23456789 KAS');
+    await expect(page.locator('#amount')).toContainText('123456789');
+    await expect(page.locator('#from-address')).toHaveText(account.address);
+    await expect(page.locator('#to-address')).toHaveText(recipient);
+    assert.deepEqual(await page.evaluate(() => (window as any).__walletCalls), []);
+    const sends = () => page.evaluate(() => (window as any).sends);
+    if (outcome === 'denied') {
+      await click('Deny');
+      await expect(page.locator('#title')).toHaveText('Payment denied');
+      assert.deepEqual(await sends(), []);
+    } else {
+      await click(name);
+      await expect(page.locator('#title')).toHaveText('Confirm payment');
+      assert.deepEqual(await sends(), []);
+      await click('Continue in wallet');
+      await expect(page.locator('#title')).toHaveText(outcome === 'submitted' ? 'Payment submitted'
+        : outcome === 'rejected' ? 'Payment declined' : 'Payment status unknown');
+      assert.deepEqual(await sends(), [wallet === 'kasten'
+        ? [{ address: recipient, amountSompi: '123456789', network: 'testnet-10' }]
+        : [recipient, 123456789, { priorityFee: 0 }]]);
+      if (outcome === 'submitted' || outcome === 'report-lost') {
+        await expect(page.locator('#transaction-ids li')).toHaveText(wallet === 'kasten' ? ids : ids.slice(0, 1));
+      }
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    // Test both a fresh navigation and pasting a link over an existing receipt.
+    if (outcome !== 'denied') await page.goto('about:blank');
+    await open();
+    await expect(page.locator('#title')).toHaveText('Payment unavailable');
+    assert.deepEqual(await sends(), []);
+    child.stdin.end('status\n');
+    const receipt = (await lines.next()).value;
+    assert.ok(receipt);
+    const payment = JSON.parse(receipt);
+    assert.equal(payment.status, outcome === 'report-lost' ? 'unknown' : outcome);
+    assert.equal(payment.orderId, orderId);
+    assert.deepEqual(payment.transactionIds, outcome !== 'submitted' ? [] : wallet === 'kasten' ? ids : ids.slice(0, 1));
+    assert.equal(await done, 0);
+  });
+}

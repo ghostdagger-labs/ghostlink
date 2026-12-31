@@ -38,6 +38,16 @@
             <dd id="address"></dd>
           </div>
         </dl>
+        <div id="checkout" hidden>
+          <label for="order">Order ID</label>
+          <input id="order" maxlength="96" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter your order ID">
+          <dl id="details" hidden>
+            <div><dt>Amount</dt><dd id="total"></dd></div>
+            <div class="stack"><dt>From</dt><dd id="payer"></dd></div>
+            <div class="stack"><dt>To</dt><dd id="recipient"></dd></div>
+            <div id="receipt" class="stack" hidden><dt>Reported transaction IDs</dt><dd id="ids"></dd></div>
+          </dl>
+        </div>
         <p id="notice" role="status"></p>
         <p id="error" role="alert"></p>
         <div id="actions">
@@ -51,6 +61,11 @@
           <button id="copy" class="primary" hidden>Copy sign-in link</button>
           <button id="logout" hidden>Sign out</button>
           <button id="check" class="primary" hidden>Test protected API</button>
+          <button id="payments" hidden>Payment orders</button>
+          <button id="back" hidden>Back to account</button>
+          <button id="lookup" hidden>Check status</button>
+          <button id="review" class="primary" hidden>Review in browser</button>
+          <button id="copy-payment" class="primary" hidden>Copy payment link</button>
           <button id="retry" class="primary" hidden>Retry</button>
         </div>
       </section>
@@ -58,7 +73,7 @@
         <svg aria-hidden="true" width="15" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.4" fill="none">
           <rect x="3" y="7" width="10" height="8" rx="2"/><path d="M5 7V4a3 3 0 0 1 6 0v3M8 10v2"/>
         </svg>
-        Sign-in only. Your wallet keeps your keys.
+        Your wallet keeps your keys and approves each payment.
       </footer>
     </main>
   </body>

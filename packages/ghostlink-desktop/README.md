@@ -1,6 +1,6 @@
 # @ghostdagger/ghostlink-desktop
 
-Private workspace preview for a desktop WebView. The [Rust client](../../crates/ghostlink-desktop) owns the browser handoff, loopback callback, session exchange and OS credential store. This package returns public identity metadata and supports sign-in only.
+Private workspace preview for a desktop WebView. The [Rust client](../../crates/ghostlink-desktop) owns the browser handoff, loopback callback, session exchange and OS credential store. The WebView receives public identity and order metadata.
 
 ## Tauri v2
 
@@ -25,6 +25,22 @@ async function signIn() {
 - Call `client.cancel()` to stop waiting. Await the original login promise even after cancellation. Recheck the session if the outcome is unclear.
 - Call `client.restoreSession()` at startup and when returning to the app. A null result means signed out. A rejected promise leaves the session unresolved.
 - Call `client.logout()` to revoke desktop access. If the app is offline, reconnect and call `restoreSession()` to complete pending revocation.
+
+## Payment orders
+
+Enable the [hosted payment service](../../docs/protocol/desktop-payments-v1.md) first. Call `client.startPayment(orderId)` on a signed-in user's explicit action. The backend resolves the order and sets the amount and destination. The first call can open the browser. Subsequent calls return the recorded order without issuing another link.
+
+```ts
+// In the review click handler
+const { payment, opened } = await client.startPayment(orderId);
+// If pending and the browser did not open, offer a user-initiated client.copyPaymentLink(orderId).
+// On return or restart, check the same order.
+const latest = await client.paymentStatus(orderId);
+```
+
+`latest` can be null if this account has no matching order. Display every transaction ID for `submitted` as unverified. For `unknown`, check the wallet and network before attempting any further payment. Never resubmit or fulfill automatically.
+
+The three optional transport operations use Tauri commands `start_payment`, `payment_status` and `copy_payment_link` with `{ orderId }`. They return `{ payment, opened }`, `{ payment }` and a void result respectively. Private launch URLs stay in native memory and can only be copied through an explicit action.
 
 ## Other UI frameworks
 

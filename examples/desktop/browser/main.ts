@@ -3,6 +3,8 @@ import type { DesktopAuthorization, WalletDescriptor } from '@ghostdagger/ghostl
 import '@ghostdagger/ghostlink-core/fonts.css';
 import '@ghostdagger/ghostlink-core/styles.css';
 import './style.css';
+import { showWallets } from './chooser';
+import { showPayment } from './payment';
 
 const element = (id: string) => document.getElementById(id)!;
 const button = (id: string) => element(id) as HTMLButtonElement;
@@ -10,7 +12,6 @@ const title = element('title');
 const description = element('description');
 const status = element('status');
 const error = element('error');
-const wallets = element('wallets');
 const lifetime = new AbortController();
 let flow: DesktopAuthorization;
 let timer: number;
@@ -31,36 +32,7 @@ function end(heading: string, detail: string) {
 function discover() {
   if (stage !== 'choose') return;
   if (Date.parse(flow.request.expiresAt) <= Date.now()) return expired();
-  const options = flow.wallets().map(wallet => {
-    const supported = flow.request.network !== 'testnet-11' || wallet.id === 'kasware';
-    const ready = supported && wallet.available && wallet.capabilities.authentication !== 'unavailable';
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = 'gl-wallet';
-    row.disabled = !ready;
-    const mark = document.createElement('span');
-    mark.className = 'gl-wallet-mark';
-    mark.dataset.wallet = wallet.id;
-    const icon = document.createElement('img');
-    icon.alt = '';
-    icon.src = wallet.icon!;
-    mark.append(icon);
-    const name = document.createElement('span');
-    name.className = 'gl-wallet-copy gl-wallet-name';
-    name.textContent = wallet.name;
-    const badge = document.createElement('span');
-    badge.className = 'gl-badge';
-    badge.id = wallet.id + '-status';
-    badge.setAttribute('aria-hidden', 'true');
-    row.setAttribute('aria-describedby', badge.id);
-    badge.dataset.installed = String(ready);
-    badge.textContent = !supported ? 'Unsupported network' : !wallet.available ? 'Not detected' : ready ? 'Connect' : 'Update required';
-    row.append(mark, name, badge);
-    row.onclick = () => void connect(wallet);
-    return row;
-  });
-  wallets.replaceChildren(...options);
-  element('help').hidden = options.some(option => !option.disabled);
+  showWallets(flow.wallets(), flow.request.network, connect);
 }
 
 function choose() {
@@ -158,5 +130,12 @@ async function start() {
   }
 }
 
-window.addEventListener('pagehide', () => end('Request closed', 'Start a new sign-in from your desktop app.'));
-void start().catch(() => end('Sign-in unavailable', 'Open a new request from the desktop app in a browser with your wallet installed.'));
+// Pasting a second private link into this tab changes only the fragment. Start a
+// fresh page so the previous order cannot remain on screen under the new URL.
+window.addEventListener('hashchange', () => { if (window.location.hash) window.location.reload(); });
+if (window.location.hash.startsWith('#payment=')) {
+  void showPayment();
+} else {
+  window.addEventListener('pagehide', () => end('Request closed', 'Start a new sign-in from your desktop app.'));
+  void start().catch(() => end('Sign-in unavailable', 'Open a new request from the desktop app in a browser with your wallet installed.'));
+}

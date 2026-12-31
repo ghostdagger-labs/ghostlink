@@ -1,0 +1,259 @@
+//! Separate, authenticated, order-based payment requests. No wallet payloads or
+//! browser callbacks enter the desktop process.
+use crate::{
+    AuthSession, Credential, DesktopClient, Error, Result,
+    protocol::{is_hex_token, request_bounded, timestamp},
+};
+use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
+use serde_json::json;
+use std::{collections::HashSet, time::Duration};
+use time::OffsetDateTime;
+
+const MAX_IDS: usize = 10_000;
+// A receipt with 10,000 transaction IDs is about 670 KB of compact JSON.
+const MAX_PAYMENT_RESPONSE: usize = 768 * 1024;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PaymentStatus {
+    Pending,
+    Denied,
+    Expired,
+    /// Submission may have occurred. Inspect wallet and network activity before any new payment.
+    Unknown,
+    Rejected,
+    /// The wallet reported submission. Network acceptance still requires independent verification.
+    Submitted,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WalletId {
+    KasWare,
+    Kastle,
+    Kasten,
+}
+
+/// Public metadata for one server-owned order. Keep amounts in integer sompi
+/// strings across IPC and retain every transaction ID for reconciliation.
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DesktopPayment {
+    pub client_id: String,
+    pub order_id: String,
+    pub account_id: String,
+    pub network: String,
+    pub from_address: String,
+    pub to_address: String,
+    pub amount_sompi: String,
+    pub created_at: String,
+    pub expires_at: String,
+    pub updated_at: String,
+    pub status: PaymentStatus,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub wallet_id: Option<WalletId>,
+    pub transaction_ids: Vec<String>,
+}
+
+fn payment_time(value: &str) -> Result<OffsetDateTime> {
+    if value.len() != 24
+        || value.as_bytes()[10] != b'T'
+        || value.as_bytes()[19] != b'.'
+        || !value.ends_with('Z')
+    {
+        return Err(Error::InvalidPayment);
+    }
+    timestamp(value).map_err(|_| Error::InvalidPayment)
+}
+
+impl DesktopPayment {
+    fn validate(&self, client_id: &str, order_id: &str, session: &AuthSession) -> Result<()> {
+        let prefix = if session.network == "mainnet" {
+            "kaspa:"
+        } else {
+            "kaspatest:"
+        };
+        let recipient = self
+            .to_address
+            .strip_prefix(prefix)
+            .ok_or(Error::InvalidPayment)?;
+        let amount = self
+            .amount_sompi
+            .parse::<u64>()
+            .map_err(|_| Error::InvalidPayment)?;
+        let created = payment_time(&self.created_at)?;
+        let expires = payment_time(&self.expires_at)?;
+        let updated = payment_time(&self.updated_at)?;
+        let now = OffsetDateTime::now_utc();
+        // The server verifies canonical recipient checksums with the Kaspa SDK.
+        if self.client_id != client_id
+            || self.order_id != order_id
+            || self.network != session.network
+            || self.account_id != session.account_id
+            || self.from_address != session.address
+            || recipient.len() != 61
+            || !recipient
+                .bytes()
+                .all(|c| c.is_ascii_digit() || c.is_ascii_lowercase())
+            || !(1..=2_870_000_000_000_000_000).contains(&amount)
+            || amount.to_string() != self.amount_sompi
+            || created >= expires
+            || updated < created
+            || updated > now + Duration::from_secs(30)
+            || (self.status == PaymentStatus::Pending
+                && (expires <= now || expires - created > Duration::from_secs(300)))
+        {
+            return Err(Error::InvalidPayment);
+        }
+        let attempted = matches!(
+            self.status,
+            PaymentStatus::Unknown | PaymentStatus::Rejected | PaymentStatus::Submitted
+        );
+        let ids = &self.transaction_ids;
+        let valid_ids = match self.status {
+            PaymentStatus::Submitted => {
+                (1..=MAX_IDS).contains(&ids.len())
+                    && ids.iter().all(|id| is_hex_token(id))
+                    && ids.iter().collect::<HashSet<_>>().len() == ids.len()
+            }
+            _ => ids.is_empty(),
+        };
+        if attempted != self.wallet_id.is_some()
+            || (self.network == "testnet-11"
+                && self.wallet_id.is_some_and(|id| id != WalletId::KasWare))
+            || (matches!(self.wallet_id, Some(WalletId::KasWare | WalletId::Kastle))
+                && amount > 9_007_199_254_740_991)
+            || !valid_ids
+        {
+            return Err(Error::InvalidPayment);
+        }
+        Ok(())
+    }
+}
+
+// A launch URL is optional on the wire, but an explicit null is invalid.
+fn launch_url<'de, D: Deserializer<'de>>(de: D) -> std::result::Result<Option<String>, D::Error> {
+    String::deserialize(de).map(Some)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StartResponse {
+    payment: DesktopPayment,
+    #[serde(default, deserialize_with = "launch_url")]
+    authorization_url: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StatusResponse {
+    #[serde(deserialize_with = "Option::deserialize")]
+    payment: Option<DesktopPayment>,
+}
+
+/// A validated native handoff. Only the public payment may cross the UI boundary.
+/// A repeat request for an existing order returns no launch URL.
+#[must_use]
+pub struct PaymentStart {
+    pub payment: DesktopPayment,
+    authorization_url: Option<String>,
+}
+
+impl PaymentStart {
+    /// Open only after explicit user action. Never log, persist, or forward the link to a WebView.
+    pub fn authorization_url(&self) -> Option<&str> {
+        if self.payment.status != PaymentStatus::Pending
+            || payment_time(&self.payment.expires_at).ok()? <= OffsetDateTime::now_utc()
+        {
+            return None;
+        }
+        self.authorization_url.as_deref()
+    }
+}
+
+impl StartResponse {
+    fn validate(
+        self,
+        origin: &str,
+        client_id: &str,
+        order_id: &str,
+        session: &AuthSession,
+    ) -> Result<PaymentStart> {
+        self.payment.validate(client_id, order_id, session)?;
+        if let Some(url) = &self.authorization_url {
+            let handle = url
+                .strip_prefix(&format!("{origin}/desktop#payment="))
+                .ok_or(Error::InvalidPayment)?;
+            if self.payment.status != PaymentStatus::Pending || !is_hex_token(handle) {
+                return Err(Error::InvalidPayment);
+            }
+        }
+        Ok(PaymentStart {
+            payment: self.payment,
+            authorization_url: self.authorization_url,
+        })
+    }
+}
+
+impl DesktopClient {
+    async fn payment_request<T: DeserializeOwned>(
+        &self,
+        endpoint: &str,
+        order_id: &str,
+    ) -> Result<(AuthSession, T)> {
+        if !(1..=96).contains(&order_id.len())
+            || !order_id
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+        {
+            return Err(Error::InvalidOrder);
+        }
+        let _guard = self.exclusive()?;
+        let token = match self.store.load().await? {
+            Some(Credential::Active(token)) => token,
+            Some(Credential::Revoking(_)) => return Err(Error::RevocationPending),
+            None => return Err(Error::Unauthorized),
+        };
+        // Use the same credential for the verified session and the order request.
+        // Neither the WebView nor a cached receipt can supply the paying identity.
+        let session = self
+            .lookup_session(&token)
+            .await?
+            .ok_or(Error::Unauthorized)?;
+        let post = self
+            .post(endpoint)
+            .bearer_auth(token.as_str())
+            .json(&json!({ "clientId": self.client_id, "orderId": order_id }));
+        let response = request_bounded(post, MAX_PAYMENT_RESPONSE)
+            .await
+            .map_err(|e| match e {
+                Error::InvalidResponse => Error::InvalidPayment,
+                _ => e,
+            })?;
+        Ok((session, response))
+    }
+
+    /// Request browser approval for an application-owned order. This does not itself
+    /// open the browser, sign, broadcast, or retry a payment.
+    pub async fn start_payment(&self, order_id: &str) -> Result<PaymentStart> {
+        let (session, response) = self
+            .payment_request::<StartResponse>("payments/start", order_id)
+            .await?;
+        response.validate(&self.origin, &self.client_id, order_id, &session)
+    }
+
+    /// Check a previously requested order without initiating a payment. None indicates
+    /// no matching payment. A transport failure does not establish that funds are safe to resend.
+    pub async fn payment_status(&self, order_id: &str) -> Result<Option<DesktopPayment>> {
+        let (session, response) = self
+            .payment_request::<StatusResponse>("payments/status", order_id)
+            .await?;
+        if let Some(payment) = &response.payment {
+            payment.validate(&self.client_id, order_id, &session)?;
+        }
+        Ok(response.payment)
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -2,6 +2,7 @@ import { createServer } from 'node:https';
 import { extname, resolve } from 'node:path';
 import { build } from 'vite';
 import { createGhostlinkServer, createNodeHandler, createSqliteStorage } from '../../packages/ghostlink-server/dist/index.js';
+import type { DesktopPaymentConfig } from '../../packages/ghostlink-server/dist/index.js';
 
 const clientId = 'ghostlink-desktop';
 const mime: Record<string, string> = {
@@ -32,7 +33,8 @@ async function bundle() {
 }
 
 /** Local Testnet 10 example of the HTTPS service a desktop app developer would host. */
-export async function startHost(tls: { key: Buffer; cert: Buffer }, port = 3443) {
+export async function startHost(tls: { key: Buffer; cert: Buffer }, port = 3443,
+  checkout?: { database: string; payments: DesktopPaymentConfig }) {
   const files = await bundle();
   const server = createServer(tls);
   await new Promise<void>((ok, fail) => {
@@ -40,10 +42,10 @@ export async function startHost(tls: { key: Buffer; cert: Buffer }, port = 3443)
     server.listen(port, '127.0.0.1', ok);
   });
   const origin = 'https://localhost:' + (server.address() as { port: number }).port;
-  const storage = createSqliteStorage(':memory:');
+  const storage = createSqliteStorage(checkout?.database ?? ':memory:');
   const auth = createGhostlinkServer({
     origin, loginUri: origin + '/desktop', networks: ['testnet-10'], storage,
-    desktop: { clients: [{ clientId, name: 'Ghostlink Desktop' }] },
+    desktop: { clients: [{ clientId, name: 'Ghostlink Desktop' }], payments: checkout?.payments },
   });
   const handle = createNodeHandler(auth);
   server.on('request', async (req, res) => {

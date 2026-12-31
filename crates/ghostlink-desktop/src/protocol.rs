@@ -32,7 +32,7 @@ pub(crate) fn trusted_origin(origin: &str) -> Result<Url> {
     Ok(url)
 }
 
-fn timestamp(s: &str) -> Result<OffsetDateTime> {
+pub(crate) fn timestamp(s: &str) -> Result<OffsetDateTime> {
     OffsetDateTime::parse(s, &Rfc3339).map_err(|_| Error::InvalidResponse)
 }
 
@@ -128,6 +128,13 @@ pub(crate) struct LogoutResponse {
 }
 
 pub(crate) async fn request<T: DeserializeOwned>(builder: reqwest::RequestBuilder) -> Result<T> {
+    request_bounded(builder, 64 * 1024).await
+}
+
+pub(crate) async fn request_bounded<T: DeserializeOwned>(
+    builder: reqwest::RequestBuilder,
+    limit: usize,
+) -> Result<T> {
     let mut response = builder.send().await.map_err(|_| Error::Transport)?;
     match response.status().as_u16() {
         200 => {}
@@ -140,12 +147,14 @@ pub(crate) async fn request<T: DeserializeOwned>(builder: reqwest::RequestBuilde
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.split(';').next())
         .map(str::trim);
-    if mime != Some("application/json") {
+    if mime != Some("application/json")
+        || response.content_length().is_some_and(|n| n > limit as u64)
+    {
         return Err(Error::InvalidResponse);
     }
     let mut data = Zeroizing::new(Vec::new());
     while let Some(chunk) = response.chunk().await.map_err(|_| Error::Transport)? {
-        if data.len() + chunk.len() > 64 * 1024 {
+        if data.len() + chunk.len() > limit {
             return Err(Error::InvalidResponse);
         }
         data.extend_from_slice(&chunk);

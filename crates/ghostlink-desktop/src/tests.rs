@@ -108,6 +108,56 @@ fn requires_consistent_session_metadata() {
 }
 
 #[tokio::test]
+async fn payments_require_valid_order_ids_and_an_available_desktop_session() {
+    let client = client(ORIGIN);
+    for invalid in [
+        "",
+        "foo.bar",
+        " trailing",
+        "../pay",
+        "a:b",
+        "🚀",
+        "x\n",
+        &"x".repeat(97),
+    ] {
+        assert!(matches!(
+            client.start_payment(invalid).await,
+            Err(Error::InvalidOrder)
+        ));
+        assert!(matches!(
+            client.payment_status(invalid).await,
+            Err(Error::InvalidOrder)
+        ));
+    }
+    assert!(matches!(
+        client.start_payment("Order-a_123").await,
+        Err(Error::Unauthorized)
+    ));
+    assert!(matches!(
+        client.payment_status(&"x".repeat(96)).await,
+        Err(Error::Unauthorized)
+    ));
+    client
+        .store
+        .save(Some(Zeroizing::new(format!("revoking:{}", "f".repeat(64)))))
+        .await
+        .unwrap();
+    assert!(matches!(
+        client.start_payment("order").await,
+        Err(Error::RevocationPending)
+    ));
+    assert!(matches!(
+        client.payment_status("order").await,
+        Err(Error::RevocationPending)
+    ));
+    let _guard = client.exclusive().unwrap();
+    assert!(matches!(
+        client.clone().start_payment("order").await,
+        Err(Error::Busy)
+    ));
+}
+
+#[tokio::test]
 async fn app_requests_cannot_leave_the_origin_or_use_pending_credentials() {
     let client = client(ORIGIN);
     assert!(client.session().await.unwrap().is_none());

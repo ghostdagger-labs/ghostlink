@@ -98,3 +98,45 @@ it('requires the Tauri bridge and preserves a known cancellation without exposin
   host.login.mockRejectedValueOnce('Sign-in cancelled.');
   await expect(createGhostlinkDesktop(host).login()).rejects.toThrow('Sign-in cancelled.');
 });
+
+const pending = {
+  orderId: 'order-7', clientId: 'demo', accountId: session.accountId, network, fromAddress: address, toAddress: address,
+  amountSompi: '987654321', status: 'pending', walletId: null, transactionIds: [],
+  createdAt: session.issuedAt, updatedAt: session.issuedAt, expiresAt: session.expiresAt,
+};
+const submitted = { ...pending, status: 'submitted', walletId: 'kasten', transactionIds: ['a'.repeat(64), 'b'.repeat(64)] };
+
+it('exposes only the order ID to the three native payment commands and freezes all receipt IDs', async () => {
+  const invoke = vi.fn(async (cmd: string) => cmd === 'start_payment' ? { opened: true, payment: pending }
+    : cmd === 'payment_status' ? { payment: submitted } : null);
+  vi.stubGlobal('window', { __TAURI__: { core: { invoke, Channel: class {} } } });
+  const client = createTauriDesktopClient();
+  expect(await client.startPayment('order-7')).toEqual({ payment: pending, opened: true });
+  await client.copyPaymentLink('order-7');
+  const result = await client.paymentStatus('order-7');
+  expect(result).toEqual(submitted);
+  expect(Object.isFrozen(result!.transactionIds)).toBe(true);
+  expect(invoke.mock.calls).toEqual(['start_payment', 'copy_payment_link', 'payment_status'].map(cmd => [cmd, { orderId: 'order-7' }]));
+});
+
+it('supports login-only hosts and never silently retries a payment or projects sensitive IPC results', async () => {
+  await expect(createGhostlinkDesktop(fixture()).startPayment('order-7')).rejects.toThrow('does not support');
+  const startPayment = vi.fn<() => Promise<unknown>>().mockRejectedValueOnce('private launch link')
+    .mockResolvedValueOnce({ opened: true, payment: pending, authorizationUrl: 'private' })
+    .mockResolvedValueOnce({ opened: true, payment: submitted });
+  const paymentStatus = vi.fn<() => Promise<unknown>>().mockResolvedValueOnce({ payment: null })
+    .mockResolvedValueOnce({ payment: { ...submitted, orderId: 'another' } })
+    .mockResolvedValueOnce({ payment: { ...submitted, accessToken: 'secret' } });
+  const client = createGhostlinkDesktop({ ...fixture(), startPayment, paymentStatus, copyPaymentLink: async () => 'private' });
+  await expect(client.startPayment('../invalid')).rejects.toThrow('Invalid payment order ID');
+  expect(startPayment).not.toHaveBeenCalled();
+  await expect(client.startPayment('order-7')).rejects.toThrow(/^Could not complete the payment request\. Check the existing order status\.$/);
+  expect(startPayment).toHaveBeenCalledTimes(1);
+  await expect(client.startPayment('order-7')).rejects.toThrow('Invalid response');
+  await expect(client.startPayment('order-7')).rejects.toThrow('Invalid response');
+  expect(await client.paymentStatus('order-7')).toBeNull();
+  await expect(client.paymentStatus('order-7')).rejects.toThrow('Invalid response');
+  await expect(client.paymentStatus('order-7')).rejects.toThrow('invalid');
+  await expect(client.copyPaymentLink('order-7')).rejects.toThrow('Invalid response');
+  expect(startPayment).toHaveBeenCalledTimes(3);
+});

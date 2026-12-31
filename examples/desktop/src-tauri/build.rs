@@ -6,6 +6,9 @@ fn main() {
         "copy_link",
         "session",
         "check_api",
+        "start_payment",
+        "payment_status",
+        "copy_payment_link",
         "logout",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))

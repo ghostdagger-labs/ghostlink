@@ -6,6 +6,7 @@ import { validateKaspaAddress, verifyKaspaSignature } from './crypto.js';
 import type { GhostlinkStorage, BrowserRecord, ChallengeRecord } from './storage.js';
 
 export type { DesktopConfig } from './desktop.js';
+export type { DesktopPaymentConfig, DesktopOrder } from './desktop-payments.js';
 
 /** Trusted authentication policy. Origin/network configuration must agree with the browser client. */
 export interface GhostlinkServerConfig {
@@ -46,12 +47,12 @@ function cookies(request: Request): Record<string, string> {
   }
   return result;
 }
-async function boundedJson(request: Request): Promise<Record<string, unknown>> {
+async function boundedJson(request: Request, limit = 16384): Promise<Record<string, unknown>> {
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') ?? '')) throw new GhostlinkError('INVALID_REQUEST', 'Expected application/json.');
-  if (Number(request.headers.get('content-length') ?? 0) > 16384) throw new GhostlinkError('INVALID_REQUEST', 'Request is too large.');
+  if (Number(request.headers.get('content-length') ?? 0) > limit) throw new GhostlinkError('INVALID_REQUEST', 'Request is too large.');
   const reader = request.body?.getReader(); if (!reader) throw new GhostlinkError('INVALID_REQUEST', 'Missing request body.');
   let bytes = 0; const parts: Uint8Array[] = [];
-  while (true) { const next = await reader.read(); if (next.done) break; bytes += next.value.length; if (bytes > 16384) { await reader.cancel(); throw new GhostlinkError('INVALID_REQUEST', 'Request is too large.'); } parts.push(next.value); }
+  while (true) { const next = await reader.read(); if (next.done) break; bytes += next.value.length; if (bytes > limit) { await reader.cancel(); throw new GhostlinkError('INVALID_REQUEST', 'Request is too large.'); } parts.push(next.value); }
   try { const value: unknown = JSON.parse(Buffer.concat(parts).toString('utf8')); if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(); return value as Record<string, unknown>; }
   catch { throw new GhostlinkError('INVALID_REQUEST', 'Invalid JSON request.'); }
 }
@@ -71,8 +72,11 @@ export function createGhostlinkServer(config: GhostlinkServerConfig) {
   const networks = config.networks ?? NETWORKS;
   if (!networks.length || networks.some(n => !isNetwork(n))) throw new Error('Configure supported Kaspa networks.');
   const desktop = config.desktop && createDesktopAuthorization(config.desktop, {
-    origin, storage: store.desktop, idleMs: idleTtl, networks, now,
+    origin, storage: store.desktop, paymentStorage: store.payments, idleMs: idleTtl, networks, now,
   });
+  const paymentsEnabled = !!config.desktop?.payments;
+  // Only wallet reports can contain up to 10,000 transaction IDs.
+  const bodyLimit = (path: string) => paymentsEnabled && path === prefix + '/desktop/payments/report' ? 768 * 1024 : 16384;
   const webCookies = {
     browser: insecure ? 'ghostlink-browser' : '__Host-ghostlink-browser',
     session: insecure ? 'ghostlink-session' : '__Host-ghostlink-session',
@@ -141,9 +145,11 @@ export function createGhostlinkServer(config: GhostlinkServerConfig) {
       let browser = await browserFor(request, names);
       if (endpoint === '/session') {
         const setCookies: string[] = [];
-        // Allow a full five-minute approval window even when reusing a browser.
-        if (!browser || (proof && browser.expiresAt - time < 300_000)) {
-          const value = token(), lifetime = proof ? 600_000 : browserTtl;
+        // Keep the CSRF binding alive through the approval and receipt window.
+        // The separate login proof and payment link still expire within five minutes.
+        const windowMs = paymentsEnabled ? 35 * 60_000 : 300_000;
+        if (!browser || (proof && browser.expiresAt - time < windowMs)) {
+          const value = token(), lifetime = proof ? windowMs * 2 : browserTtl;
           browser = { hash: names.browserHash(value), csrf: token(), expiresAt: time + lifetime };
           await store.putBrowser(browser);
           setCookies.push(cookie(names.browser, value, lifetime));
@@ -154,7 +160,7 @@ export function createGhostlinkServer(config: GhostlinkServerConfig) {
       const csrf = request.headers.get('x-ghostlink-csrf') ?? '';
       if (!browser || !hexToken(csrf) || !equal(csrf, browser.csrf)) return response({ code: 'UNAUTHENTICATED', error: 'Reload this application before signing in.' }, 403);
       if (!await store.consumeRateLimit(`browser:${browser.hash}`, time, 60_000, 30)) return response({ code: 'SERVER_ERROR', error: 'Too many requests. Wait a minute and try again.' }, 429);
-      const body = await boundedJson(request);
+      const body = await boundedJson(request, bodyLimit(path));
       if (route === 'browser' && desktop) {
         const value = cookies(request)[names.session];
         const session = endpoint === '/desktop/approve' && hexToken(value)
@@ -193,6 +199,8 @@ export function createGhostlinkServer(config: GhostlinkServerConfig) {
   return {
     /** Handle session/challenge/verify/logout Web requests under prefix. Pass trusted peer metadata for rate limits; returns HTTP failures as Responses. */
     handle,
+    /** Maximum accepted JSON bytes for a mounted endpoint, including the configured prefix. */
+    bodyLimit,
     /** Read identity from request cookies, returning null if missing/expired. Refreshes idle expiry. Does not enforce application authorization, origin checks, or CSRF for your own routes. */
     getSession,
     /** Look up a native bearer credential for the expected registered client. No browser cookie fallback. */
