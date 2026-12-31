@@ -1,6 +1,8 @@
 [package]
 name = "ghostlink-desktop-example"
 version = "0.1.0"
+description = "Ghostlink hosted desktop wallet integration preview"
+authors = ["GhostDagger contributors"]
 edition = "2024"
 license = "MIT"
 publish = false

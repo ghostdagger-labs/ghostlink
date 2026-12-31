@@ -1,6 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createGhostlinkServer } from './server.js';
-/** Adapt Ghostlink Web handlers to Node HTTP. Mount under server.prefix. Body limits are 16 KiB or 768 KiB for enabled payment reports. Reverse proxies must preserve Host. */
+/**
+ * Adapt Ghostlink Web handlers to Node HTTP. Mount under server.prefix.
+ * Body limits are 16 KiB or 768 KiB for enabled payment reports.
+ * Reverse proxies must preserve Host. Rate limits use the socket peer, so
+ * clients behind one proxy share its budget. This adapter ignores forwarded IP headers.
+ */
 export function createNodeHandler(server: ReturnType<typeof createGhostlinkServer>) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     res.setHeader('Cache-Control', 'no-store');

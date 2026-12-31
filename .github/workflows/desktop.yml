@@ -43,7 +43,22 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
-            libdbus-1-dev pkg-config libssl-dev patchelf libxdo-dev xvfb xauth dbus-x11 gnome-keyring
+            libdbus-1-dev pkg-config libssl-dev patchelf libxdo-dev xvfb xauth dbus-x11 gnome-keyring apparmor
+      - name: Allow Chromium sandbox namespaces for the two CI executables
+        if: runner.os == 'Linux'
+        run: |
+          # Ubuntu 24.04 requires a profile for unprivileged user namespaces.
+          # Limit it to Electron on this ephemeral VM and keep sandboxing on.
+          cat > "$RUNNER_TEMP/ghostlink-electron" <<EOF
+          abi <abi/4.0>,
+          profile ghostlink-electron-dev "$GITHUB_WORKSPACE/examples/electron/node_modules/electron/dist/electron" flags=(unconfined) {
+            userns,
+          }
+          profile ghostlink-electron-preview "$GITHUB_WORKSPACE/.data/desktop-preview/linux-*/Ghostlink Preview-linux-x64/Ghostlink Preview" flags=(unconfined) {
+            userns,
+          }
+          EOF
+          sudo apparmor_parser -r "$RUNNER_TEMP/ghostlink-electron"
       - run: npm install --global pnpm@11.7.0
       - run: pnpm install --frozen-lockfile
       - run: npm --prefix examples/electron ci

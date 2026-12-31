@@ -21,6 +21,8 @@ npm --prefix examples/electron run smoke
 pnpm check:desktop:distribution
 ```
 
+Ubuntu 24.04 restricts [Chromium's sandbox namespaces](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md). The hosted runner loads AppArmor profiles for the two Electron executable paths on that disposable VM. For a distributed Linux app, arrange sandbox support for the protected installation path. Keep the Chromium sandbox enabled.
+
 The default tests use in-memory credentials and simulated wallets and clipboard. On a disposable OS account with an unlocked store, explicitly opt in to the following probe. It creates a random test entry, reads it through a fresh handle, updates it to pending revocation, deletes it and verifies absence. A hard interruption can leave the disposable entry behind.
 
 ```sh
