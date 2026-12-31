@@ -1,11 +1,16 @@
+---
+description: "Configure a trusted Kaspa REST indexer and understand the history, acceptance, output and freshness checks for desktop invoices."
+updated: '2026-12-31'
+---
 # Kaspa REST payment evidence
 
-`createKaspaRestSource` is a read-only server adapter for [desktop payment verification](desktop-verification-v1.md). It looks up the merchant's invoice address independently of any wallet report. This lets the server find an accepted transfer even if the browser closed before reporting a transaction ID.
+**Source preview.** Build the matching workspace packages in the [desktop integration guide](../integration/desktop.md). The read-only server adapter `createKaspaRestSource` looks up the merchant's invoice address independently of any wallet report. This lets [desktop payment verification](desktop-verification-v1.md) find an accepted transfer even if the browser closed before reporting a transaction ID.
 
 ## Configure the source
 
 Use Node 24 and an HTTPS origin controlled by the operator. The [Kaspa REST server project](https://github.com/kaspa-ng/kaspa-rest-server#build-and-run) recommends that dependent applications run their own instance. Enable full address indexing, transaction bodies, acceptance data, and history retention for the lifetime of the orders you need to verify. Keep the server clock synchronized.
 
+<!-- docs-check: desktop-kaspa-rest-source.ts -->
 ```ts
 import { createKaspaRestSource, type DesktopVerificationConfig } from '@ghostdagger/ghostlink-server';
 
@@ -26,7 +31,7 @@ Allocate a fresh merchant-controlled address per order and retain that allocatio
 
 ## What the adapter checks
 
-Each inspection performs five GET requests using the verification worker's abort signal. When calling `inspect` directly, provide a bounded signal such as `AbortSignal.timeout(10_000)`.
+Each complete inspection performs five GET requests using the verification worker's abort signal. The adapter checks the network first, then requests health, blue score, transaction count and address history in parallel. When calling `inspect` directly, provide a bounded signal such as `AbortSignal.timeout(10_000)`.
 
 | Endpoint | Required evidence |
 | --- | --- |
@@ -36,7 +41,7 @@ Each inspection performs five GET requests using the verification worker's abort
 | [`/addresses/{address}/transactions-count`](https://github.com/kaspa-ng/kaspa-rest-server/blob/main/endpoints/get_address_transactions_count.py) | A numeric total matching the entire returned history, including spends and unaccepted transactions. |
 | [`/addresses/{address}/full-transactions-page`](https://github.com/kaspa-ng/kaspa-rest-server/blob/main/endpoints/get_address_transactions.py) | Request 101 rows with light previous-outpoint resolution. Require at most 100 unique transactions, a matching `X-Page-Count`, and no continuation headers. |
 
-These are local availability limits. The merchant chooses the required blue score depth separately. The address page is capped at 8 MiB and other responses at 64 KiB each. Redirects, stale HTTP dates or cache ages over 60 seconds, partial responses, HTTP errors including 404, and malformed evidence fail the inspection. Only an explicit zero count and an empty page passing all checks qualify for the unused-address preflight.
+These are local availability limits. The merchant chooses the required blue score depth separately. The address page is capped at 8 MiB and other responses at 64 KiB each. The adapter requires HTTP 200, JSON and a valid HTTP `Date` within 60 seconds of the server clock. It rejects redirects, cache ages over 60 seconds, partial responses, HTTP errors including 404, and malformed evidence. If an address response includes `X-Data-Source`, it must be `database`. Only an explicit zero count and an empty page passing all checks qualify for the unused-address preflight.
 
 For each [transaction](https://github.com/kaspa-ng/kaspa-rest-server/blob/main/endpoints/get_transactions.py), the adapter checks acceptance separately from block inclusion. Accepted transactions require an accepting block hash, blue score and timestamp in Unix milliseconds. Unaccepted transactions must have all three fields null. Each input and output must belong to the transaction and have a unique, contiguous index. The adapter supports native transactions with up to 10,000 inputs and 10,000 outputs, standard Schnorr public-key outputs and no covenants. It derives each output script with the Kaspa SDK and compares it to the returned bytes. It reads integer sompi from the original JSON tokens as `bigint` to avoid rounding.
 
@@ -48,4 +53,4 @@ The [adapter tests](../../packages/ghostlink-server/src/kaspa-rest.test.ts) repl
 
 On 2026-12-31 UTC a read-only check against the [public Testnet 10 API](https://api-tn10.kaspa.org/docs) returned a matching empty page and zero count for an unused test fixture at virtual blue score 652456018. For the funded receipt's address the API returned a count of three and an empty page. The adapter rejected the inconsistent history.
 
-A separate sample of [recent public blocks](https://github.com/kaspa-ng/kaspa-rest-server/blob/main/endpoints/get_blocks.py) confirmed that the light address-history endpoint returned the required input, output, covenant and acceptance fields for standard transfers. Sampled histories exceeded the size limit, had mismatched counts or included unsupported script types. The complete positive case was verified from the saved receipt only. No transactions were sent.
+A separate sample of [recent public blocks](https://github.com/kaspa-ng/kaspa-rest-server/blob/main/endpoints/get_blocks.py) confirmed that the light address-history endpoint returned the required input, output, covenant and acceptance fields for standard transfers. Sampled histories exceeded the size limit, had mismatched counts or included unsupported script types. The complete positive case was verified from the saved receipt only. No transactions were sent. A funded desktop payment through live settlement remains a [release acceptance requirement](../testing/desktop-acceptance.md#acceptance-record-for-each-proposed-combination).

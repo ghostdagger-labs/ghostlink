@@ -1,14 +1,16 @@
 ---
 description: "Request message signatures, sign native transaction payloads, and distinguish approval from broadcasting."
-updated: '2026-12-02'
+updated: '2026-12-31'
 ---
 # Signing and transfers
 
 ## Before requesting a wallet action
 
-Authenticate first, then require a live matching provider account and network. The controller checks identity around approvals, serializes approval requests, and rejects unsupported capabilities.
+For the published web SDK, authenticate first, then require a live matching provider account and network. The controller checks identity around approvals, serializes approval requests, and rejects unsupported capabilities.
 
 A restored backend session alone is insufficient for automated wallet signing. Connect the wallet again when necessary and complete login for that account.
+
+Building a desktop app? Start with [desktop payment orders](#desktop-payment-orders). The desktop bridge accepts an order ID and keeps wallet prompts in the external browser.
 
 ## Sign a message
 
@@ -92,6 +94,12 @@ Do not automatically repeat a transfer after a timeout or ambiguous result. Chec
 
 > [!WARNING]
 > Kasten completed three funded Testnet 10 payments, including additional-account and address-rotation checks. Mainnet payments and real transaction validation for the other adapters remain unverified. Enabled APIs and automated fixtures do not establish broader certification. Review the [compatibility record](../testing/compatibility-v1.json).
+
+## Desktop payment orders
+
+The [desktop source preview](../integration/desktop.md) supports [signed-in orders](../protocol/desktop-payments-v1.md) and [guest checkout](../protocol/desktop-guest-v1.md) with a merchant-issued credential for one order. The server sets the recipient, network and exact amount. The customer reviews those terms in the browser and approves the payment and fee in the wallet. Desktop clients cannot request arbitrary signatures.
+
+If the browser closes during approval, read the original order status before taking further action. Never resend automatically. For paid access, configure [independent verification](../protocol/desktop-verification-v1.md) before creating orders. Each order needs an unused merchant address. Check the current entitlement on the server before granting access, even if the wallet reported transaction IDs.
 
 ## Next
 

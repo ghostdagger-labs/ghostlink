@@ -1,6 +1,10 @@
+---
+description: "Request an account-bound KAS payment in a browser wallet, track its receipt and recover from an interrupted handoff without resending."
+updated: '2026-12-31'
+---
 # Hosted desktop payments v1
 
-**Phase 2 source preview.** A signed-in desktop client can request a single wallet approval for a native KAS order. The backend owns the terms. The user reviews them in the system browser and approves or rejects in the extension. The native app reads a persistent order record over HTTPS. No callback from a browser can mark an invoice paid.
+**Source preview.** The [desktop integration](../integration/desktop.md) lets a signed-in client request a single wallet approval for a native KAS order. The backend owns the terms. The user reviews them in the system browser and approves or rejects in the extension. The native app reads a persistent order record over HTTPS. No callback from a browser can mark an invoice paid.
 
 **Never fulfill from a wallet report.** The browser can misreport a transaction ID, an outcome or even the wallet used. Enable [independent verification](desktop-verification-v1.md) for new orders to check acceptance, attribute a transaction once and gate access on the server. When enabled, native start and status receipts include a separate `payment.verification` observation.
 
@@ -8,33 +12,35 @@ Use [guest checkout](desktop-guest-v1.md) for customers without an account. The 
 
 ## Configure your order service
 
-Follow [desktop sign-in](desktop-authorization-v1.md) first. Omit `desktop.payments` to leave the payment endpoints disabled. Use a persistent database and the same HTTPS origin and client registry for login and checkout. Here `orders` represents your application database and `storage` is a configured Ghostlink storage adapter.
+Follow [desktop sign-in](desktop-authorization-v1.md) first. Omit `desktop.payments` to leave the payment endpoints disabled. Use a persistent database and the same HTTPS origin and client registry for login and checkout. Supply your own read-only order lookup and a configured Ghostlink storage adapter. This example records wallet reports only.
 
+<!-- docs-check: desktop-account-orders.ts -->
 ```ts
-import { createGhostlinkServer } from '@ghostdagger/ghostlink-server';
+import { createGhostlinkServer, type DesktopOrder, type GhostlinkStorage } from '@ghostdagger/ghostlink-server';
 
-const auth = createGhostlinkServer({
-  origin: 'https://app.example',
-  loginUri: 'https://app.example/desktop',
-  storage,
-  networks: ['testnet-10'],
-  desktop: {
-    clients: [{ clientId: 'ghostlink-desktop', name: 'Ghostlink Desktop' }],
-    payments: {
-      async resolveOrder({ clientId, orderId, session }) {
-        const order = await orders.find(clientId, orderId);
-        if (!order || order.accountId !== session.accountId ||
-            order.network !== session.network || order.state !== 'open') return null;
-        return {
-          network: order.network,
-          toAddress: order.recipient,
-          amountSompi: BigInt(order.amountSompi),
-          expiresAt: order.expiresAtMs,
-        };
+type Invoice = DesktopOrder & { accountId: string; state: 'open' | 'closed' };
+type FindOrder = (clientId: string, orderId: string) => Promise<Invoice | null>;
+
+export function createOrderServer(storage: GhostlinkStorage, findOrder: FindOrder) {
+  return createGhostlinkServer({
+    origin: 'https://app.example',
+    loginUri: 'https://app.example/desktop',
+    storage,
+    networks: ['testnet-10'],
+    desktop: {
+      clients: [{ clientId: 'ghostlink-desktop', name: 'Ghostlink Desktop' }],
+      payments: {
+        async resolveOrder({ clientId, orderId, session }) {
+          const order = await findOrder(clientId, orderId);
+          if (!order || order.accountId !== session.accountId ||
+              order.network !== session.network || order.state !== 'open') return null;
+          const { network, toAddress, amountSompi, expiresAt } = order;
+          return { network, toAddress, amountSompi, expiresAt };
+        },
       },
     },
-  },
-});
+  });
+}
 ```
 
 - Assign a stable, unique order ID within each client. Use 1–96 ASCII letters, digits, underscores or hyphens. Do not put personal information or secrets in IDs. Persist the ID in your app so a user can check the same order after a restart.
@@ -66,4 +72,6 @@ All routes below are JSON POSTs under `/auth/ghostlink/desktop/payments` by defa
 4. **Report** by posting `{reportToken, status, transactionIds}` to `/report`. The reporting secret is bound to the claiming browser. It can be used for up to 30 minutes after claim, including after logout. A submitted report carries 1–10,000 distinct 64-digit hexadecimal transaction IDs. Rejected and unknown reports carry an empty array. Reports allow up to 768 KiB of JSON. Other requests retain the 16 KiB limit. A lost acknowledgment leaves the browser uncertain even if the server recorded the report. Retain any known IDs.
 5. **Check status** with `client.paymentStatus(orderId)` or Rust `client.payment_status(order_id)`. The native client POSTs `{clientId, orderId}` to `/status`. It receives `{payment}` for that account, or `{payment: null}` for no matching order. A newly authenticated session for the same account can read history. Status checks never launch a browser or send funds.
 
-The browser review link and report token are private capabilities. Anyone who obtains a valid link could read an order or interfere with the attempt. Do not log them, expose them to analytics or send them across WebView IPC. Keep the original hosted page free of third-party scripts. Follow the [Tauri walkthrough](../../examples/desktop/README.md) for an unfunded rejection test.
+The browser review link and report token are private capabilities. Anyone who obtains a valid link could read an order or interfere with the attempt. Do not log them, expose them to analytics or send them across WebView IPC. Keep the original hosted page free of third-party scripts.
+
+If a request reaches a [rate limit](../security/desktop-review.md#abuse-controls), respect `Retry-After` and check the original order ID. A failed claim or report response can leave the result uncertain. The browser helper returns `reported: false` and `status: 'unknown'` when it lacks an acknowledgment, preserving any known IDs. Follow the [Testnet 10 walkthrough](../../examples/desktop/README.md#review-an-order-on-testnet-10) for an unfunded rejection test.

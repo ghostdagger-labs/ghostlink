@@ -4,6 +4,8 @@ import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
 import { compileDocs, renderMarkdown, headingIds, resolveDocLink, parseDocument } from './docs-compiler';
+import { readFile } from 'node:fs/promises';
+import { desktopRevision, releaseVersion } from '../app/data/release';
 import { docsManifest, validateManifest } from './docs-manifest';
 
 const parse = (value: string) => unified().use(remarkParse).use(remarkGfm).parse(value);
@@ -49,10 +51,22 @@ test('missing metadata, invalid review dates and multiple H1s fail the build', (
 
 test('publication is explicit, raw content is exact, and navigation/search are complete', async () => {
   const result = await compileDocs();
-  assert.equal(result.pages.length, 25);
+  assert.equal(result.pages.length, docsManifest.length);
+  for (const slug of ['agents', 'desktop', 'desktop-login', 'desktop-payments', 'desktop-guest', 'desktop-verification', 'desktop-wallets', 'desktop-security', 'desktop-acceptance', 'desktop-indexer']) {
+    assert(result.pages.some(page => page.slug === slug), slug);
+  }
+  const skill = await readFile(new URL('../../skills/ghostlink-integration/SKILL.md', import.meta.url), 'utf8');
+  for (const version of [desktopRevision, releaseVersion]) {
+    assert(result.index.includes(version));
+    assert(skill.includes(version), 'Update the integration skill when changing SDK versions');
+  }
+  assert(result.pages.find(p => p.slug === 'desktop')?.html.includes(`/blob/${desktopRevision}/examples/electron/README.md`));
+  assert(result.pages.find(p => p.slug === 'agents')?.html.includes('href="/skills/ghostlink-integration/SKILL.md"'));
+  assert(result.pages.find(p => p.slug === 'agents')?.html.includes('href="/llms.txt"'));
   assert.equal(result.pages[0]?.previous, null);
   assert.equal(result.pages.at(-1)?.next, null);
   for (const page of result.pages) {
+    assert(result.index.includes(`https://www.ghostlinksdk.com/docs/${page.slug}.md)`));
     assert(!page.source.includes('/design/'));
     assert(!page.source.includes('/roadmap/'));
     assert.equal(page.bytes, Buffer.byteLength(page.raw));

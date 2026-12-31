@@ -8,7 +8,7 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   modules: ['./tools/docs-module'],
   css: ['~/assets/fonts.css', '~/assets/landing.css', '~/assets/docs.css'],
-  app: { head: { title: 'Ghostlink — Kaspa wallet login for TypeScript, Vue & React', htmlAttrs: { lang: 'en' }, meta: [{ name: 'description', content: 'Add Kaspa wallet login to your app with Ghostlink’s public npm beta. Native Vue and React components, a TypeScript controller, and Node verification with SQLite or Postgres sessions.' }, { name: 'theme-color', content: '#0C0D11' }], link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }] } },
+  app: { head: { title: 'Ghostlink — Kaspa wallet login for web and desktop', htmlAttrs: { lang: 'en' }, meta: [{ name: 'description', content: 'Add Kaspa wallet login to your app with Ghostlink’s public npm beta. Use TypeScript, Vue or React with Node verification. Preview Tauri and Electron sign-in and KAS checkout through the system browser.' }, { name: 'theme-color', content: '#0C0D11' }], link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }] } },
   nitro: {
     // Auto-detect Vercel; local and Docker builds default to node-server.
     // Preserve the verifier's relative vendor require and WASM alongside its package.

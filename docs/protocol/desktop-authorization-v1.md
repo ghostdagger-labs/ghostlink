@@ -1,18 +1,25 @@
+---
+description: "Bind a browser wallet signature to a native app using a one-time loopback code, S256 PKCE and a revocable desktop session."
+updated: '2026-12-31'
+---
 # Hosted desktop authorization v1
 
-**Source preview, identity only.** A user signs in on the app's HTTPS origin in the system browser, then approves a session for a desktop client. A desktop session identifies a network-qualified Kaspa account. It gives the app no access to wallet keys or spending authority. The optional [desktop payment flow](desktop-payments-v1.md) requires a separate review and wallet approval for every order.
+**Source preview.** Start with the [desktop integration guide](../integration/desktop.md) to build the matching workspace clients and HTTPS service. The published `0.1.0-beta.4` packages do not include this flow.
+
+A user signs in on the app's HTTPS origin in the system browser, then approves a session for a desktop client. A desktop session identifies a network-qualified Kaspa account. It gives the app no access to wallet keys or spending authority. The optional [desktop payment flow](desktop-payments-v1.md) requires a separate review and wallet approval for every order.
 
 This Ghostlink-specific JSON protocol uses the external browser and loopback redirect patterns in [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252.html#section-7.3), S256 proof of possession from [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636.html#section-4) and authorization code guidance from [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html#section-2.1.1). It does not implement a general OAuth or OpenID Connect provider. The [Kaspa login message](kaspa-authentication-profile-v1.md) stays unchanged. The server binds each challenge and resulting verification receipt to a specific desktop request.
 
 ## Enable the hosted service
 
-Use matching workspace builds of core and server. Omit `desktop` to leave desktop endpoints disabled. Enabling them requires an HTTPS origin, a storage adapter implementing `DesktopStorage` and a registry of public client IDs and display names.
+Omit `desktop` to leave desktop endpoints disabled. Enabling them requires an HTTPS origin, a storage adapter implementing `DesktopStorage` and a registry of public client IDs and display names.
 
+<!-- docs-check: desktop-authorization-server.ts -->
 ```ts
 import { createGhostlinkServer, createSqliteStorage } from '@ghostdagger/ghostlink-server';
 
 const clientId = 'ghostlink-desktop';
-const auth = createGhostlinkServer({
+export const auth = createGhostlinkServer({
   origin: 'https://app.example',
   loginUri: 'https://app.example/desktop',
   networks: ['testnet-10'],
@@ -21,12 +28,11 @@ const auth = createGhostlinkServer({
 });
 
 // Call only on a native API route after validating the Host and request URL.
-async function account(request: Request) {
+export async function account(request: Request) {
   const session = await auth.getDesktopSession(request, clientId);
-  if (!session) return new Response(null, { status: 401 });
-  return Response.json({ accountId: session.accountId }, {
-    headers: { 'Cache-Control': 'no-store' },
-  });
+  const headers = { 'Cache-Control': 'no-store' };
+  if (!session) return new Response(null, { status: 401, headers });
+  return Response.json({ accountId: session.accountId }, { headers });
 }
 ```
 
@@ -56,7 +62,7 @@ Use `getDesktopSession(request, expectedClientId)` for native routes and `getSes
 
 See [desktop rate limits and incident response](../security/desktop-review.md#abuse-controls). A 429 response asks the caller to wait 60 seconds. The hosted login helper bounds individual HTTP requests to 15 seconds. A failed consent response can leave the exchange outcome uncertain. Check the native session before restarting.
 
-- Use one pending sign-in per browser profile and one native instance per credential. Starting another challenge or replacing the proof can interrupt the first flow. Desktop cancellation closes the listener and stops waiting. A wallet prompt can stay open and the hosted request can persist until expiry.
+- Use one pending sign-in per browser profile and one native instance per credential. Starting another challenge or replacing the proof can interrupt the first flow. Desktop cancellation stops waiting for the callback. If exchange has already started, await the original login result while the client attempts revocation. A wallet prompt can stay open and the hosted request can persist until expiry.
 - The registered name identifies a public client ID. Any local program could claim that ID. PKCE binds redemption to the process holding the verifier and provides no binary attestation. Approve only requests you initiated on this computer. Treat copied sign-in links as sensitive. A generic wallet message signature may lack the origin checks a dedicated wallet sign-in prompt can provide.
 - Serve the approval page without third-party scripts or analytics. Block framing, restrict scripts and connections to the trusted origin, use `no-store` and `no-referrer`, and protect all same-origin code. Redact headers, cookies, request bodies, URLs with fragments or callback queries, signatures and response credentials from telemetry and proxy logs.
-- A stolen bearer token can be replayed until revoked or expired. Minimize native commands exposed to the WebView. Do not expose an arbitrary HTTP proxy, credentials, the PKCE verifier or a general wallet RPC bridge. Follow the [acceptance checklist](../../examples/desktop/README.md) and [remaining release work](../roadmap/desktop.md).
+- A stolen bearer token can be replayed until revoked or expired. Minimize native commands exposed to the WebView. Do not expose an arbitrary HTTP proxy, credentials, the PKCE verifier or a general wallet RPC bridge. Follow the [platform acceptance checklist](../testing/desktop-acceptance.md#acceptance-record-for-each-proposed-combination) before distribution.

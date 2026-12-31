@@ -147,3 +147,35 @@ test('direct heading links and no-JavaScript reading remain usable', async ({ br
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Integrate Ghostlink with React');
   await context.close();
 });
+
+test('agent index and skill files are public and match the checked sources', async ({ request }) => {
+  const response = await request.get('/llms.txt');
+  expect(response.status()).toBe(200);
+  expect(response.headers()['set-cookie']).toBeUndefined();
+  const index = await response.text();
+  for (const entry of docsManifest) expect(index).toContain(`https://www.ghostlinksdk.com/docs/${entry.slug}.md)`);
+  for (const name of ['SKILL.md', 'agents/openai.yaml']) {
+    const file = `skills/ghostlink-integration/${name}`;
+    expect(index).toContain(`https://www.ghostlinksdk.com/${file})`);
+    const asset = await request.get('/' + file);
+    expect(asset.status()).toBe(200);
+    expect(asset.headers()['set-cookie']).toBeUndefined();
+    expect(await asset.text()).toBe(readFileSync(file, 'utf8'));
+  }
+});
+
+test('desktop and agent guides are accessible, searchable and readable on narrow screens', async ({ page }) => {
+  await page.goto('/docs/agents');
+  await expect(page.locator('.docs-prose a[href="/skills/ghostlink-integration/SKILL.md"]').first()).toBeVisible();
+  const search = page.getByRole('searchbox', { name: 'Search the docs', exact: true });
+  await search.fill('getDesktopGuestPaymentEntitlement');
+  await expect(page.locator('.docs-sidebar a[href="/docs/desktop-guest"]')).toBeVisible();
+  await search.press('Escape');
+  await page.setViewportSize({ width: 360, height: 800 });
+  for (const slug of ['agents', 'desktop', 'desktop-guest', 'desktop-wallets']) {
+    await page.goto('/docs/' + slug);
+    await expect(page.getByRole('button', { name: 'Browse docs' })).toBeEnabled();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), slug).toBe(true);
+    expect((await new AxeBuilder({ page }).analyze()).violations, slug).toEqual([]);
+  }
+});

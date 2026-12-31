@@ -1,18 +1,29 @@
 # Ghostlink
 
-Kaspa wallet login for TypeScript applications, with native Vue and React UI and a Node verification backend. Connect the KasWare, Kastle, or Kasten browser extension. Authentication is established by the backend, independently from live wallet connectivity.
+Use KasWare, Kastle or Kasten to sign in to a Kaspa app or approve a KAS payment. Your Node backend verifies login signatures. Each payment requires its own wallet approval.
 
-Mobile and hardware options are hidden from the default UI while their UX and security are evaluated. See the [deferred integration findings](docs/roadmap/wallet-integrations.md) for Kaspire, Ledger and KSPR. Kaspium manual signing remains an [explicit SDK opt-in](docs/integration/kaspium.md).
+| Building for | Start here | What you need |
+| --- | --- | --- |
+| Web · [published `0.1.0-beta.4`](docs/releases/0.1.0-beta.4-publication.md) | [Vue](docs/integration/vue.md), [React](docs/integration/react.md) or [headless TypeScript](docs/integration/typescript.md) | Matching `@ghostdagger` npm packages and a Node 24 backend |
+| Desktop · source preview | [Desktop integration](docs/integration/desktop.md) with [Tauri v2](examples/desktop/README.md) or [Electron](examples/electron/README.md) | A Rust host, your HTTPS service and a wallet in the user's browser |
 
-**Desktop source preview** for [Tauri](examples/desktop/README.md) and [Electron](examples/electron/README.md). Both use a hosted HTTPS service and the system browser. Choose [account login](docs/protocol/desktop-authorization-v1.md) with [payment approval](docs/protocol/desktop-payments-v1.md) or [guest checkout](docs/protocol/desktop-guest-v1.md) without signing in. Each payment requires wallet approval. [Independent verification](docs/protocol/desktop-verification-v1.md) gates access on fresh confirmation. See [wallet and network eligibility](docs/protocol/desktop-wallets.md), the [five-phase roadmap](docs/roadmap/desktop.md) and [release requirements](docs/testing/desktop-acceptance.md).
+Using a coding agent? Follow the [agent setup guide](docs/integration/agents.md) or review the [Ghostlink integration skill](skills/ghostlink-integration/SKILL.md) to give it the right package versions, examples and checks for your app.
 
-The [published web SDK release](docs/releases/0.1.0-beta.4-publication.md) is `0.1.0-beta.4` under `@ghostdagger`. Use matching versions of the web packages. See [Kasten integration](docs/integration/kasten.md), [payment acceptance](docs/testing/kasten-payments.md), [compatibility evidence](docs/testing/compatibility-v1.json), and [release setup](docs/releases/publishing.md).
+## Desktop source preview
+
+Users can [sign in](docs/protocol/desktop-authorization-v1.md) through the system browser, then return to the app with a revocable session. The native host keeps credentials out of the UI. For purchases, offer [account orders](docs/protocol/desktop-payments-v1.md) or [guest checkout](docs/protocol/desktop-guest-v1.md) without login. The merchant sets the recipient and amount. Enable [independent verification](docs/protocol/desktop-verification-v1.md) before granting access to a purchase. Wallet transaction IDs alone are insufficient.
+
+Build all desktop components together from [revision `19000ab`](https://github.com/ghostdagger-labs/ghostlink/tree/19000ab4d134b8866e04f883ec6c25aab8a14f1f). The published web packages lack the desktop APIs. Start with the [unfunded Testnet 10 walkthrough](docs/integration/desktop.md#run-a-testnet-10-sign-in) and check [wallet eligibility](docs/protocol/desktop-wallets.md). The [five-phase roadmap](docs/roadmap/desktop.md) records implementation progress. Production distribution remains [blocked pending acceptance and security review](docs/testing/desktop-acceptance.md).
 
 ## Integration guides
 
 Start with the complete [Vue integration guide](docs/integration/vue.md) or [React integration guide](docs/integration/react.md). Each includes copyable app files, a Node backend, local package installation, login, protected requests, session restoration, logout, and deployment notes. Read the [provider lifecycle and SSR contract](docs/integration/lifecycle.md) when adapting an existing app.
 
 For serverless deployments, use the [Postgres/Neon storage guide](docs/integration/postgres.md) and [complete Vercel + Neon example](examples/vercel-neon/README.md). Starting with `0.1.0-beta.2`, the server package includes a Postgres adapter with the same revocation and single-use challenge guarantees as SQLite, without requiring a persistent function filesystem.
+
+Check the [wallet compatibility record](docs/testing/compatibility-v1.json) before choosing a network. [Kasten payments](docs/integration/kasten.md#native-kas-payments) require the payment outcome contract introduced in extension 0.3.0. The [funded Testnet 10 evidence](docs/testing/kasten-payments.md) covers the web SDK. See the [release setup](docs/releases/publishing.md) for package verification and publishing.
+
+Mobile and hardware options are hidden in the default UI. See the [deferred integration findings](docs/roadmap/wallet-integrations.md) for Kaspire, Ledger and KSPR. Kaspium manual signing remains an [explicit SDK opt-in](docs/integration/kaspium.md).
 
 ## Website
 
@@ -109,6 +120,8 @@ createServer(createNodeHandler(auth)).listen(3000, '127.0.0.1');
 Frameworks using Web requests can call `auth.handle(request, { ip: trustedPeerAddress })` directly. The Node adapter extracts the socket peer, never an arbitrary forwarded header. Protected application mutations still need your application's own CSRF and authorization checks.
 
 ## Client operations
+
+The calls below use the web controller. For native apps, use the [desktop UI client](packages/ghostlink-desktop/README.md) to request sign-in or open a merchant order.
 
 `connect()` opens wallet selection; `connect(id)` connects a specific adapter. Call `authenticate()` to obtain and verify a login signature; its promise returns the verified session. The modal handles intermediate review; `prepareAuthentication(address?)` creates the manual or injected login challenge. `disconnect()` clears local state and requests server revocation; inspect `revocationPending` if offline. `restoreSession()` consults the server. `getSnapshot()`, `subscribe(listener)` and `attach()` support headless integrations. A headless owner releases the function returned by `attach()` when finished; `destroy()` permanently retires the client.
 

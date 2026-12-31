@@ -83,3 +83,34 @@ test('public HTML is server rendered and no verifier ships to browsers', async (
   expect(html).not.toContain('support.js'); expect(html).not.toContain('kaspa_bg.wasm');
   expect((await request.get('/docs')).status()).toBe(200);
 });
+
+test('desktop walkthrough explains separate approvals without starting wallet requests', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', request => { if (request.url().includes('/auth/ghostlink/')) requests.push(request.url()); });
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Explore the packages' })).toHaveAttribute('href', '#packages');
+  await expect(page.getByRole('link', { name: 'Desktop preview · Login and payments' })).toHaveAttribute('href', '#desktop');
+  await page.getByRole('navigation').getByRole('link', { name: 'Desktop', exact: true }).click();
+  await expect(page).toHaveURL(/#desktop$/);
+  const preview = page.locator('#desktop');
+  await expect(preview).toContainText('Signing in never authorizes spending');
+  await expect(preview).toContainText('HTTPS backend');
+  await expect(preview.getByRole('link', { name: 'verify the payment on chain' })).toHaveAttribute('href', '/docs/desktop-verification');
+  for (const [label, slug, content] of [
+    ['Sign in', 'desktop-login', 'one-time message'],
+    ['Pay with KAS', 'desktop-payments', 'required confirmations'],
+    ['Guest checkout', 'desktop-guest', 'Skip sign-in'],
+  ] as const) {
+    const button = preview.getByRole('button', { name: label, exact: true });
+    await button.press('Enter');
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(preview.getByRole('list')).toContainText(content);
+    await expect(preview.locator('a[href="/docs/' + slug + '"]')).toBeVisible();
+  }
+  expect(requests).toEqual([]);
+  await expect(preview.getByRole('link', { name: 'Guide for AI coding agents' })).toHaveAttribute('href', '/docs/agents');
+  await preview.getByRole('link', { name: 'Desktop setup' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Desktop SDK');
+  await expect(page.locator('.docs-version')).toHaveText('Source preview');
+  await expect(page.locator('.docs-right')).toContainText('View pinned source');
+});

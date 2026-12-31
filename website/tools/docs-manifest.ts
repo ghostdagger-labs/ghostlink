@@ -1,14 +1,26 @@
+import { desktopGroup } from '../app/data/release';
+
 /** Explicit publication allowlist. Array order also defines previous/next navigation. */
 export interface DocsEntry { slug: string; label: string; group: string; source: string }
 export const docsManifest = [
   { slug: 'index', label: 'Introduction', group: 'Getting started', source: 'docs/getting-started/introduction.md' },
   { slug: 'installation', label: 'Installation', group: 'Getting started', source: 'docs/getting-started/installation.md' },
   { slug: 'quickstart', label: 'Quickstart', group: 'Getting started', source: 'docs/getting-started/quickstart.md' },
+  { slug: 'agents', label: 'AI coding agents', group: 'Getting started', source: 'docs/integration/agents.md' },
   { slug: 'vue', label: 'Vue', group: 'Integrations', source: 'docs/integration/vue.md' },
   { slug: 'react', label: 'React', group: 'Integrations', source: 'docs/integration/react.md' },
   { slug: 'typescript', label: 'Headless TypeScript', group: 'Integrations', source: 'docs/integration/typescript.md' },
   { slug: 'nuxt', label: 'Nuxt / SSR', group: 'Integrations', source: 'docs/integration/nuxt.md' },
   { slug: 'kasten', label: 'Kasten', group: 'Integrations', source: 'docs/integration/kasten.md' },
+  { slug: 'desktop', label: 'Desktop SDK', group: desktopGroup, source: 'docs/integration/desktop.md' },
+  { slug: 'desktop-login', label: 'Sign-in and sessions', group: desktopGroup, source: 'docs/protocol/desktop-authorization-v1.md' },
+  { slug: 'desktop-payments', label: 'Account payments', group: desktopGroup, source: 'docs/protocol/desktop-payments-v1.md' },
+  { slug: 'desktop-guest', label: 'Guest checkout', group: desktopGroup, source: 'docs/protocol/desktop-guest-v1.md' },
+  { slug: 'desktop-verification', label: 'Payment verification', group: desktopGroup, source: 'docs/protocol/desktop-verification-v1.md' },
+  { slug: 'desktop-indexer', label: 'Kaspa REST source', group: desktopGroup, source: 'docs/protocol/kaspa-rest-source.md' },
+  { slug: 'desktop-wallets', label: 'Wallet compatibility', group: desktopGroup, source: 'docs/protocol/desktop-wallets.md' },
+  { slug: 'desktop-security', label: 'Security review', group: desktopGroup, source: 'docs/security/desktop-review.md' },
+  { slug: 'desktop-acceptance', label: 'Release readiness', group: desktopGroup, source: 'docs/testing/desktop-acceptance.md' },
   { slug: 'sessions', label: 'Authentication and sessions', group: 'Core concepts', source: 'docs/concepts/sessions.md' },
   { slug: 'lifecycle', label: 'Provider lifecycle', group: 'Core concepts', source: 'docs/integration/lifecycle.md' },
   { slug: 'networks', label: 'Networks and capabilities', group: 'Core concepts', source: 'docs/concepts/networks.md' },
@@ -27,6 +39,8 @@ export const docsManifest = [
   { slug: 'security', label: 'Security model', group: 'Customization and advanced', source: 'docs/security/model.md' },
   { slug: 'authentication-profile', label: 'Authentication profile', group: 'Customization and advanced', source: 'docs/protocol/kaspa-authentication-profile-v1.md' },
 ] as const satisfies readonly DocsEntry[];
+
+export const desktopSources = new Set<string>(docsManifest.filter(entry => entry.group === desktopGroup).map(entry => entry.source));
 
 export function validateManifest(entries: readonly DocsEntry[]) {
   const slugs = new Set<string>(), sources = new Set<string>();

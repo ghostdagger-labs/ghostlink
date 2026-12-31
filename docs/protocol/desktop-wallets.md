@@ -1,6 +1,10 @@
+---
+description: "Check which browser wallets, networks and amounts the desktop adapters accept for sign-in, account orders and guest checkout."
+updated: '2026-12-31'
+---
 # Desktop wallet compatibility
 
-The hosted browser page uses the same three built-in adapters regardless of desktop host. The following table describes **adapter eligibility** in the source preview. A combination can pass these checks and still fail because of an installed wallet version, account type, network configuration, missing funds or the wallet's own transaction limits. See [recorded wallet evidence](../testing/compatibility-v1.json) and the [desktop roadmap](../roadmap/desktop.md) for what has actually run on a device.
+**Source preview.** The [Tauri and Electron examples](../integration/desktop.md) use the same three adapters on the hosted browser page. This table describes **adapter eligibility**. An eligible combination can still fail because of the installed wallet version, account type, network configuration, missing funds or the wallet's transaction limits.
 
 | Browser provider | Eligible networks | Login | Account or guest payment |
 | --- | --- | --- | --- |
@@ -10,13 +14,18 @@ The hosted browser page uses the same three built-in adapters regardless of desk
 
 KasWare's [network table](https://github.com/kasware-wallet/extension/blob/main/src/shared/constant/index.ts) contains additional networks outside Ghostlink's allowlist. Although the Kastle API lists Testnet 11, the [2.60.0 switch screen](https://github.com/forbole/kastle/blob/v2.60.0/components/screens/browser-api/kaspa/SwitchKaspaNetwork.tsx) lacks that selection and [live testing](../testing/live-wallets.md) recorded a crash. The browser blocks that combination before requesting access. A shared `kaspatest:` prefix cannot identify a specific testnet. The provider must return the expected network explicitly.
 
+## What has been exercised
+
+The [desktop CI runs](../testing/desktop-acceptance.md#recorded-ci-results) use simulated providers for account and guest submissions on all seven eligible wallet and network pairs. A separate [Kasten 0.3.0 ZIP test](../roadmap/desktop.md#phase-4-evidence) used a disposable Testnet 10 account to sign in and **reject** a payment in the extension. No funds moved. The [wallet evidence records](../testing/compatibility-v1.json) also cover browser-only use. A browser record alone cannot establish compatibility with an installed desktop app.
+
 ## Check before each prompt
 
+<!-- docs-check: desktop-wallet-eligibility.ts -->
 ```ts
 import { desktopWalletEligibility } from '@ghostdagger/ghostlink-core';
 import type { DesktopWalletOperation, Network, WalletDescriptor } from '@ghostdagger/ghostlink-core';
 
-function canChoose(wallet: WalletDescriptor, network: Network, operation: DesktopWalletOperation,
+export function canChoose(wallet: WalletDescriptor, network: Network, operation: DesktopWalletOperation,
   amountSompi?: bigint) {
   return desktopWalletEligibility(wallet, network, operation, amountSompi).eligible;
 }
@@ -38,11 +47,14 @@ The [payment flow](desktop-payments-v1.md) checks a live account even for guests
 
 [KCC-12](https://github.com/kaspanet/kccs/blob/main/kcc-0012.md) is a draft as of 2026-12-31. Its [discovery protocol](https://github.com/kaspanet/kccs/blob/main/kcc-0012.md#3-provider-discovery) uses window events. The [RPC table](https://github.com/kaspanet/kccs/blob/main/kcc-0012.md#6-rpc-methods) makes `kaspa_signMessage` and `kaspa_sendTransaction` optional. The draft detects unsupported methods when invoked, with error code `4200`. Probing these optional calls could prompt the user.
 
+<!-- docs-check: desktop-kcc12-discovery.ts -->
 ```ts
 import { discoverKcc12Providers } from '@ghostdagger/ghostlink-core';
 
 // Only from an explicit diagnostics action in a top-level HTTPS browser page.
-const announcements = discoverKcc12Providers();
+export function readProviderDiagnostics() {
+  return discoverKcc12Providers();
+}
 ```
 
 The first call installs a page-lifetime `kaspa:announceProvider` listener before dispatching `kaspa:requestProvider`. Each call returns a frozen snapshot. Call again for later arrivals. In frames, on HTTP or during server rendering, the helper returns an empty list. The standard hosted chooser never turns diagnostics on automatically.

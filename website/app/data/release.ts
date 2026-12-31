@@ -1,6 +1,9 @@
 // Published beta.4; approved archives and anonymous registry consumers verified.
 export const releaseVersion = '0.1.0-beta.4';
 export const repositoryUrl = 'https://github.com/ghostdagger-labs/ghostlink';
+export const desktopRevision = '19000ab4d134b8866e04f883ec6c25aab8a14f1f';
+export const desktopSource = `${repositoryUrl}/tree/${desktopRevision}`;
+export const desktopGroup = 'Desktop preview';
 export const guideUrl = (name: string) => `/docs/${name}`;
 export const npmUrl = (name: string) => `https://www.npmjs.com/package/@ghostdagger/ghostlink-${name}/v/${releaseVersion}`;
 export const installCommand = (...names: string[]) => `npm install ${names.map(name => `@ghostdagger/ghostlink-${name}@${releaseVersion}`).join(' ')}`;

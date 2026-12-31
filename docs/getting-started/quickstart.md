@@ -1,6 +1,6 @@
 ---
-description: "Choose a complete integration and verify the entire login, restoration, protected-request, and logout flow."
-updated: '2026-12-02'
+description: "Choose a web or desktop walkthrough and test login, session restoration, protected requests and logout."
+updated: '2026-12-31'
 ---
 # Quickstart
 
@@ -13,10 +13,17 @@ updated: '2026-12-02'
 | Custom UI | [Headless TypeScript](../integration/typescript.md) | Explicit wallet actions and session rendering |
 | Nuxt | [Nuxt / SSR](../integration/nuxt.md) | Request-scoped Vue integration and same-origin server handlers |
 | Next.js on Vercel | [Vercel deployment](../../examples/vercel-neon/README.md) | App Router example with shared Neon sessions |
+| Tauri v2 or Electron | [Desktop source preview](../integration/desktop.md) | Login through the system browser, native session storage and optional account or guest checkout |
 
-The Vue and React walkthroughs are complete copyable applications. Their marked files are extracted, compiled, and exercised by the repository's integration-guide tests.
+Working with a coding agent? Use the [agent setup guide](../integration/agents.md) to select the right examples and checks.
+
+## Try desktop without funds
+
+Follow the [desktop guide](../integration/desktop.md) to build the matching workspace packages and Rust host. Use the local HTTPS service and a test wallet on Testnet 10. Sign in, check the protected API, reopen the app and sign out. To try checkout, **reject** the payment prompt and check the same order in the app. Approving a funded payment can broadcast it.
 
 ## Configure both sides
+
+For a **web app**, configure the browser and backend together. The Vue and React walkthroughs include complete applications tested against the web packages.
 
 1. Install matching `0.1.0-beta.4` packages and import the core stylesheet.
 2. Choose the public origin, including scheme and port. Use the same origin in the browser and server.

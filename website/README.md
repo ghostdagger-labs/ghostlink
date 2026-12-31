@@ -2,32 +2,35 @@
 
 Nuxt 4 / Vue / TypeScript landing page, Markdown documentation reader, and the existing Vue example at `/demo`. The default experience presents KasWare, Kastle, and Kasten browser wallets; mobile/hardware options and prospective wallet cards are hidden. The [deferred integration findings](../docs/roadmap/wallet-integrations.md) record the UX policy and future candidates. The Node server uses `@ghostdagger/ghostlink-server` with Neon/Postgres on Vercel and SQLite by default for local development. Both use real signature verification, server-side sessions, and the protected API. The original design files are preserved; the [claim audit and roadmap](../docs/roadmap/landing-page-reconciliation.md) explain copy corrections.
 
-## Documentation reader
+## Documentation and coding agents
 
-`/docs` serves the Introduction and `/docs/<slug>` serves each registered article. The reader compiles canonical repository Markdown with remark/GFM, sanitization, and Shiki at build time. Routes are prerendered; page content loads individually and the full-text search index loads on demand. Exact Markdown is available at `/docs/index.md` and `/docs/<slug>.md`.
+`/docs` serves the Introduction and `/docs/<slug>` serves each registered article. Nuxt prerenders the pages from repository Markdown. The reader loads the search index on demand. Exact Markdown is available at `/docs/index.md` and `/docs/<slug>.md`.
 
-The [authoring and release-update workflow](../docs/website-authoring.md) explains the typed manifest, metadata, examples, publication boundaries, and `pnpm check:docs`. The [documentation reconciliation](../docs/roadmap/documentation-page-reconciliation.md) records corrections to the supplied design. Docs requests do not initialize wallet controllers or authentication storage.
+- [Web SDK](../docs/releases/0.1.0-beta.4-publication.md) install commands use the four published `0.1.0-beta.4` packages. [Release metadata](app/data/release.ts) controls the version, npm links and command text.
+- [Desktop SDK](../docs/integration/desktop.md) at `/docs/desktop` covers the Tauri and Electron source preview. The desktop APIs require matching workspace builds. Publishing the guides leaves the website demo and its web authentication routes unchanged.
+- [Agent setup](../docs/integration/agents.md) at `/docs/agents` explains how to use the [repository skill](../skills/ghostlink-integration/SKILL.md). The docs compiler generates a Markdown index at `/llms.txt` and publishes `/skills/ghostlink-integration/SKILL.md` and `/skills/ghostlink-integration/agents/openai.yaml`.
 
-Browser coverage checks the reader at 360, 390, 768, 1280, and 1460 pixels in both themes, including axe scans, reviewed screenshots, search, navigation, exact sources, keyboard behavior, clipboard failures, and reading without JavaScript.
+See the [authoring and release workflow](../docs/website-authoring.md) for manifest entries, checked examples and verification against published archives. Docs requests do not initialize wallet controllers or authentication storage.
 
 ## Local development
 
-From the repository root, use Node 24 and pnpm 11.7.0:
+Use Node 24 and pnpm 11.7.0 from the repository root.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm build:website
+pnpm check:docs
 pnpm dev:website
 ```
 
 Open **http://127.0.0.1:3100**. Use that exact host for authentication. The standalone example remains available through `pnpm dev` on port 5173. Kasten production builds require HTTPS; use the [Kasten acceptance harness](../docs/integration/kasten.md#local-acceptance) for real extension testing. Development uses `website/.data/ghostlink.sqlite`; set `GHOSTLINK_DATABASE` to change it.
 
+To verify the site, run the following checks. Playwright starts the development server if needed.
+
 ```sh
-pnpm typecheck
+pnpm --filter ghostlink-website typecheck
+pnpm exec playwright install chromium
 pnpm test:website
-pnpm test
-pnpm test:browser
-pnpm check:package
 ```
 
 The displayed snippets are read from source and independently typechecked. A Vite plugin (`tools/highlight-examples.ts`) uses Shiki at build time to generate syntax tokens for TypeScript, Vue, TSX, and the npm commands. Vue renders the tokens as escaped text; no highlighting engine or grammars are shipped to browsers. The palette uses the site's theme variables. Vue/React snippets assume a configured provider and verification backend. Landing-page visits do not create wallet controllers or discover wallets. Controllers belong to `/demo` and are destroyed when the component unmounts.
@@ -37,7 +40,7 @@ The displayed snippets are read from source and independently typechecked. A Vit
 Use these project settings:
 
 - Framework Preset: **Nuxt**.
-- Root Directory: **website**. Enable **Include source files outside of the Root Directory in the Build Step** so the workspace packages and build tools are available.
+- Root Directory: **website**. Enable **Include source files outside of the Root Directory in the Build Step** so the build can read workspace packages, tools, `docs/`, `skills/` and linked repository files.
 - Node.js Version: **24.x**. Set `ENABLE_EXPERIMENTAL_COREPACK=1` so Vercel uses pnpm **11.7.0**, as pinned in the root `package.json` ([Vercel Corepack setup](https://vercel.com/docs/builds/configure-a-build#corepack)).
 - Install Command: `pnpm install --frozen-lockfile`.
 - Build Command: `pnpm run build`.
@@ -82,12 +85,10 @@ For a public deployment, set `GHOSTLINK_ORIGIN=https://your-exact-domain.example
 
 For a Node deployment without Docker, set `GHOSTLINK_ORIGIN` and `GHOSTLINK_DATABASE`, then run `node website/.output/server/index.mjs`; `HOST` and `PORT` control binding. Keep the entire `.output` directory together. Nuxt's compile hook emits a separate verification package with its vendor WASM so the relative loader remains intact; no verifier is served under public assets.
 
-The site links all four public npm packages and pins install commands to `0.1.0-beta.2`, verified against the registry and published archives on 2026-11-23. `app/data/release.ts` owns release metadata, package links, and install commands; update it only after checking the published release. `/docs` links the complete integration guides and documents the main client/server methods. The TypeScript, Vue, React, and Node snippets use published APIs. No deployment is performed by the build.
-
 ## Visual and container verification
 
-The four reviewed screenshot baselines cover dark/light desktop (1280px) and mobile (390px). Additional accessibility/overflow checks run at 360px and 768px. `artifacts/website/` contains full-page screenshots from the most recent run. Intentional content and contrast differences from the prototype are recorded in the reconciliation document. Fonts are self-hosted; their upstream OFL notices are retained in `public/licenses/`.
+Browser tests cover both themes, narrow and wide layouts, axe scans, keyboard navigation, search, exact Markdown sources, clipboard failures and reading without JavaScript. Review the screenshots in `artifacts/website/` against the [design reconciliation](../docs/roadmap/documentation-page-reconciliation.md). Self-hosted font notices live in `public/licenses/`.
 
 To check an already-running container, set `WEBSITE_TEST_ORIGIN` before running `pnpm test:website`. The opt-in restart test additionally requires `GHOSTLINK_TEST_CONTAINER` naming the **dedicated test container**, which it will restart. It signs in using a public fixture key and verifies the same authenticated session afterward. Never point this check at a shared or production container.
 
-For the Neon driver integration, build the website and run `GHOSTLINK_TEST_DATABASE_URL=postgresql://... pnpm test:website:neon` against an isolated test database. The runner creates and removes a temporary schema and bridges the driver's WebSocket transport to local Postgres. It covers real fixture-key signatures for both wallets, restoration, protected API access, cookie revocation, CSRF/origin checks, and network-change races. To smoke-test a deployed website, use `WEBSITE_TEST_ORIGIN=https://your-exact-domain.example pnpm test:website:neon`; this creates and revokes fixture-wallet sessions without touching real wallets.
+For the Neon driver integration, build the website and run `GHOSTLINK_TEST_DATABASE_URL=postgresql://... pnpm test:website:neon` against an isolated test database. The runner creates and removes a temporary schema and bridges the driver's WebSocket transport to local Postgres. It covers fixture-key signatures for all three wallet adapters, restoration, protected API access, cookie revocation, CSRF/origin checks and network-change races. To smoke-test a deployed website, use `WEBSITE_TEST_ORIGIN=https://your-exact-domain.example pnpm test:website:neon`. This creates and revokes fixture-wallet sessions without touching real wallets.

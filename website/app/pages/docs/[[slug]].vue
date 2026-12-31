@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Search, Sun, Moon, Menu, X } from '@lucide/vue';
-import { releaseVersion, repositoryUrl } from '../../data/release';
+import { desktopGroup, desktopSource, releaseVersion, repositoryUrl } from '../../data/release';
 import type { DocsCatalog, DocsPage } from '../../types/docs';
 
 definePageMeta({ key: route => route.path });
@@ -11,6 +11,7 @@ if (!catalog.value?.pages.some(page => page.slug === slug)) throw createError({ 
 const { data: article } = await useAsyncData(`docs-${slug}`, () => $fetch<DocsPage>(`/__docs/${slug}.json`));
 if (!article.value) throw createError({ statusCode: 404, statusMessage: 'Documentation page not found' });
 const page = computed(() => article.value!);
+const desktop = computed(() => page.value.group === desktopGroup);
 const { theme, toggleTheme, ready } = useLandingTheme();
 const mode = ref<'rendered' | 'markdown'>('rendered');
 const query = useState('docs-search', () => '');
@@ -155,7 +156,7 @@ onBeforeUnmount(() => {
             <button type="button" :aria-pressed="mode === 'rendered'" :disabled="!ready" @click="mode = 'rendered'">Rendered</button>
             <button type="button" :aria-pressed="mode === 'markdown'" :disabled="!ready" @click="mode = 'markdown'">Markdown</button>
           </div>
-          <span class="docs-version">v{{ releaseVersion }}</span>
+          <span class="docs-version">{{ desktop ? 'Source preview' : `v${releaseVersion}` }}</span>
           <button type="button" class="docs-theme" :aria-label="theme === 'dark' ? 'Use light theme' : 'Use dark theme'" :disabled="!ready" @click="toggleTheme"><Sun v-if="theme === 'dark'" :size="15" /><Moon v-else :size="15" /></button>
         </div>
       </div>
@@ -190,12 +191,13 @@ onBeforeUnmount(() => {
           <NuxtLink v-if="page.previous" :to="page.previous.path" :prefetch="false"><span>Previous</span><strong>{{ page.previous.label }}</strong></NuxtLink>
           <NuxtLink v-if="page.next" :to="page.next.path" :prefetch="false" class="docs-next"><span>Next</span><strong>{{ page.next.label }}</strong></NuxtLink>
         </nav>
-        <div class="docs-mobile-links"><a :href="sourceUrl">Edit this page</a><a :href="`/docs/${slug}.md`">Markdown source</a><NuxtLink to="/demo">Open the demo</NuxtLink></div>
+        <div class="docs-mobile-links"><a :href="sourceUrl">Edit this page</a><a :href="`/docs/${slug}.md`">Markdown source</a><a v-if="desktop" :href="desktopSource">Desktop source</a><NuxtLink v-else to="/demo">Open the demo</NuxtLink></div>
       </main>
       <aside class="docs-right" aria-label="Article resources">
         <div class="docs-toc"><h2>On this page</h2><DocsContents :headings="page.toc" :active="activeHeading" @select="selectHeading" /></div>
         <div class="docs-card"><h2>Contributing</h2><p>These pages are Markdown in the repo. Fix a typo, open a PR.</p><a :href="sourceUrl">Edit this page</a></div>
-        <div class="docs-card docs-demo-card"><h2>Try the flow</h2><p>Connect a supported wallet and try a verified application login.</p><NuxtLink to="/demo">Open the demo</NuxtLink></div>
+        <div v-if="desktop" class="docs-card docs-demo-card"><h2>Desktop source preview</h2><p>Build the native host, UI and HTTPS backend together from the same revision.</p><a :href="desktopSource">View pinned source</a></div>
+        <div v-else class="docs-card docs-demo-card"><h2>Try the flow</h2><p>Connect a supported wallet and try a verified application login.</p><NuxtLink to="/demo">Open the demo</NuxtLink></div>
       </aside>
     </div>
 

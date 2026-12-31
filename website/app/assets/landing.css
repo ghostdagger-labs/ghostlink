@@ -57,12 +57,18 @@ html,body,#__nuxt{margin:0;min-height:100%;background:#0C0D11}
 .landing section[id]{scroll-margin-top:90px}
 .skip-link{position:fixed;top:8px;left:8px;z-index:100;padding:12px;background:var(--surf);transform:translateY(-160%)}
 .skip-link:focus{transform:none}
+.landing .release-links{display:flex;align-items:center;gap:12px 18px;flex-wrap:wrap}
+.landing .release-links a{font-size:13px;gap:4px}
+@media(max-width:850px){
+ .landing header>div{gap:12px!important}
+ .landing header nav{order:3;width:100%;justify-content:space-between;gap:8px!important}
+ .landing section[id]{scroll-margin-top:110px}
+}
+@media(max-width:420px){.landing header nav a[href="/docs"]{display:none}}
 @media(max-width:600px){
  .landing main>section>div[style*="grid-template-columns"]{grid-template-columns:minmax(0,1fr)!important}
  .landing h1{font-size:44px!important;letter-spacing:-2px!important}
  .landing h2{font-size:32px!important}
- .landing header>div{gap:12px!important}
- .landing header nav{order:3;width:100%;justify-content:space-between}
  .landing main>section>div{padding-left:18px!important;padding-right:18px!important}
  .landing [style*="minmax(230px"]{grid-template-columns:minmax(0,1fr)!important}
 }

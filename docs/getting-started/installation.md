@@ -1,12 +1,14 @@
 ---
-description: "Install matching public beta packages, choose a frontend, and prepare the Node verification backend."
-updated: '2026-12-02'
+description: "Install the published web SDK and Node backend, or find the matching source build for Tauri and Electron."
+updated: '2026-12-31'
 ---
 # Installation
 
 ## Choose your frontend
 
-Install the core package and the binding for your framework. These commands pin the documented release; they do not rely on an npm dist-tag.
+For a **web app**, install the core package and your framework binding. These commands pin the published `0.1.0-beta.4` release.
+
+For **Tauri or Electron**, follow the [desktop source preview](../integration/desktop.md). Build core, server, desktop UI bindings and the native client together from [revision `19000ab`](https://github.com/ghostdagger-labs/ghostlink/tree/19000ab4d134b8866e04f883ec6c25aab8a14f1f). The npm packages below lack the desktop APIs.
 
 ```sh
 # Vue

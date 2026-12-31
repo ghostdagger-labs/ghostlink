@@ -1,6 +1,10 @@
+---
+description: "Verify exact KAS payments against an independent indexer, track reorganization risk and gate access on current server-side evidence."
+updated: '2026-12-31'
+---
 # Independent desktop payment verification v1
 
-**Phase 3 source preview.** A merchant can grant an account access after an independent Kaspa indexer shows the exact payment to a dedicated invoice address. The browser and desktop cannot request a grant. An order keeps its original [wallet report](desktop-payments-v1.md) even if the independent evidence disagrees.
+**Source preview.** In the [desktop integration](../integration/desktop.md), a merchant can grant an account access after an independent Kaspa indexer shows the exact payment to a dedicated invoice address. Only a trusted server worker can record that grant. An order keeps its original [wallet report](desktop-payments-v1.md) even if the independent evidence disagrees.
 
 [Guest checkout](desktop-guest-v1.md) uses the same independent evidence and duplicate protection. Check the guest entitlement separately. The signed-in account example below applies only to account orders.
 
@@ -15,17 +19,21 @@ Use the [hosted payment setup](desktop-payments-v1.md#configure-your-order-servi
 
 In the [server configuration](desktop-payments-v1.md#configure-your-order-service), supply these payment options. Here `resolveOrder` looks up the authenticated account's reserved invoice, and `merchantDepth` comes from trusted deployment settings.
 
+<!-- docs-check: desktop-verification-options.ts -->
 ```ts
 import { createKaspaRestSource, type DesktopPaymentConfig } from '@ghostdagger/ghostlink-server';
 
-const payments: DesktopPaymentConfig = {
-  resolveOrder,
-  verification: {
-    source: createKaspaRestSource({ origin: 'https://indexer.example', network: 'testnet-10' }),
-    requiredBlueScoreDepth: merchantDepth,
-  },
-};
-// Set desktop.payments to payments when creating the server.
+export function verifiedPayments(
+  resolveOrder: NonNullable<DesktopPaymentConfig['resolveOrder']>, merchantDepth: number,
+): DesktopPaymentConfig {
+  return {
+    resolveOrder,
+    verification: {
+      source: createKaspaRestSource({ origin: 'https://indexer.example', network: 'testnet-10' }),
+      requiredBlueScoreDepth: merchantDepth,
+    },
+  };
+}
 ```
 
 A custom `KaspaPaymentSource.inspect({ network, address, signal })` must independently validate the network, sync, complete history and output scripts. Return a current `KaspaPaymentSnapshot` with exact bigint sompi, acceptance data, block times in Unix milliseconds and the virtual selected parent blue score. Reject incomplete data and honor cancellation. Never return an empty list on an error. The verifier accepts up to 100 transactions with at most 10,000 outputs each.
@@ -46,7 +54,7 @@ A custom store must implement `DesktopVerificationStorage` alongside payment sto
 
 Run `await auth.paymentVerification!.reconcileDue()` from a trusted, supervised job. The method processes up to 20 due orders serially by default and accepts a batch size from 1 through 100. For targeted operator recovery use `reconcile(clientId, orderId)`. Neither method sends funds. Do not expose either method to a browser or native client. See the [example scheduler](../../examples/desktop/dev.ts).
 
-- Before issuing a new link, the server checks for zero history and rejects the signed-in account's own address. Any prior activity, including an outgoing spend or unaccepted transaction, disqualifies the recipient. A failed check returns HTTP 503 without creating an order.
+- Before issuing a new link, the server checks for zero history and rejects the signed-in account's own address. Any prior activity, including an outgoing spend or unaccepted transaction, disqualifies the recipient. Prior activity returns HTTP 400. An unavailable indexer returns HTTP 503. Neither result creates an order. Failed preparations count toward the [creation limit](../security/desktop-review.md#abuse-controls).
 - Only a claimed wallet handoff becomes due. A missing, forged or rejected wallet report cannot suppress a real payment. The worker checks `unknown`, `submitted` and `rejected` orders even after logout or link expiry. It never retries a wallet request.
 - The default per-inspection timeout is 10 seconds. Each completed observation schedules another check after 15 seconds, including after a grant or conflict. If a positive observation reaches 60 seconds of age, the server withholds access until refreshed. Configure `timeoutMs`, `recheckMs` and `maxAgeMs` on the server. Monitor backlog and failed jobs. Keep enough capacity for **all** claimed orders to be checked within the freshness window. This preview retains and rechecks them indefinitely.
 - Access follows the most recent committed observation within that window. Source failures recorded by the worker suspend access immediately. If the worker stops or cannot write, the freshness cutoff limits how long the previous result can be used. Treat any database error as a denial.
@@ -78,12 +86,20 @@ Only `confirming` and `confirmed` expose the independently observed `transaction
 
 Check entitlement on each protected server request. Supply the registered client ID from server configuration and bind the order to the resource requested.
 
+<!-- docs-check: desktop-account-access.ts -->
 ```ts
-const grant = await auth.getDesktopPaymentEntitlement(request, 'ghostlink-desktop', orderId);
-if (!grant) return new Response(null, { status: 403 });
-return servePurchasedItem(grant.accountId, grant.orderId);
+import type { createGhostlinkServer } from '@ghostdagger/ghostlink-server';
+
+export async function accountPurchase(
+  auth: ReturnType<typeof createGhostlinkServer>, request: Request, orderId: string,
+  serve: (accountId: string, orderId: string, idempotencyKey: string) => Promise<Response>,
+) {
+  const grant = await auth.getDesktopPaymentEntitlement(request, 'ghostlink-desktop', orderId);
+  if (!grant) return new Response(null, { status: 403, headers: { 'Cache-Control': 'no-store' } });
+  return serve(grant.accountId, grant.orderId, grant.idempotencyKey);
+}
 ```
 
-The helper verifies the native credential and checks the account, client, order, allowed network, transaction and current confirmation. A single database update records the first grant and assigns the transaction. Concurrent workers and restarts cannot grant it twice. Only the same transaction can restore access after suspension. The example [protected endpoint](../../examples/desktop/server.ts) demonstrates this read.
+The helper verifies the native credential and checks the account, client, order, allowed network, transaction and current confirmation. Apply application rate limits and set `Cache-Control: no-store` on protected responses. A single database update records the first grant and assigns the transaction. Concurrent workers and restarts cannot grant it twice. Only the same transaction can restore access after suspension. The example [protected endpoint](../../examples/desktop/server.ts) demonstrates this read.
 
 **External delivery needs its own durable deduplication.** The entitlement is repeatable. Use its stable `idempotencyKey` as a unique key in your own delivery ledger or transactional outbox, with a separate namespace per deployment. A worker result with `newlyGranted: true` is only a notification. The worker can crash after commit, and an external effect can succeed before its acknowledgment arrives. Recover from the durable grant and your delivery records. Ghostlink cannot undo an external shipment or guarantee exactly-once processing by another service.

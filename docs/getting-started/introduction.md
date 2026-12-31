@@ -1,16 +1,17 @@
 ---
-description: "Kaspa wallet login, native components, and verified application sessions. Start here to understand how the pieces fit together."
-updated: '2026-12-02'
+description: "Explore Kaspa wallet login and payments for web apps and the Tauri and Electron source preview."
+updated: '2026-12-31'
 ---
 # Introduction
 
 ## Why this exists
 
-Every wallet login needs more than a connect button: account and network checks, a message to review, signature verification, session restoration, and useful recovery when something fails. **Ghostlink brings those pieces together for Kaspa applications.**
+Ghostlink lets people use their existing Kaspa browser wallet to sign in to your app and approve payments. Your Node backend verifies a login signature and issues a revocable session. Signing in never authorizes a payment.
 
-The browser asks a wallet for approval. Your Node backend verifies the signature and issues a revocable application session. Vue and React components share the same TypeScript controller and styling.
+- **Web apps** can [install the published SDK](installation.md) for Vue, React or a custom TypeScript UI.
+- **Tauri and Electron apps** can try the [desktop source preview](../integration/desktop.md). Your app opens a hosted HTTPS page in the system browser. Users can authorize a desktop session or pay a guest order without signing in.
 
-## What you get
+## What the web SDK includes
 
 - A framework-neutral controller for connecting wallets and managing authentication.
 - Native Vue and React providers, a connect button, and a modal with review and error states.
@@ -34,8 +35,8 @@ Ghostlink does not hold funds, collect private keys, build transaction payloads,
 The default chooser contains KasWare, Kastle, and Kasten browser extensions. It does not provide a WalletConnect relay, automatic mobile pairing, or a standalone Nuxt module. See [networks and capabilities](../concepts/networks.md) for the evidence and limits of each integration.
 
 > [!NOTE]
-> These docs cover the public `0.1.0-beta.4` release. Ghostlink's original code is MIT licensed; bundled third-party assets retain their own terms. No independent security audit is claimed.
+> The four packages above are public at `0.1.0-beta.4`. The desktop APIs require a separate source build and are pending [release acceptance](../testing/desktop-acceptance.md). Ghostlink's original code is MIT licensed. Bundled third-party assets retain their own terms. No independent security audit is claimed.
 
 ## Next
 
-[Install the packages](installation.md), then choose a complete integration in the [Quickstart](quickstart.md). Wallet authors can begin with the [adapter contract](../integration/wallet-adapters.md).
+Choose a walkthrough in the [Quickstart](quickstart.md). If you use a coding assistant, see [Integrating with an agent](../integration/agents.md). Wallet authors can begin with the [adapter contract](../integration/wallet-adapters.md).

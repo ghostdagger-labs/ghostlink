@@ -1,6 +1,6 @@
 import { defineNuxtModule, addVitePlugin, addTemplate } from '@nuxt/kit';
 import { resolve } from 'node:path';
-import { compileDocs, repositoryRoot } from './docs-compiler';
+import { compileDocs, repositoryRoot, skillFiles } from './docs-compiler';
 import { docsManifest, docsPath } from './docs-manifest';
 
 export default defineNuxtModule({
@@ -19,6 +19,7 @@ export default defineNuxtModule({
     nuxt.hook('nitro:config', config => {
       config.publicAssets ??= [];
       config.publicAssets.push({ dir: resolve(output, '__docs'), baseURL: '/__docs', maxAge: 0, fallthrough: true });
+      config.publicAssets.push({ dir: resolve(output, 'agent-public'), baseURL: '/', maxAge: 0, fallthrough: true });
       if (nuxt.options.dev) {
         // Dev static middleware redirects its mount root (/docs) to /docs/.
         // Exact source handlers keep the canonical article route untouched.
@@ -37,7 +38,7 @@ export default defineNuxtModule({
     addVitePlugin({
         name: 'ghostlink-docs-watch',
         configureServer(server) {
-          const paths = docsManifest.map(page => resolve(repositoryRoot, page.source));
+          const paths = [...docsManifest.map(page => page.source), ...skillFiles].map(file => resolve(repositoryRoot, file));
           server.watcher.add(paths);
           let pending = Promise.resolve();
           server.watcher.on('change', path => {

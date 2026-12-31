@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowRight, Check, CodeXml, Palette, TriangleAlert, RotateCw } from '@lucide/vue';
+import { ArrowDownRight, ArrowRight, Check, CodeXml, Palette, TriangleAlert, RotateCw } from '@lucide/vue';
 import { snippets } from 'virtual:ghostlink-code';
 import kaswareLogo from '@ghostdagger/ghostlink-core/assets/kasware.png?url&no-inline';
 import kastenLogo from '@ghostdagger/ghostlink-core/assets/kasten.png?url&no-inline';
@@ -50,10 +50,13 @@ const preview = wallets.map(w => ({ ...w, badge: 'Extension', fg: 'var(--ink2)',
   <span style="position:absolute;inset:0;background:radial-gradient(60% 90% at 78% -10%,var(--accSoft),transparent 62%);pointer-events:none"></span>
   <div style="position:relative;max-width:1200px;margin:0 auto;padding:74px 24px 78px;display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:44px;align-items:center">
     <div style="display:flex;flex-direction:column;gap:22px;animation:fadeUp .5s ease both">
-      <span style="display:inline-flex;align-items:center;gap:8px;align-self:flex-start;padding:5px 12px;border-radius:999px;background:var(--accSoft);border:1px solid var(--accLine)">
-        <span style="width:6px;height:6px;border-radius:50%;background:var(--acc);animation:drift 2s infinite"></span>
-        <span style="font:600 11.5px 'JetBrains Mono',monospace;color:var(--acc)">Public beta · {{ releaseVersion }} on npm</span>
-      </span>
+      <div class="release-links">
+        <span style="display:inline-flex;align-items:center;gap:8px;align-self:flex-start;padding:5px 12px;border-radius:999px;background:var(--accSoft);border:1px solid var(--accLine)">
+          <span style="width:6px;height:6px;border-radius:50%;background:var(--acc);animation:drift 2s infinite"></span>
+          <span style="font:600 11.5px 'JetBrains Mono',monospace;color:var(--acc)">Public beta · {{ releaseVersion }} on npm</span>
+        </span>
+        <a href="#desktop" class="text-link">Desktop preview · Login and payments <ArrowDownRight :size="15" aria-hidden="true" /></a>
+      </div>
       <h1 style="margin:0;max-width:20ch;font-family:Sora,sans-serif;font-size:60px;line-height:1.02;letter-spacing:-3px;font-weight:600;color:var(--ink);text-wrap:balance">Kaspa wallet login for your dApp.</h1>
       <p style="margin:0;max-width:50ch;font-size:19px;line-height:1.5;color:var(--ink2);text-wrap:pretty">Give Kaspa users a familiar way in. Add wallet login with TypeScript, Vue, or React, and verify sessions on your own Node backend. Users keep their keys. You keep building.</p>
       <div style="display:flex;gap:11px;flex-wrap:wrap;align-items:center">
@@ -105,6 +108,7 @@ const preview = wallets.map(w => ({ ...w, badge: 'Extension', fg: 'var(--ink2)',
   </div>
 </section>
 
+<DesktopPreview />
 <PackageCatalog />
 
 <section id="how" style="border-bottom:1px solid var(--line)">
@@ -222,7 +226,8 @@ const preview = wallets.map(w => ({ ...w, badge: 'Extension', fg: 'var(--ink2)',
         </div>
       </template>
     </div>
-    <p class="support-note">Login has been tested with KasWare, Kastle and Kasten. Kasten 0.3.0 passed funded Testnet 10 payment checks and is awaiting Google review. Operation and network support vary by wallet; Mainnet payments remain unverified. <a :href="`${repositoryUrl}/blob/main/docs/testing/compatibility-v1.json`">See the compatibility record →</a></p>
+    <p class="support-note">Web login has been tested with KasWare, Kastle and Kasten. Kasten 0.3.0 passed funded Testnet 10 payment checks and is awaiting Google review. Operation and network support vary by wallet. Mainnet payments remain unverified. <a :href="`${repositoryUrl}/blob/main/docs/testing/compatibility-v1.json`">See the compatibility record →</a></p>
+    <p class="support-note">The desktop preview has separate wallet checks. Kasten 0.3.0 was tested for Testnet 10 login and payment rejection with an unfunded wallet. <NuxtLink to="/docs/desktop-wallets">Check desktop compatibility →</NuxtLink></p>
   </div>
 </section>
 
@@ -305,7 +310,7 @@ const preview = wallets.map(w => ({ ...w, badge: 'Extension', fg: 'var(--ink2)',
   <div style="max-width:1200px;margin:0 auto;padding:64px 24px;display:flex;align-items:center;justify-content:space-between;gap:28px;flex-wrap:wrap">
     <div style="min-width:260px">
       <h2 style="margin:0 0 8px;max-width:22ch;font-family:Sora,sans-serif;font-size:32px;line-height:1.12;letter-spacing:-1.3px;font-weight:600;color:var(--ink);text-wrap:balance">Make wallet login your next commit.</h2>
-      <p style="margin:0;max-width:44ch;font-size:14.5px;line-height:1.55;color:var(--ink2)">The packages are on npm. The guides cover the full flow. Pick your framework and start building.</p>
+      <p style="margin:0;max-width:44ch;font-size:14.5px;line-height:1.55;color:var(--ink2)">The web packages are on npm. The guides cover the full flow. Pick your framework and start building.</p>
     </div>
     <div style="display:flex;gap:11px;flex-wrap:wrap">
       <NuxtLink to="/docs" style="height:48px;padding:0 20px;border-radius:13px;background:var(--acc);color:var(--accInk);font:700 14.5px Figtree;display:flex;align-items:center;gap:11px" data-hover="lp-hover-11">Start building <ArrowRight :size="16" aria-hidden="true" /></NuxtLink>

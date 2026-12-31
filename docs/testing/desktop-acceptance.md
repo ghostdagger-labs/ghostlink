@@ -1,6 +1,24 @@
+---
+description: "Reproduce the desktop CI and packaging checks, review platform evidence and identify the remaining requirements for distribution."
+updated: '2026-12-31'
+---
 # Desktop acceptance and distribution
 
-**Production release is blocked.** Automated runs check the examples. A supported combination requires evidence for a specific signed app, OS, architecture, WebView, external browser, wallet version and network, plus independent security review. See the [security review](../security/desktop-review.md) and [wallet eligibility rules](../protocol/desktop-wallets.md).
+**Source preview. Production release is blocked.** The [desktop integration guide](../integration/desktop.md) explains how to run the examples. A supported combination requires evidence for a specific signed app, OS, architecture, WebView, external browser, wallet version and network, plus independent security review. See the [security review](../security/desktop-review.md) and [wallet eligibility rules](../protocol/desktop-wallets.md).
+
+## Recorded CI results
+
+On 2026-12-31 UTC, [Desktop preview run 53049851690](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53049851690) passed on [revision `19000ab4d134b8866e04f883ec6c25aab8a14f1f`](https://github.com/ghostdagger-labs/ghostlink/commit/19000ab4d134b8866e04f883ec6c25aab8a14f1f). The [dependency audit](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53049851690/job/164269282995) passed with the documented [dependency findings](../security/desktop-review.md#dependency-review).
+
+| Hosted runner | Disposable credential probe | Tauri output | Electron check |
+| --- | --- | --- | --- |
+| [macOS 15, ARM64](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53049851690/job/164269283178) | Keychain passed | App bundle built | Packaged launch passed |
+| [Windows Server 2025, x64](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53049851690/job/164269283369) | Credential Manager passed | NSIS installer built | Packaged launch passed |
+| [Ubuntu 24.04, x64](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53049851690/job/164269283271) | Temporary Secret Service passed | Debian package built | Packaged launch under Xvfb passed |
+
+All three jobs also ran the hosted flows with simulated wallets, Tauri permission checks and the Electron bridge tests. The packaged Electron check used configuration-only IPC. [SDK verification](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53049851666) and the [Postgres and Vercel example workflow](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53049851720) passed on the same revision. The latter covered Postgres 16 and 18.
+
+These jobs exercised temporary credentials on the runners. They did not install signed products, test a user's clipboard or approve a real payment. The separate [Kasten extension walkthrough](../../examples/desktop/README.md#build-and-test) uses an unfunded wallet and rejects the send. Record the [interactive checks](#acceptance-record-for-each-proposed-combination) separately for each proposed release.
 
 ## Reproduce the checks
 
@@ -16,12 +34,13 @@ pnpm audit:desktop
 pnpm build:desktop
 pnpm test:desktop
 cargo test --locked --manifest-path examples/desktop/src-tauri/Cargo.toml
+npm --prefix examples/electron run build
 npm --prefix examples/electron test
 npm --prefix examples/electron run smoke
 pnpm check:desktop:distribution
 ```
 
-Ubuntu 24.04 restricts [Chromium's sandbox namespaces](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md). The hosted runner loads AppArmor profiles for the two Electron executable paths on that disposable VM. For a distributed Linux app, arrange sandbox support for the protected installation path. Keep the Chromium sandbox enabled.
+On headless Linux, prefix the final two commands with `xvfb-run -a`. Ubuntu 24.04 restricts [Chromium's sandbox namespaces](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md). The hosted runner loads AppArmor profiles for the two Electron executable paths on that disposable VM. For a distributed Linux app, arrange sandbox support for the protected installation path. Keep the Chromium sandbox enabled.
 
 The default tests use in-memory credentials and simulated wallets and clipboard. On a disposable OS account with an unlocked store, explicitly opt in to the following probe. It creates a random test entry, reads it through a fresh handle, updates it to pending revocation, deletes it and verifies absence. A hard interruption can leave the disposable entry behind.
 
@@ -37,7 +56,7 @@ The [rehearsal](../../tools/desktop-preview.mjs) builds for the current OS with 
 
 - Tauri builds a macOS app, Windows NSIS installer or Linux Debian package. The check records the app executable or installer digest. It does not install the bundle.
 - [Electron packaging](../../examples/electron/package-preview.mjs) checks the ASAR file list, verifies the separately packaged release helper against its archived digest, sets and reads back [Electron fuses](https://www.electronjs.org/docs/latest/tutorial/fuses), and starts a hidden window with a temporary profile. Only the configuration command is allowed. The renderer and preload must retrieve the expected origin and network from the helper. [Embedded ASAR integrity](https://www.electronjs.org/docs/latest/tutorial/asar-integrity) is enabled on macOS and Windows. Linux requires protection of the entire installation by the distribution channel.
-- The workflow uses hosted macOS 15, Windows Server 2025 and Ubuntu 24.04 runners. A passing runner does not establish a consumer OS support claim. Verify the actual run and revision before recording a pass.
+- The workflow retains the three `preview.json` reports for 14 days. Save the reports alongside the revision and job URLs when collecting release evidence. A passing runner does not establish a consumer OS support claim.
 
 ## Acceptance record for each proposed combination
 

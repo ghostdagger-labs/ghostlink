@@ -6,7 +6,7 @@ withDefaults(defineProps<{ showInstall?: boolean }>(), { showInstall: true });
 <template>
   <section id="packages" class="package-section" aria-labelledby="packages-heading">
     <div class="section-inner">
-      <span class="eyebrow">Available on npm · {{ releaseVersion }}</span>
+      <span class="eyebrow">Web SDK · Available on npm · {{ releaseVersion }}</span>
       <h2 id="packages-heading">Pick your framework. Keep your stack.</h2>
       <p class="section-intro">Start with core, add the UI for your framework, and run verification on your backend. Four packages, one wallet login flow.</p>
       <div class="package-grid">

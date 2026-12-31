@@ -14,8 +14,8 @@ import { visit, SKIP } from 'unist-util-visit';
 import { createHighlighter, type BundledLanguage } from 'shiki';
 import type { Root as MdRoot, Heading, Code } from 'mdast';
 import type { Root as HtmlRoot, Element, ElementContent } from 'hast';
-import { docsManifest, docsPath, validateManifest } from './docs-manifest';
-import { repositoryUrl, releaseVersion } from '../app/data/release';
+import { desktopSources, docsManifest, docsPath, validateManifest } from './docs-manifest';
+import { desktopRevision, desktopSource, repositoryUrl, releaseVersion } from '../app/data/release';
 import type { DocsCatalog, DocsPage } from '../app/types/docs';
 
 export const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -28,9 +28,36 @@ export const headingIds = (tree: MdRoot) => {
   return headings;
 };
 const sourceRoutes = new Map<string, string>(docsManifest.map(page => [page.source, docsPath(page.slug)]));
-const repositoryLink = (path: string, hash = '') => `${repositoryUrl}/blob/main/${path.split('/').map(encodeURIComponent).join('/')}${hash}`;
+export const skillFiles = ['skills/ghostlink-integration/SKILL.md', 'skills/ghostlink-integration/agents/openai.yaml'];
+
+const site = 'https://www.ghostlinksdk.com';
+function agentIndex({ pages }: DocsCatalog) {
+  const lines = [
+    '# Ghostlink',
+    '',
+    `> Kaspa wallet integration. Web packages are on npm at ${releaseVersion}. The [desktop source preview](${desktopSource}) requires a hosted HTTPS service and matching native, core and server code. Never mix it with the published beta.`,
+    '',
+    '## Coding agents',
+    '',
+    `- [Ghostlink integration skill](${site}/${skillFiles[0]})`,
+    `- [Skill metadata](${site}/${skillFiles[1]})`,
+    '',
+    'The guides below are exact Markdown sources. Resolve relative links from the listed repository paths.',
+  ];
+  let group = '';
+  for (const page of pages) {
+    if (page.group !== group) {
+      group = page.group;
+      lines.push('', `## ${group}`, '');
+    }
+    lines.push(`- [${page.title}](${site}/docs/${page.slug}.md) — ${page.description} (${page.source})`);
+  }
+  return lines.join('\n') + '\n';
+}
 
 export async function resolveDocLink(url: string, source: string, anchors: Map<string, Set<string>>, image = false): Promise<string> {
+  // Keep links to the generated index on the same origin in local and preview builds.
+  if (url === `${site}/llms.txt`) return '/llms.txt';
   if (/^(https?:|mailto:)/i.test(url)) return url;
   if (/^(?:[a-z][\w+.-]*:|\/\/)/i.test(url)) throw new Error(`${source}: unsafe link ${url}`);
   const [target = '', fragment = ''] = url.split('#');
@@ -50,7 +77,10 @@ export async function resolveDocLink(url: string, source: string, anchors: Map<s
     if (fragment && !anchors.get(path)?.has(decodeURIComponent(fragment))) throw new Error(`${source}: missing anchor ${url}`);
     return target ? `${route}${hash}` : hash || route;
   }
-  return image ? `https://raw.githubusercontent.com/ghostdagger-labs/ghostlink/main/${path.split('/').map(encodeURIComponent).join('/')}` : repositoryLink(path, hash);
+  if (!image && skillFiles.includes(path)) return `/${path}${hash}`;
+  const revision = desktopSources.has(source) || /^(examples\/(desktop|electron)|packages\/ghostlink-desktop|crates\/ghostlink-desktop)\//.test(path) ? desktopRevision : 'main';
+  const encoded = path.split('/').map(encodeURIComponent).join('/');
+  return image ? `https://raw.githubusercontent.com/ghostdagger-labs/ghostlink/${revision}/${encoded}` : `${repositoryUrl}/blob/${revision}/${encoded}${hash}`;
 }
 
 let highlighter: ReturnType<typeof createHighlighter> | undefined;
@@ -198,7 +228,14 @@ export async function compileDocs(output?: string) {
     page.previous = neighbor(i - 1); page.next = neighbor(i + 1);
   });
   const catalog: DocsCatalog = { pages: pages.map(({ html, raw, toc, bytes, previous, next, ...meta }) => meta) };
+  const index = agentIndex(catalog);
   if (output) {
+    const assets = resolve(output, 'agent-public');
+    for (const file of skillFiles) {
+      await mkdir(resolve(assets, dirname(file)), { recursive: true });
+      await writeFile(resolve(assets, file), await readFile(resolve(repositoryRoot, file)));
+    }
+    await writeFile(resolve(assets, 'llms.txt'), index);
     await mkdir(resolve(output, '__docs'), { recursive: true });
     await mkdir(resolve(output, 'docs'), { recursive: true });
     // A removed manifest entry must not survive as a stale public artifact.
@@ -217,5 +254,5 @@ export async function compileDocs(output?: string) {
       writeFile(resolve(output, `docs/${page.slug}.md`), page.raw),
     ]));
   }
-  return { pages, catalog, search, examples, symbols, releaseVersion };
+  return { pages, catalog, search, index, examples, symbols, releaseVersion };
 }

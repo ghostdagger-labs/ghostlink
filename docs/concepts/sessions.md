@@ -1,6 +1,6 @@
 ---
 description: "Understand the distinction between a connected wallet, a signed message, and an authenticated application session."
-updated: '2026-11-23'
+updated: '2026-12-31'
 ---
 # Authentication and sessions
 
@@ -31,7 +31,7 @@ Never authorize from a wallet's address, a successful signature call, or localSt
 | `expiresAt` | Absolute expiration, ISO 8601 UTC |
 | `idleExpiresAt` | Last-known idle expiration; protected reads can extend activity |
 
-The browser receives metadata, not a session bearer token. Opaque cookie tokens are hashed in server storage.
+Browser JavaScript receives session metadata. The browser sends the HttpOnly cookie to the server, which stores a hash of the opaque token.
 
 ## Readiness and restoration
 
@@ -47,6 +47,12 @@ The default challenge lifetime is five minutes. Sessions default to 24 hours abs
 
 > [!WARNING]
 > Closing a wallet prompt cannot undo a submitted transfer. Closing the Ghostlink dialog invalidates pending local work but cannot force an extension's own prompt to close.
+
+## Desktop sessions
+
+The [desktop source preview](../integration/desktop.md) requires a fresh wallet signature in the system browser and separate consent for the desktop app, even if the user is already signed in on the website. The browser returns a single-use code over loopback. The Rust host exchanges it using PKCE and stores the resulting credential in the OS credential store. The local UI receives session metadata.
+
+Use `auth.getDesktopSession(request, expectedClientId)` on native API routes. Website logout leaves the desktop session active. Offer a separate desktop sign-out action using `client.logout()`. See the [desktop authorization protocol](../protocol/desktop-authorization-v1.md) for expiry, cancellation and offline revocation.
 
 ## Security boundaries
 
