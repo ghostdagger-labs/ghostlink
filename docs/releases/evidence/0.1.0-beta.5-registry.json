@@ -1,0 +1,73 @@
+{
+  "verifiedAt": "2026-12-31T23:47:53.257Z",
+  "packages": [
+    {
+      "name": "@ghostdagger/ghostlink-core",
+      "version": "0.1.0-beta.5",
+      "sha256": "43f50839e729e87133d0032d1c6ba1fc72bc286e8aa7d05d82024ee13807b8b0",
+      "integrity": "sha512-bolNwUtGMyMVlD25piR48BwYtwBuAYNPxuS5Jx2elc28OYicMKeIeG+EtfPPRCpJ3bCYY1I7x3jXY8TzoICu9Q==",
+      "tags": {
+        "latest": "0.1.0-beta.5",
+        "candidate": "0.1.0-beta.5",
+        "beta": "0.1.0-beta.5"
+      },
+      "attestedPublisher": "github",
+      "source": "4d3180405419b2b4b3733d3ee0d99bb2667e37b7",
+      "invocation": "https://github.com/ghostdagger-labs/ghostlink/actions/runs/53055823214/attempts/1",
+      "archiveIdenticalToApproved": true,
+      "npmPublishSignatureVerified": true,
+      "githubProvenanceVerified": true
+    },
+    {
+      "name": "@ghostdagger/ghostlink-server",
+      "version": "0.1.0-beta.5",
+      "sha256": "637e920cc5f35ff6b78ce384331f6eb949c970bf77d3bd0f8a3552a4ad654cbf",
+      "integrity": "sha512-d1FUug5mxyQblbd20CmQa0KgVLUUkJC4gRK/OEBz0jEj3Ys6fjkIPsdKQZLZ6VcI3NtoXw6GOeTuanUIvUvQuw==",
+      "tags": {
+        "latest": "0.1.0-beta.5",
+        "beta": "0.1.0-beta.5",
+        "candidate": "0.1.0-beta.5"
+      },
+      "attestedPublisher": "github",
+      "source": "4d3180405419b2b4b3733d3ee0d99bb2667e37b7",
+      "invocation": "https://github.com/ghostdagger-labs/ghostlink/actions/runs/53055823214/attempts/1",
+      "archiveIdenticalToApproved": true,
+      "npmPublishSignatureVerified": true,
+      "githubProvenanceVerified": true
+    },
+    {
+      "name": "@ghostdagger/ghostlink-react",
+      "version": "0.1.0-beta.5",
+      "sha256": "ed0d1b221b0ba64ac3a4b98f3a4fdd3fee205bdf20c9b72b0a2c114a2cd0bb4d",
+      "integrity": "sha512-e4+8F2FR8DqYMg+8fszJQXpBTsjgFCMNlPgwQkmSwHKYuD0nn6FIyR85VrCCrmFnAARVAGt5uAZ+TuPSTrqzSg==",
+      "tags": {
+        "latest": "0.1.0-beta.5",
+        "candidate": "0.1.0-beta.5",
+        "beta": "0.1.0-beta.5"
+      },
+      "attestedPublisher": "github",
+      "source": "4d3180405419b2b4b3733d3ee0d99bb2667e37b7",
+      "invocation": "https://github.com/ghostdagger-labs/ghostlink/actions/runs/53055823214/attempts/1",
+      "archiveIdenticalToApproved": true,
+      "npmPublishSignatureVerified": true,
+      "githubProvenanceVerified": true
+    },
+    {
+      "name": "@ghostdagger/ghostlink-vue",
+      "version": "0.1.0-beta.5",
+      "sha256": "57813960098cc06b7b19ef77241d4cdd3ed24013b395a525add60e228875da47",
+      "integrity": "sha512-QB7Q5mxJtCGIqJ3BgFHC/rw7H+5QTXcMSweGUYzoquJfdsFohyWAz3HLhnyn1coxOJyYX9Q9gFlavRJEYUguLA==",
+      "tags": {
+        "latest": "0.1.0-beta.5",
+        "candidate": "0.1.0-beta.5",
+        "beta": "0.1.0-beta.5"
+      },
+      "attestedPublisher": "github",
+      "source": "4d3180405419b2b4b3733d3ee0d99bb2667e37b7",
+      "invocation": "https://github.com/ghostdagger-labs/ghostlink/actions/runs/53055823214/attempts/1",
+      "archiveIdenticalToApproved": true,
+      "npmPublishSignatureVerified": true,
+      "githubProvenanceVerified": true
+    }
+  ]
+}
