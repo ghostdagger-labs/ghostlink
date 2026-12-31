@@ -39,7 +39,7 @@ const selected = ref<(typeof flows)[number]>(flows[0]);
         <span class="eyebrow">Desktop SDK · Source preview</span>
         <h2 id="desktop-heading">Bring browser wallets to Tauri and Electron.</h2>
         <p class="section-intro">Let users sign in or check out as guests with their browser wallet. Signing in never authorizes spending. Each KAS payment needs its own approval. Your server can <NuxtLink to="/docs/desktop-verification">verify the payment on chain</NuxtLink> before delivery.</p>
-        <p class="requirements">Build from source and connect your own HTTPS backend. The desktop preview is separate from the npm beta.</p>
+        <p class="requirements">The npm beta includes browser and server support. Build the native preview from source and connect your own HTTPS backend.</p>
         <div class="desktop-links">
           <NuxtLink class="text-link desktop-start" to="/docs/desktop">Desktop setup <ArrowRight :size="16" aria-hidden="true" /></NuxtLink>
           <NuxtLink class="text-link" to="/docs/agents">Guide for AI coding agents <ArrowRight :size="14" aria-hidden="true" /></NuxtLink>

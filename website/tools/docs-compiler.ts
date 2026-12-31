@@ -35,7 +35,7 @@ function agentIndex({ pages }: DocsCatalog) {
   const lines = [
     '# Ghostlink',
     '',
-    `> Kaspa wallet integration. Web packages are on npm at ${releaseVersion}. The [desktop source preview](${desktopSource}) requires a hosted HTTPS service and matching native, core and server code. Never mix it with the published beta.`,
+    `> Kaspa wallet integration. Web packages are on npm at ${releaseVersion}. The [desktop source preview](${desktopSource}) requires a hosted HTTPS service. Core and Server include the hosted APIs. The matching native host and desktop UI bridge require source builds.`,
     '',
     '## Coding agents',
     '',

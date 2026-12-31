@@ -4,7 +4,7 @@ Use KasWare, Kastle or Kasten to sign in to a Kaspa app or approve a KAS payment
 
 | Building for | Start here | What you need |
 | --- | --- | --- |
-| Web · [published `0.1.0-beta.4`](docs/releases/0.1.0-beta.4-publication.md) | [Vue](docs/integration/vue.md), [React](docs/integration/react.md) or [headless TypeScript](docs/integration/typescript.md) | Matching `@ghostdagger` npm packages and a Node 24 backend |
+| Web · [`0.1.0-beta.5` prerelease](docs/releases/0.1.0-beta.5.md) | [Vue](docs/integration/vue.md), [React](docs/integration/react.md) or [headless TypeScript](docs/integration/typescript.md) | Matching `@ghostdagger` packages and a Node 24 backend |
 | Desktop · source preview | [Desktop integration](docs/integration/desktop.md) with [Tauri v2](examples/desktop/README.md) or [Electron](examples/electron/README.md) | A Rust host, your HTTPS service and a wallet in the user's browser |
 
 Using a coding agent? Follow the [agent setup guide](docs/integration/agents.md) or review the [Ghostlink integration skill](skills/ghostlink-integration/SKILL.md) to give it the right package versions, examples and checks for your app.
@@ -13,7 +13,9 @@ Using a coding agent? Follow the [agent setup guide](docs/integration/agents.md)
 
 Users can [sign in](docs/protocol/desktop-authorization-v1.md) through the system browser, then return to the app with a revocable session. The native host keeps credentials out of the UI. For purchases, offer [account orders](docs/protocol/desktop-payments-v1.md) or [guest checkout](docs/protocol/desktop-guest-v1.md) without login. The merchant sets the recipient and amount. Enable [independent verification](docs/protocol/desktop-verification-v1.md) before granting access to a purchase. Wallet transaction IDs alone are insufficient.
 
-Build all desktop components together from [revision `19000ab`](https://github.com/ghostdagger-labs/ghostlink/tree/19000ab4d134b8866e04f883ec6c25aab8a14f1f). The published web packages lack the desktop APIs. Start with the [unfunded Testnet 10 walkthrough](docs/integration/desktop.md#run-a-testnet-10-sign-in) and check [wallet eligibility](docs/protocol/desktop-wallets.md). The [five-phase roadmap](docs/roadmap/desktop.md) records implementation progress. Production distribution remains [blocked pending acceptance and security review](docs/testing/desktop-acceptance.md).
+The `0.1.0-beta.5` prerelease adds browser handoff helpers in Core and hosted desktop APIs in Server. The [published `0.1.0-beta.4` packages](docs/releases/0.1.0-beta.4-publication.md) lack these APIs. The TypeScript desktop bridge, Rust client and host examples remain source-only.
+
+For the [unfunded Testnet 10 walkthrough](docs/integration/desktop.md#run-a-testnet-10-sign-in), build every component from [tested revision `19000ab`](https://github.com/ghostdagger-labs/ghostlink/tree/19000ab4d134b8866e04f883ec6c25aab8a14f1f). Check [wallet eligibility](docs/protocol/desktop-wallets.md) and the [desktop roadmap](docs/roadmap/desktop.md). Production distribution remains [blocked pending acceptance and security review](docs/testing/desktop-acceptance.md).
 
 ## Integration guides
 
@@ -45,7 +47,7 @@ To serve the production build locally with the same Node process, use `pnpm --fi
 
 ## Minimal Vue setup
 
-Install `@ghostdagger/ghostlink-core@0.1.0-beta.4` and `@ghostdagger/ghostlink-vue@0.1.0-beta.4`, alongside Vue 3.5+. Set up the server below first.
+Use Vue 3.5+ with `@ghostdagger/ghostlink-core@0.1.0-beta.5`, `@ghostdagger/ghostlink-vue@0.1.0-beta.5` and `@ghostdagger/ghostlink-server@0.1.0-beta.5`. Follow the [prerelease installation instructions](docs/getting-started/installation.md) and set up the server below first.
 
 ```ts
 import { createApp } from 'vue';

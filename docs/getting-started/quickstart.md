@@ -25,7 +25,7 @@ Follow the [desktop guide](../integration/desktop.md) to build the matching work
 
 For a **web app**, configure the browser and backend together. The Vue and React walkthroughs include complete applications tested against the web packages.
 
-1. Install matching `0.1.0-beta.4` packages and import the core stylesheet.
+1. Follow [Installation](installation.md) for matching `0.1.0-beta.5` prerelease packages and import the core stylesheet.
 2. Choose the public origin, including scheme and port. Use the same origin in the browser and server.
 3. Mount the server's authentication endpoints at `/auth/ghostlink`.
 4. Select an allowed network on both client and server. KasWare supports Testnet 11; Kastle is guarded to mainnet and Testnet 10.

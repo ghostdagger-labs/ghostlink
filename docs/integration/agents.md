@@ -11,7 +11,7 @@ Use the [Ghostlink integration skill](../../skills/ghostlink-integration/SKILL.m
 - **Project skill.** For tools that read `.agents/skills`, save [SKILL.md](../../skills/ghostlink-integration/SKILL.md) as `.agents/skills/ghostlink-integration/SKILL.md` in your project. Optionally save [openai.yaml](../../skills/ghostlink-integration/agents/openai.yaml) as `.agents/skills/ghostlink-integration/agents/openai.yaml`. If your Ghostlink checkout includes `skills/ghostlink-integration/`, you can copy that whole folder into `.agents/skills/`.
 - **Chat or editor context.** Attach the skill file or paste its contents. Share the [Markdown guide index](https://www.ghostlinksdk.com/llms.txt) and the relevant guide. If your tool cannot open links, attach those guides too.
 
-Ask the agent to inspect your lockfile, installed declarations and existing routes before editing. [Web integrations](../getting-started/installation.md) use the published npm packages. [Tauri and Electron](desktop.md) require the pinned source preview and a hosted HTTPS service. The npm beta and source checkout can have identical version strings and different APIs.
+Ask the agent to inspect your lockfile, installed declarations and existing routes before editing. [Web integrations](../getting-started/installation.md) target matching `0.1.0-beta.5` prerelease packages. Core and Server add hosted desktop APIs that the published `0.1.0-beta.4` packages lack. For [Tauri and Electron](desktop.md), use the pinned source checkout for the private UI bridge, Rust client, host examples and matching HTTPS service.
 
 ## Example prompts
 
@@ -31,8 +31,8 @@ Test denial, reload, an unreachable API and sign-out with fixtures.
 
 ```text
 Use $ghostlink-integration to add guest checkout for one track in
-my Electron app and Node 24 API. We use the published Ghostlink beta.
-Identify which components need the desktop source preview first.
+my Electron app and Node 24 API. We use Ghostlink 0.1.0-beta.4 from npm.
+Identify the hosted API upgrade and the private desktop components first.
 Keep the guest credential in native code. Review the order in the
 system browser and require wallet approval. Gate playback on fresh
 server verification for that track. Simulate a closed wallet tab,

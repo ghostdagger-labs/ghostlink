@@ -35,13 +35,13 @@ test('prepared release packages, working examples, keyboard access and guide lin
   }
   await expect(page.locator('main')).not.toContainText(/coming soon/i);
   for (const name of ['core', 'vue', 'react', 'server']) {
-    await expect(page.getByRole('link', { name: `View on npm: ghostlink-${name}`, exact: true })).toHaveAttribute('href', `https://www.npmjs.com/package/@ghostdagger/ghostlink-${name}/v/0.1.0-beta.4`);
+    await expect(page.getByRole('link', { name: `View on npm: ghostlink-${name}`, exact: true })).toHaveAttribute('href', `https://www.npmjs.com/package/@ghostdagger/ghostlink-${name}/v/0.1.0-beta.5`);
   }
   for (const name of ['Vue', 'React', 'TypeScript']) {
     await page.getByRole('group', { name: 'Choose your framework' }).getByRole('button', { name, exact: true }).click();
-    const expected = `npm install @ghostdagger/ghostlink-core@0.1.0-beta.4${name === 'TypeScript' ? '' : ` @ghostdagger/ghostlink-${name.toLowerCase()}@0.1.0-beta.4`}`;
+    const expected = `npm install @ghostdagger/ghostlink-core@0.1.0-beta.5${name === 'TypeScript' ? '' : ` @ghostdagger/ghostlink-${name.toLowerCase()}@0.1.0-beta.5`}`;
     await expect(page.getByLabel('Frontend install command')).toHaveText(expected);
-    await expect(page.getByLabel('Backend install command')).toHaveText('npm install @ghostdagger/ghostlink-server@0.1.0-beta.4');
+    await expect(page.getByLabel('Backend install command')).toHaveText('npm install @ghostdagger/ghostlink-server@0.1.0-beta.5');
   }
   const wallets = page.locator('#wallets');
   await expect(wallets.getByText('Supported', { exact: true })).toHaveCount(2);
@@ -90,9 +90,11 @@ test('desktop walkthrough explains separate approvals without starting wallet re
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'Explore the packages' })).toHaveAttribute('href', '#packages');
   await expect(page.getByRole('link', { name: 'Desktop preview · Login and payments' })).toHaveAttribute('href', '#desktop');
+  // Wait for the interactive walkthrough before navigating. Nuxt can reset a fragment during hydration.
+  const preview = page.locator('#desktop');
+  await expect(preview.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled();
   await page.getByRole('navigation').getByRole('link', { name: 'Desktop', exact: true }).click();
   await expect(page).toHaveURL(/#desktop$/);
-  const preview = page.locator('#desktop');
   await expect(preview).toContainText('Signing in never authorizes spending');
   await expect(preview).toContainText('HTTPS backend');
   await expect(preview.getByRole('link', { name: 'verify the payment on chain' })).toHaveAttribute('href', '/docs/desktop-verification');

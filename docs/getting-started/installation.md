@@ -1,34 +1,34 @@
 ---
-description: "Install the published web SDK and Node backend, or find the matching source build for Tauri and Electron."
+description: "Pin matching Ghostlink web and Node packages or build the full Tauri and Electron preview from source."
 updated: '2026-12-31'
 ---
 # Installation
 
 ## Choose your frontend
 
-For a **web app**, install the core package and your framework binding. These commands pin the published `0.1.0-beta.4` release.
+For a **web app**, use matching versions of Core, Server and your framework binding. The commands below pin the `0.1.0-beta.5` prerelease.
 
-For **Tauri or Electron**, follow the [desktop source preview](../integration/desktop.md). Build core, server, desktop UI bindings and the native client together from [revision `19000ab`](https://github.com/ghostdagger-labs/ghostlink/tree/19000ab4d134b8866e04f883ec6c25aab8a14f1f). The npm packages below lack the desktop APIs.
+For **Tauri or Electron**, follow the [desktop source preview](../integration/desktop.md). This prerelease adds Core's browser handoff helpers and Server's desktop APIs. The published `0.1.0-beta.4` packages lack these exports. The private desktop UI bridge, Rust client and host examples still require source. Build the entire walkthrough from [revision `19000ab`](https://github.com/ghostdagger-labs/ghostlink/tree/19000ab4d134b8866e04f883ec6c25aab8a14f1f).
 
 ```sh
 # Vue
-npm install @ghostdagger/ghostlink-core@0.1.0-beta.4 @ghostdagger/ghostlink-vue@0.1.0-beta.4
+npm install --save-exact @ghostdagger/ghostlink-core@0.1.0-beta.5 @ghostdagger/ghostlink-vue@0.1.0-beta.5
 
 # React
-npm install @ghostdagger/ghostlink-core@0.1.0-beta.4 @ghostdagger/ghostlink-react@0.1.0-beta.4
+npm install --save-exact @ghostdagger/ghostlink-core@0.1.0-beta.5 @ghostdagger/ghostlink-react@0.1.0-beta.5
 
 # Headless TypeScript
-npm install @ghostdagger/ghostlink-core@0.1.0-beta.4
+npm install --save-exact @ghostdagger/ghostlink-core@0.1.0-beta.5
 ```
 
 Nuxt applications use the Vue binding. There is no `@ghostlink/nuxt` package or module.
 
 ## Install the backend
 
-Run this in your server project, or in the same project when your framework has server routes:
+Run this in your server project or in the same project when your framework has server routes.
 
 ```sh
-npm install @ghostdagger/ghostlink-server@0.1.0-beta.4
+npm install --save-exact @ghostdagger/ghostlink-server@0.1.0-beta.5
 
 # Only when using Postgres: choose one driver
 npm install pg

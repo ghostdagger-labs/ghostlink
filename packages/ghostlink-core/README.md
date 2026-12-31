@@ -2,6 +2,8 @@
 
 Framework-neutral Kaspa wallet login controller, compatibility adapters, authentication client and shared presentation assets.
 
+For [hosted desktop flows](https://www.ghostlinksdk.com/docs/desktop), run Core on your HTTPS approval page in the system browser. Choose `openDesktopAuthorization()`, `openDesktopPayment()` or `openDesktopGuestPayment()` for the incoming request. Check `desktopWalletEligibility` before prompting. Each transfer needs a separate wallet approval and server verification before delivery. The native host and UI bridge remain source-only.
+
 Snapshots are read-only in TypeScript, including session/account data, errors, wallet descriptors, and capability arrays. Change state through client methods; copy values into your own objects when you need editable application state. Configuration and custom transport records remain ordinary editable inputs. Public declarations include editor hover guidance for defaults, units, lifecycle ownership, and operation side effects.
 
 ```ts
@@ -12,7 +14,7 @@ const client = createGhostlink({
   auth: { baseUrl: '/auth/ghostlink' },
 });
 const release = client.attach(); // Browser lifecycle; framework providers do this for you.
-const unsubscribe = client.subscribe(() => console.log(client.getSnapshot()));
+const unsubscribe = client.subscribe(() => { /* render client.getSnapshot() in your UI */ });
 await client.restoreSession(); // Wait for the shared initialization before deciding whether to log in.
 await client.connect('kasware');
 const session = await client.authenticate(); // Verified readonly session.
@@ -38,4 +40,4 @@ For UI-driven flows, register `const unsubscribe = client.onAuthenticated(sessio
 
 Pre-release. Ghostlink's original code is MIT licensed. Wallet assets and local fonts retain their upstream licenses and provenance; see [third-party notices](https://github.com/ghostdagger-labs/ghostlink/blob/main/THIRD_PARTY_NOTICES.md). See the repository's versioned compatibility record and security/profile documentation before deployment.
 
-Beta acceptance status: live protected-API and real testnet transaction checks are deferred. Transaction APIs remain enabled; automated fixtures do not constitute real-wallet certification. See the [compatibility record](https://github.com/ghostdagger-labs/ghostlink/blob/main/docs/testing/compatibility-v1.json).
+The [funded Kasten Testnet 10 checks](https://www.ghostlinksdk.com/docs/kasten) cover web payments. The [desktop preview](https://www.ghostlinksdk.com/docs/desktop-acceptance) still requires funded settlement tests, real platform acceptance and independent review. See the [compatibility record](https://github.com/ghostdagger-labs/ghostlink/blob/main/docs/testing/compatibility-v1.json).

@@ -137,8 +137,12 @@ void [unsubscribe, authenticate, release, initialization];
 const request: TransactionRequest = { format: 'pskt-json', payload: '{}', network: 'testnet-11', address: 'kaspatest:fixture' };
 void [client, request, VueProvider, ReactProvider, useVue, useReact, createGhostlinkServer, createSqliteStorage];
 `);
-writeFileSync(join(consumer, 'snapshot-contract.ts'), readFileSync(join(root, 'tests/consumer/snapshot-contract.ts')));
-run(['exec', 'tsc', '--noEmit', '--strict', '--target', 'ES2022', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--skipLibCheck', 'false', 'verify.ts', 'snapshot-contract.ts']);
+// Require the hosted APIs from beta.5 onward, even if a broken archive omits every new export.
+const desktop = !/^0\.1\.0-beta\.[1-4]$/.test(version);
+const contracts = desktop ? ['snapshot-contract.ts', 'desktop-contract.ts'] : ['snapshot-contract.ts'];
+for (const file of contracts) writeFileSync(join(consumer, file), readFileSync(join(root, 'tests/consumer', file)));
+run(['exec', 'tsc', '--noEmit', '--strict', '--target', 'ES2022', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--skipLibCheck', 'false', 'verify.ts', ...contracts]);
+if (desktop) execFileSync(process.execPath, ['desktop-contract.ts'], { cwd: consumer, stdio: 'inherit' });
 writeFileSync(join(consumer, 'public-api-docs.mjs'), readFileSync(join(root, 'tests/consumer/public-api-docs.mjs')));
 execFileSync(process.execPath, ['public-api-docs.mjs'], { cwd: consumer, stdio: 'inherit' });
 console.log(`${manager} clean consumer passed: ${consumer}`);

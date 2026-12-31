@@ -6,8 +6,8 @@ Nuxt 4 / Vue / TypeScript landing page, Markdown documentation reader, and the e
 
 `/docs` serves the Introduction and `/docs/<slug>` serves each registered article. Nuxt prerenders the pages from repository Markdown. The reader loads the search index on demand. Exact Markdown is available at `/docs/index.md` and `/docs/<slug>.md`.
 
-- [Web SDK](../docs/releases/0.1.0-beta.4-publication.md) install commands use the four published `0.1.0-beta.4` packages. [Release metadata](app/data/release.ts) controls the version, npm links and command text.
-- [Desktop SDK](../docs/integration/desktop.md) at `/docs/desktop` covers the Tauri and Electron source preview. The desktop APIs require matching workspace builds. Publishing the guides leaves the website demo and its web authentication routes unchanged.
+- [Web SDK](../docs/releases/0.1.0-beta.5.md) install commands pin the four `0.1.0-beta.5` packages. [Release metadata](app/data/release.ts) controls the version, npm links and command text.
+- [Desktop SDK](../docs/integration/desktop.md) at `/docs/desktop` covers the Tauri and Electron source preview. The native host and desktop UI bridge require matching source builds. Publishing the guides leaves the website demo and its web authentication routes unchanged.
 - [Agent setup](../docs/integration/agents.md) at `/docs/agents` explains how to use the [repository skill](../skills/ghostlink-integration/SKILL.md). The docs compiler generates a Markdown index at `/llms.txt` and publishes `/skills/ghostlink-integration/SKILL.md` and `/skills/ghostlink-integration/agents/openai.yaml`.
 
 See the [authoring and release workflow](../docs/website-authoring.md) for manifest entries, checked examples and verification against published archives. Docs requests do not initialize wallet controllers or authentication storage.

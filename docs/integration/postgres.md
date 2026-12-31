@@ -1,12 +1,12 @@
 ---
 description: "Share durable authentication state across Node instances with explicit migrations and a writable-primary connection pool."
-updated: '2026-12-02'
+updated: '2026-12-31'
 ---
 # Postgres and Neon storage
 
 Ghostlink supports SQLite on persistent Node servers and Postgres on serverless or multi-instance servers. Both implement the same `GhostlinkStorage` contract. The Postgres adapter works with `pg.Pool` and `@neondatabase/serverless.Pool`; it has no runtime driver dependency. Use Node 24. Edge runtimes are not supported by Ghostlink's current Kaspa verifier.
 
-The Postgres adapter and dedicated server/storage entry points are included starting with `0.1.0-beta.3`. Install `@ghostdagger/ghostlink-server@0.1.0-beta.4` and keep all Ghostlink package versions matched. The older `0.1.0-beta.1` package does not include this adapter.
+The Postgres adapter and dedicated server/storage entry points are included starting with `0.1.0-beta.3`. This guide targets `@ghostdagger/ghostlink-server@0.1.0-beta.5`. Follow the [prerelease installation guide](../getting-started/installation.md) and keep all Ghostlink package versions matched. The older `0.1.0-beta.1` package does not include this adapter.
 
 ## Connect and migrate
 
@@ -39,7 +39,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 
 Keep schema ownership and all database credentials on the server. Do not grant browser clients access to these tables. Receipts contain signed login messages and wallet addresses; restrict their access along with the rest of the authentication state.
 
-For the source preview, also apply the [desktop sign-in grants](../protocol/desktop-authorization-v1.md) if using desktop sessions. Payment deployments must grant access to [both payment tables](../protocol/desktop-verification-v1.md#storage-upgrade) after migration, including deployments that use wallet authorization alone.
+Before enabling hosted desktop routes on an existing database, rerun the migration and apply the [desktop sign-in grants](../protocol/desktop-authorization-v1.md). Payment deployments must grant access to [both payment tables](../protocol/desktop-verification-v1.md#storage-upgrade) after migration, including deployments that use wallet authorization alone.
 
 ## Create the server
 

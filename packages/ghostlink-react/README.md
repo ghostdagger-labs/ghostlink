@@ -31,4 +31,4 @@ The creator owns final destruction. Normal provider cleanup releases active reso
 
 Pre-release. The repository documents security, the proposed Kaspa authentication profile, theming and outstanding real-wallet acceptance. Generic compatibility signing does not claim wallet-side phishing resistance.
 
-Beta acceptance status: live protected-API and real testnet transaction checks are deferred. Transaction APIs remain enabled; automated fixtures do not constitute real-wallet certification. See the [compatibility record](https://github.com/ghostdagger-labs/ghostlink/blob/main/docs/testing/compatibility-v1.json).
+The [funded Kasten Testnet 10 checks](https://www.ghostlinksdk.com/docs/kasten) cover web payments. The [desktop preview](https://www.ghostlinksdk.com/docs/desktop-acceptance) still requires funded settlement tests, real platform acceptance and independent review. See the [compatibility record](https://github.com/ghostdagger-labs/ghostlink/blob/main/docs/testing/compatibility-v1.json).

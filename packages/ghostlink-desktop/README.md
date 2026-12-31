@@ -2,7 +2,9 @@
 
 Use this TypeScript client in the local UI of a Tauri v2 or Electron app. Users sign in or approve an order in their usual browser wallet. The [Rust client](../../crates/ghostlink-desktop/README.md) owns the browser handoff, loopback callback, session exchange and OS credential store. The UI receives progress, identity and order metadata. Sign-in grants no spending permission.
 
-**Source preview.** This private workspace package is unavailable on npm. The [published web packages](../../docs/releases/0.1.0-beta.4-publication.md) lack the desktop APIs despite sharing the `0.1.0-beta.4` version string. Follow the [desktop integration guide](../../docs/integration/desktop.md) and build the matching core, server, UI bindings and native host from [revision `19000ab`](https://github.com/ghostdagger-labs/ghostlink/tree/19000ab4d134b8866e04f883ec6c25aab8a14f1f).
+**Source preview.** The `0.1.0-beta.5` prerelease adds Core browser handoff helpers and Server desktop APIs. This private TypeScript bridge, the Rust client and native examples remain source-only.
+
+Follow the [desktop integration guide](../../docs/integration/desktop.md) and build all components from [tested revision `19000ab`](https://github.com/ghostdagger-labs/ghostlink/tree/19000ab4d134b8866e04f883ec6c25aab8a14f1f) to reproduce the walkthrough. That checkout predates the version bump. The [published `0.1.0-beta.4` archives](../../docs/releases/0.1.0-beta.4-publication.md) lack its desktop APIs.
 
 Both hosts need your HTTPS service and a supported extension in an external browser on the same computer. With Node 24 and pnpm 11.7.0 installed, run these commands from the repository root to build the TypeScript packages and UIs.
 

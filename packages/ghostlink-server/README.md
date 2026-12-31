@@ -2,9 +2,11 @@
 
 Node 24 authentication verification, Web handlers, Node HTTP adapter and durable SQLite or Postgres/Neon sessions for Ghostlink.
 
-The workspace [desktop verification preview](../../docs/protocol/desktop-verification-v1.md) adds opt-in reconciliation against an independent Kaspa source. Configure `desktop.payments.verification`, schedule `auth.paymentVerification.reconcileDue()` on the server and protect purchased resources with `auth.getDesktopPaymentEntitlement(request, clientId, orderId)`. Use a dedicated receiving address per order and migrate storage before enabling verification.
+[Hosted desktop sign-in](https://www.ghostlinksdk.com/docs/desktop-login) requires an HTTPS service, registered clients under `desktop.clients` and the matching native host from source. Omit `desktop` for browser-only applications. SQLite upgrades on open. For Postgres rerun the storage migration and grant permissions on the desktop tables before enabling desktop routes. Account and guest payments both need the [payment and recipient tables](https://www.ghostlinksdk.com/docs/desktop-verification#storage-upgrade).
 
-For [guest checkout](../../docs/protocol/desktop-guest-v1.md), issue a credential with `createDesktopGuestCredential()`, persist its digest and deadline per order, and configure `desktop.payments.resolveGuestOrder`. Authorize guest resources with `auth.getDesktopGuestPaymentEntitlement(request, clientId, orderId, network)`. Guest credentials cannot create account sessions.
+[Desktop verification](https://www.ghostlinksdk.com/docs/desktop-verification) adds opt-in reconciliation against an independent Kaspa source. Configure `desktop.payments.verification`, schedule `auth.paymentVerification.reconcileDue()` on the server and protect purchased resources with `auth.getDesktopPaymentEntitlement(request, clientId, orderId)`. Use a dedicated receiving address per order and migrate storage before enabling verification.
+
+For [guest checkout](https://www.ghostlinksdk.com/docs/desktop-guest), issue a credential with `createDesktopGuestCredential()`, persist its digest and deadline per order, and configure `desktop.payments.resolveGuestOrder`. Authorize guest resources with `auth.getDesktopGuestPaymentEntitlement(request, clientId, orderId, network)`. Guest credentials cannot create account sessions.
 
 ```ts
 import { createGhostlinkServer, createSqliteStorage, createNodeHandler } from '@ghostdagger/ghostlink-server';
@@ -43,9 +45,9 @@ const auth = createGhostlinkServer({
 
 The versioned migration is idempotent and serialized across clients. Use a separate schema/database per application and environment, TLS, server-only credentials, and a bounded pool. READ COMMITTED transactions and browser-row locks coordinate challenge replacement, single-use verification, rotation, and logout across server instances. Session activity and rate limits update atomically. Failures do not grant access or automatically retry an uncertain login commit. Read replicas and the HTTP-only Neon `neon()` function are not supported.
 
-See the [Postgres guide](https://github.com/ghostdagger-labs/ghostlink/blob/main/docs/integration/postgres.md) and [complete Next.js/Vercel + Neon example](https://github.com/ghostdagger-labs/ghostlink/tree/main/examples/vercel-neon) for migrations, permissions, pool lifecycle, WASM packaging, environment setup, and testing. The Postgres adapter and dedicated entry points are included starting with `0.1.0-beta.3`. Existing SQLite root imports remain supported, with an additional `/sqlite` entry point.
+See the [Postgres guide](https://github.com/ghostdagger-labs/ghostlink/blob/main/docs/integration/postgres.md) and [complete Next.js/Vercel + Neon example](https://github.com/ghostdagger-labs/ghostlink/tree/main/examples/vercel-neon) for migrations, permissions, pool lifecycle, WASM packaging, environment setup, and testing. The Postgres adapter and dedicated entry points are included starting with `0.1.0-beta.2`. Existing SQLite root imports remain supported, with an additional `/sqlite` entry point.
 
-Defaults: five-minute browser-bound single-use challenges, official Kaspa Schnorr/address checks, 24-hour absolute / 30-minute idle sessions, hashed opaque tokens, HttpOnly/Secure/SameSite=Lax host cookies, CSRF, origin checks, 16-KiB body limit, and persistent rate limits. HTTP requires explicit `allowInsecureLocalhost: true` and a loopback origin. No edge-runtime support.
+Defaults: five-minute browser-bound single-use challenges, official Kaspa Schnorr/address checks, 24-hour absolute / 30-minute idle sessions, hashed opaque tokens, HttpOnly/Secure/SameSite=Lax host cookies, CSRF, origin checks, 16 KiB body limit (768 KiB for enabled desktop payment reports), and persistent rate limits. HTTP requires explicit `allowInsecureLocalhost: true` and a loopback origin. No edge-runtime support.
 
 Only standard Schnorr public-key addresses are accepted. Keys can be extracted from those addresses for manual Kaspium login. Server verification prevents replay and enforces the intended message/account/network, but generic message signing is not phishing-resistant. The profile is proposed; no CACAO interoperability or independent audit is claimed.
 
@@ -53,4 +55,4 @@ The official rusty-kaspa v2.0.1 Node WASM artifact is packaged unmodified with i
 
 Pre-release. See the repository's security and live-wallet acceptance documentation before deployment.
 
-Beta acceptance status: live protected-API and real testnet transaction checks are deferred. Transaction APIs remain enabled; automated fixtures do not constitute real-wallet certification. See the [compatibility record](https://github.com/ghostdagger-labs/ghostlink/blob/main/docs/testing/compatibility-v1.json).
+The [funded Kasten Testnet 10 checks](https://www.ghostlinksdk.com/docs/kasten) cover web payments. The [desktop preview](https://www.ghostlinksdk.com/docs/desktop-acceptance) still requires funded settlement tests, real platform acceptance and independent review. See the [compatibility record](https://github.com/ghostdagger-labs/ghostlink/blob/main/docs/testing/compatibility-v1.json).

@@ -10,7 +10,7 @@ assert(symbols.filter(item => !desktopSources.has(item.source)).length >= 4, 'Al
 const buildDir = resolve(repositoryRoot, 'website/.nuxt');
 await mkdir(buildDir, { recursive: true });
 const checks = await mkdtemp(join(buildDir, 'docs-check-'));
-// Preview APIs share the web packages' version strings but are absent from the published archives.
+// Only the preview examples can reference the private desktop client.
 async function checkExamples(desktop: boolean) {
   const directory = join(checks, desktop ? 'desktop' : 'web');
   await mkdir(directory);
@@ -31,7 +31,7 @@ async function checkExamples(desktop: boolean) {
   const paths: Record<string, string[]> = {};
   if (desktop) paths['@ghostdagger/ghostlink-desktop'] = [resolve(repositoryRoot, 'packages/ghostlink-desktop/src/index.ts')];
   for (const name of desktop ? ['core', 'server'] : ['core', 'vue', 'react', 'server']) {
-    const packageDir = !desktop && process.env.GHOSTLINK_DOCS_PACKAGES
+    const packageDir = process.env.GHOSTLINK_DOCS_PACKAGES
       ? resolve(process.env.GHOSTLINK_DOCS_PACKAGES, name, 'package')
       : resolve(repositoryRoot, `packages/ghostlink-${name}`);
     const manifest = JSON.parse(await readFile(join(packageDir, 'package.json'), 'utf8'));
@@ -46,7 +46,7 @@ async function checkExamples(desktop: boolean) {
     include: ['*.ts', '*.tsx', '*.vue'],
   }));
   execFileSync('pnpm', ['exec', 'vue-tsc', '--noEmit', '-p', join(directory, 'tsconfig.json')], { cwd: resolve(repositoryRoot, 'website'), stdio: 'inherit' });
-  const target = desktop ? 'desktop workspace' : `web ${releaseVersion} (${process.env.GHOSTLINK_DOCS_PACKAGES ? 'published archives' : 'workspace declarations'})`;
+  const target = desktop ? 'desktop preview' : `web ${releaseVersion} (${process.env.GHOSTLINK_DOCS_PACKAGES ? 'published archives' : 'workspace declarations'})`;
   console.log(`${target}: ${index} symbols, ${snippets.length} compiled examples.`);
 }
 try {

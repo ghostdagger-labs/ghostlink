@@ -47,7 +47,7 @@ Use `pnpm dev:website` for an interactive preview and open the URL printed by Nu
 | Example group | Default | With `GHOSTLINK_DOCS_PACKAGES` |
 | --- | --- | --- |
 | Web | Workspace declarations for core, Vue, React and server | Declarations from the four extracted web archives |
-| Desktop preview | Workspace core and server declarations plus the private desktop client source | Same workspace inputs |
+| Desktop preview | Workspace core and server declarations plus the private desktop client source | Core and server declarations from the extracted archives plus the private desktop client source |
 
 To test the published web API, verify each archive against its npm registry integrity and extract it to `<directory>/{core,vue,react,server}/package`. Point the checker at the parent directory.
 
@@ -59,7 +59,7 @@ For the complete Vue and React walkthroughs, run `pnpm check:package --manager p
 
 ## Release and evidence updates
 
-The [release metadata](../website/app/data/release.ts) tracks the [published web release](releases/0.1.0-beta.4-publication.md) in `releaseVersion` and the desktop source pin in `desktopRevision`. Verify the registry and archives before updating the web version, pinned install commands, guide manifests, API references and examples. When advancing the desktop revision, update the checkout instructions and skill together and verify the referenced files exist at that commit.
+The [release metadata](../website/app/data/release.ts) tracks the [web SDK version](releases/0.1.0-beta.5.md) in `releaseVersion` and the desktop source pin in `desktopRevision`. Verify the registry and archives before updating the web version, pinned install commands, guide manifests, API references and examples. When advancing the desktop revision, update the checkout instructions and skill together and verify the referenced files exist at that commit.
 
 Use declarations to verify the API surface, implementation and tests for behavior, and dated compatibility records for wallet claims. Do not promote source-reviewed provider capabilities to live-wallet certification. Review origin/network constraints, session defaults, revocation semantics, supported entry points, and migration ownership on each release.
 

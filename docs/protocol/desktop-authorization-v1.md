@@ -4,7 +4,7 @@ updated: '2026-12-31'
 ---
 # Hosted desktop authorization v1
 
-**Source preview.** Start with the [desktop integration guide](../integration/desktop.md) to build the matching workspace clients and HTTPS service. The published `0.1.0-beta.4` packages do not include this flow.
+**Desktop source preview.** The `0.1.0-beta.5` prerelease adds the browser handoff in Core and opt-in authorization endpoints in Server. The published `0.1.0-beta.4` packages lack these APIs. Use the [desktop integration guide](../integration/desktop.md) to build the private UI bridge, Rust client, host examples and HTTPS service from one matching source checkout.
 
 A user signs in on the app's HTTPS origin in the system browser, then approves a session for a desktop client. A desktop session identifies a network-qualified Kaspa account. It gives the app no access to wallet keys or spending authority. The optional [desktop payment flow](desktop-payments-v1.md) requires a separate review and wallet approval for every order.
 

@@ -6,7 +6,7 @@ updated: '2026-12-31'
 
 ## Before requesting a wallet action
 
-For the published web SDK, authenticate first, then require a live matching provider account and network. The controller checks identity around approvals, serializes approval requests, and rejects unsupported capabilities.
+For the web controller, authenticate first, then require a live matching provider account and network. The controller checks identity around approvals, serializes approval requests, and rejects unsupported capabilities.
 
 A restored backend session alone is insufficient for automated wallet signing. Connect the wallet again when necessary and complete login for that account.
 

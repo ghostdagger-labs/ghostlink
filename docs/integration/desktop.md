@@ -11,9 +11,11 @@ api:
 Ghostlink opens the user's system browser so a wallet extension can sign a login challenge or approve a KAS payment. The user returns to the desktop app to see the result. **Signing in grants no spending authority.** Each payment needs its own wallet approval. Guest checkout skips sign-in entirely.
 
 > [!NOTE]
-> **Source preview.** Build the desktop client, Core and Server together from the [pinned source revision](https://github.com/ghostdagger-labs/ghostlink/tree/19000ab4d134b8866e04f883ec6c25aab8a14f1f). The desktop package is private to this workspace and unavailable on npm. Every flow requires an HTTPS service you control. There is no standalone mode or production release.
+> **Source preview.** The `0.1.0-beta.5` prerelease adds browser handoff helpers to Core and hosted desktop APIs to Server. The private TypeScript desktop bridge, Rust client and native host examples remain source-only. Every flow requires an HTTPS service you control. There is no standalone mode or production release.
 
 ## Run a Testnet 10 sign-in
+
+Build the entire walkthrough from [tested revision `19000ab`](https://github.com/ghostdagger-labs/ghostlink/tree/19000ab4d134b8866e04f883ec6c25aab8a14f1f). This checkout predates the version bump. Its workspace packages include desktop code that the published `0.1.0-beta.4` archives lack. Keep all components on this checkout for the walkthrough.
 
 Use Node 24, pnpm 11.7.0, stable Rust with Cargo, OpenSSL and a separate browser profile with an unfunded Testnet 10 wallet. For Tauri install the [platform prerequisites](https://v2.tauri.app/start/prerequisites/). Electron uses npm and a separate lockfile. Linux also needs D-Bus headers and a Secret Service provider.
 

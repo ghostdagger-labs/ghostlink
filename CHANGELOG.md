@@ -1,11 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.5 — 2026-12-31
 
-- Add a [Tauri and Electron source preview](docs/integration/desktop.md) for browser-wallet sign-in, explicit desktop consent and native session storage. The [published web SDK](docs/releases/0.1.0-beta.4-publication.md) remains at `0.1.0-beta.4` and excludes these desktop APIs.
+- Add a [Tauri and Electron source preview](docs/integration/desktop.md) for browser-wallet sign-in, explicit desktop consent and native session storage. The [four public packages](docs/releases/0.1.0-beta.5.md) advance together. Core and Server include the hosted APIs. The native host and desktop bridge remain source-only.
 - Add merchant-defined account and guest orders with separate wallet approval, persistent receipts and optional [independent verification](docs/protocol/desktop-verification-v1.md) for purchase access.
 - Document [wallet eligibility](docs/protocol/desktop-wallets.md), automated checks and [remaining desktop release requirements](docs/testing/desktop-acceptance.md).
 - Add [coding agent guidance](docs/integration/agents.md) and a reusable [Ghostlink integration skill](skills/ghostlink-integration/SKILL.md).
+
+## 0.1.0-beta.4 — 2026-12-02
+
+- Add [Kasten wallet-managed KAS payments](docs/releases/0.1.0-beta.4-publication.md) with exact sompi amounts, wallet-managed fees and complete transaction ID lists.
 
 ## 0.1.0-beta.3 — 2026-12-01
 

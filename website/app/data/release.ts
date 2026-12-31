@@ -1,5 +1,5 @@
-// Published beta.4; approved archives and anonymous registry consumers verified.
-export const releaseVersion = '0.1.0-beta.4';
+// Keep the site and guides pinned to the coordinated SDK release.
+export const releaseVersion = '0.1.0-beta.5';
 export const repositoryUrl = 'https://github.com/ghostdagger-labs/ghostlink';
 export const desktopRevision = '19000ab4d134b8866e04f883ec6c25aab8a14f1f';
 export const desktopSource = `${repositoryUrl}/tree/${desktopRevision}`;

@@ -1,6 +1,6 @@
 ---
 description: "Build a complete React login application with a stable provider, Node backend, and protected requests."
-updated: '2026-12-02'
+updated: '2026-12-31'
 ---
 # Integrate Ghostlink with React
 
@@ -12,7 +12,7 @@ Already have an app? Use the [backend](#serverindexts), [client integration](#cl
 
 ## 1. Create the app
 
-Use **Node 24** and **pnpm 11.7.0**. These files target npm beta **0.1.0-beta.4**. Install the matching versions below; no registry credentials are needed.
+Use **Node 24** and **pnpm 11.7.0**. These files pin the **0.1.0-beta.5** prerelease of Core, Server and the React binding.
 
 ```sh
 mkdir my-ghostlink-react
@@ -20,7 +20,7 @@ cd my-ghostlink-react
 mkdir -p src server
 ```
 
-Save the following files, then run `pnpm install`. Public `@ghostdagger` packages use npm's default registry and require no GitHub token or custom registry configuration. Pin the matching core, server and UI versions together. Maintainers can test these guides before publication with `pnpm check:package` followed by `pnpm check:guides`; the checker substitutes the verified local archives only for dependency resolution.
+Save the files below and run `pnpm install` using the default npm registry. To test this walkthrough against verified local archives, run `pnpm check:package` followed by `pnpm check:guides` from the Ghostlink repository root.
 
 ## 2. Configure the app
 
@@ -44,9 +44,9 @@ Save the following files, then run `pnpm install`. Public `@ghostdagger` package
     "start": "node server/index.ts"
   },
   "dependencies": {
-    "@ghostdagger/ghostlink-core": "0.1.0-beta.4",
-    "@ghostdagger/ghostlink-react": "0.1.0-beta.4",
-    "@ghostdagger/ghostlink-server": "0.1.0-beta.4",
+    "@ghostdagger/ghostlink-core": "0.1.0-beta.5",
+    "@ghostdagger/ghostlink-react": "0.1.0-beta.5",
+    "@ghostdagger/ghostlink-server": "0.1.0-beta.5",
     "sirv": "^3.0.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
@@ -454,7 +454,7 @@ For a fresh-login-only continuation, such as navigation after login, subscribe t
 
 | Symptom | Check |
 | --- | --- |
-| Package install tries to fetch an unpublished Ghostlink version | Confirm the selected matching version is published to npm; before publication use the repository guide checker with local archives. |
+| Package install cannot find a Ghostlink version | Check the registry and exact versions. For local archives, use the repository guide checker. |
 | Session checks fail or return HTML | Start the backend; keep both proxy routes and the `/auth/ghostlink` base URL; do not use a static-only preview as an auth server. |
 | Origin/Host or CSRF rejection | Match scheme, host, and port exactly; keep `changeOrigin: false`; open `127.0.0.1`, not `localhost`. |
 | Wallet reports network mismatch | Set Testnet 10 in both the wallet and client; keep it in the backend allowlist. |
