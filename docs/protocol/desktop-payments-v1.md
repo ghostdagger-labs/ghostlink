@@ -4,6 +4,8 @@
 
 **Never fulfill from a wallet report.** The browser can misreport a transaction ID, an outcome or even the wallet used. Enable [independent verification](desktop-verification-v1.md) for new orders to check acceptance, attribute a transaction once and gate access on the server. When enabled, native start and status receipts include a separate `payment.verification` observation.
 
+Use [guest checkout](desktop-guest-v1.md) for customers without an account. The two modes use separate credentials, links and endpoints. Both hosts share the [wallet eligibility policy](desktop-wallets.md).
+
 ## Configure your order service
 
 Follow [desktop sign-in](desktop-authorization-v1.md) first. Omit `desktop.payments` to leave the payment endpoints disabled. Use a persistent database and the same HTTPS origin and client registry for login and checkout. Here `orders` represents your application database and `storage` is a configured Ghostlink storage adapter.

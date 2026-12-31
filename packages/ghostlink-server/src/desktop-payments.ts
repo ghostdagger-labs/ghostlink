@@ -1,8 +1,9 @@
-import { GhostlinkError, paymentIds, validatePayment } from '@ghostdagger/ghostlink-core';
-import type { AuthSession, DesktopPayment, Network, PaymentRequest } from '@ghostdagger/ghostlink-core';
+import { desktopWalletEligibility, isNetwork, GhostlinkError, paymentIds, validatePayment } from '@ghostdagger/ghostlink-core';
+import type { AuthSession, DesktopGuestPayment, DesktopPayment, Network, PaymentRequest } from '@ghostdagger/ghostlink-core';
 import { validateKaspaAddress } from './crypto.js';
-import type { DesktopPaymentRecord, DesktopPaymentStorage, DesktopVerificationStorage } from './storage.js';
+import type { DesktopGuestPaymentStorage, DesktopPaymentRecord, DesktopPaymentStorage, DesktopVerificationStorage } from './storage.js';
 import { createDesktopVerification, type DesktopVerificationConfig } from './verification.js';
+import { guestAuthority, guestDenied, type DesktopGuestResolver } from './guest.js';
 import { hash, hexToken, token } from './tokens.js';
 
 /** A quote from the application's trusted order service. Fees are managed by the wallet. */
@@ -16,8 +17,10 @@ export interface DesktopOrder extends PaymentRequest {
 export interface DesktopPaymentConfig {
   /** Enable independent reconciliation only for newly issued, unique-address invoices. */
   verification?: DesktopVerificationConfig;
+  /** Enable guest checkout independently with expiring, order-specific credentials. */
+  resolveGuestOrder?: DesktopGuestResolver;
   /** Return null for unavailable orders. May run concurrently. Never submit, charge or fulfill here. */
-  resolveOrder(input: Readonly<{ clientId: string; orderId: string; session: Readonly<AuthSession> }>):
+  resolveOrder?(input: Readonly<{ clientId: string; orderId: string; session: Readonly<AuthSession> }>):
     DesktopOrder | null | Promise<DesktopOrder | null>;
 }
 
@@ -26,6 +29,7 @@ interface Policy {
   page: string;
   clients: ReadonlyMap<string, string>;
   storage?: DesktopPaymentStorage;
+  guestStorage?: DesktopGuestPaymentStorage;
   verificationStorage?: DesktopVerificationStorage;
   networks: readonly Network[];
   now(): number;
@@ -43,10 +47,11 @@ function fields(body: Body, ...names: string[]) {
 }
 
 // Explicit projection keeps capabilities, internal storage columns and session bindings private.
-function receipt(r: DesktopPaymentRecord): DesktopPayment {
+function receipt(r: DesktopPaymentRecord): DesktopPayment | DesktopGuestPayment {
   return {
-    clientId: r.clientId, orderId: r.orderId, accountId: r.accountId, network: r.network,
-    fromAddress: r.fromAddress, toAddress: r.toAddress, amountSompi: r.amountSompi,
+    ...(r.accountId.startsWith('guest:') ? { kind: 'guest' as const } : { accountId: r.accountId, fromAddress: r.fromAddress }),
+    clientId: r.clientId, orderId: r.orderId, network: r.network,
+    toAddress: r.toAddress, amountSompi: r.amountSompi,
     createdAt: new Date(r.createdAt).toISOString(), expiresAt: new Date(r.expiresAt).toISOString(),
     updatedAt: new Date(r.updatedAt).toISOString(), status: r.status,
     walletId: r.walletId, transactionIds: r.transactionIds,
@@ -54,10 +59,16 @@ function receipt(r: DesktopPaymentRecord): DesktopPayment {
 }
 
 export function createDesktopPayments(config: DesktopPaymentConfig, policy: Policy) {
-  const { resolveOrder } = config;
+  const { resolveOrder, resolveGuestOrder } = config;
   const { origin, page, clients, now, idleMs, networks } = policy;
-  if (!policy.storage || typeof resolveOrder !== 'function') throw new Error('Desktop payments require payment storage and a trusted order resolver.');
+  if (!policy.storage || (!resolveOrder && !resolveGuestOrder) ||
+    (resolveOrder !== undefined && typeof resolveOrder !== 'function')) throw new Error('Desktop payments require payment storage and a trusted order resolver.');
   const store = policy.storage;
+  const guestStore = policy.guestStorage;
+  if (resolveGuestOrder !== undefined && (typeof resolveGuestOrder !== 'function' || !guestStore)) {
+    throw new Error('Guest checkout requires guest payment storage and a trusted guest resolver.');
+  }
+  const authorizeGuest = resolveGuestOrder && guestAuthority(resolveGuestOrder, origin.origin, now);
   const verification = config.verification === undefined ? undefined : createDesktopVerification(config.verification, {
     storage: policy.verificationStorage, clients, networks, now,
   });
@@ -67,41 +78,56 @@ export function createDesktopPayments(config: DesktopPaymentConfig, policy: Poli
     if (row.payment.accountId !== payment.accountId) inactive();
     return { ...receipt(row.payment), verification: verification.project(row) };
   }
-  const handle = (id: string) => hash(origin.origin + '|payment|' + id);
-  const reporter = (browser: string, id: string) => hash(origin.origin + '|payment-report|' + browser + '|' + id);
+  const handle = (guest: boolean, id: string) => hash(origin.origin + (guest ? '|guest|' : '|payment|') + id);
+  const reporter = (guest: boolean, browser: string, id: string) =>
+    hash(origin.origin + (guest ? '|guest-report|' : '|payment-report|') + browser + '|' + id);
 
-  async function native(endpoint: string, body: Body, sessionHash: string, session: AuthSession) {
-    fields(body, 'clientId', 'orderId');
+  type Authentication = { sessionHash: string; session: AuthSession } | { guestToken: string };
+  async function native(endpoint: string, body: Body, auth: Authentication) {
+    const guest = 'guestToken' in auth;
+    fields(body, 'clientId', 'orderId', ...guest ? ['network'] : []);
     const { clientId, orderId } = body;
     if (typeof clientId !== 'string' || typeof orderId !== 'string' || !/^[A-Za-z0-9_-]{1,96}$/.test(orderId)) invalid();
-    const read = () => store.read(clientId, orderId, session.accountId, now(), idleMs);
+    const session = guest ? undefined : auth.session;
+    const requested = session?.network ?? body.network;
+    if (!isNetwork(requested) || !networks.includes(requested)) invalid();
+    const grant = guest ? await authorizeGuest?.(clientId, orderId, requested, { token: auth.guestToken }) : null;
+    if (guest && !grant) guestDenied();
+    const owner = grant?.owner ?? session!.accountId;
+    const read = () => guest ? guestStore!.read(clientId, orderId, owner, now())
+      : store.read(clientId, orderId, owner, now(), idleMs);
     const existing = await read();
     // Once issued, even a second start request is only a status lookup. Never reissue a link.
-    if (existing || endpoint === '/desktop/payments/status') return { payment: existing ? await currentReceipt(existing) : null };
-    const order = await resolveOrder(Object.freeze({ clientId, orderId, session: Object.freeze({ ...session }) }));
+    if (existing || endpoint.endsWith('/status')) return { payment: existing ? await currentReceipt(existing) : null };
+    const order = grant ? grant.order :
+      await resolveOrder!(Object.freeze({ clientId, orderId, session: Object.freeze({ ...session! }) }));
     if (!order) inactive();
     const { network, expiresAt: deadline, ...terms } = order;
-    if (network !== session.network || (deadline !== undefined && !Number.isSafeInteger(deadline))) invalid();
+    if (network !== requested || (deadline !== undefined && !Number.isSafeInteger(deadline))) invalid();
     const { toAddress, amountSompi } = validatePayment(terms);
     validateKaspaAddress(toAddress, network);
-    if (verification && toAddress === session.address) invalid();
+    if (verification && toAddress === session?.address) invalid();
     if (deadline !== undefined && deadline <= now()) inactive();
     const baseline = await verification?.prepare(network, toAddress);
     const time = now();
-    const expiresAt = Math.min(time + 300_000, deadline ?? Infinity, Date.parse(session.expiresAt), Date.parse(session.idleExpiresAt));
+    const validUntil = grant ? grant.tokenExpiresAt : Math.min(Date.parse(session!.expiresAt), Date.parse(session!.idleExpiresAt));
+    const expiresAt = Math.min(time + 300_000, deadline ?? Infinity, validUntil);
     if (time >= expiresAt) inactive();
     const record: DesktopPaymentRecord = {
-      clientId, orderId, network, accountId: session.accountId, fromAddress: session.address,
+      clientId, orderId, network, accountId: owner, fromAddress: session?.address ?? '',
       toAddress, amountSompi: amountSompi.toString(), createdAt: time, updatedAt: time, expiresAt,
       status: 'pending', walletId: null, transactionIds: [],
     };
     const id = token();
-    const created = verification && baseline
-      ? await verification.store.create(record, sessionHash, handle(id), time, idleMs, baseline.initial, baseline.startBlueScore)
-      : await store.create(record, sessionHash, handle(id), time, idleMs);
+    const key = handle(guest, id);
+    const created = guest
+      ? await guestStore!.create(record, key, time, baseline?.initial, baseline?.startBlueScore)
+      : verification && baseline
+        ? await verification.store.create(record, auth.sessionHash, key, time, idleMs, baseline.initial, baseline.startBlueScore)
+        : await store.create(record, auth.sessionHash, key, time, idleMs);
     if (created) {
       const payment = baseline ? { ...receipt(record), verification: baseline.initial } : receipt(record);
-      return { payment, authorizationUrl: origin.origin + page + '#payment=' + id };
+      return { payment, authorizationUrl: origin.origin + page + (guest ? '#guest=' : '#payment=') + id };
     }
     // Another process may have won the insert, or the session may have been revoked.
     const winner = await read();
@@ -110,7 +136,8 @@ export function createDesktopPayments(config: DesktopPaymentConfig, policy: Poli
   }
 
   async function browser(endpoint: string, body: Body, browserHash: string) {
-    if (endpoint === '/desktop/payments/report') {
+    const guest = endpoint.startsWith('/desktop/guest-payments/');
+    if (endpoint.endsWith('/report')) {
       fields(body, 'reportToken', 'status', 'transactionIds');
       const { reportToken, status, transactionIds } = body;
       if (!hexToken(reportToken) || !Array.isArray(transactionIds) ||
@@ -120,36 +147,41 @@ export function createDesktopPayments(config: DesktopPaymentConfig, policy: Poli
       if (status === 'submitted') {
         try { ids = paymentIds(transactionIds); } catch { invalid(); }
       }
-      if (!await store.report(reporter(browserHash, reportToken), status, ids, now())) inactive();
+      if (!await store.report(reporter(guest, browserHash, reportToken), status, ids, now())) inactive();
       return { ok: true };
     }
-    const claim = endpoint === '/desktop/payments/claim';
-    if (claim) fields(body, 'requestId', 'walletId', 'accountId');
+    const claim = endpoint.endsWith('/claim');
+    if (claim) fields(body, 'requestId', 'walletId', ...guest ? [] : ['accountId']);
     else fields(body, 'requestId');
     if (!hexToken(body.requestId)) invalid();
-    const key = handle(body.requestId);
-    const record = await store.inspect(key, now(), idleMs);
+    const key = handle(guest, body.requestId);
+    const record = guest ? await guestStore!.inspect(key, now()) : await store.inspect(key, now(), idleMs);
     if (!record || !networks.includes(record.network) || !clients.has(record.clientId)) inactive();
-    if (endpoint === '/desktop/payments/inspect') return { clientName: clients.get(record.clientId), payment: receipt(record) };
+    if (guest && !await authorizeGuest?.(record.clientId, record.orderId, record.network, { owner: record.accountId })) guestDenied();
+    if (endpoint.endsWith('/inspect')) return { clientName: clients.get(record.clientId), payment: receipt(record) };
     if (!claim) {
-      if (!await store.deny(key, now(), idleMs)) inactive();
+      if (!(guest ? await guestStore!.deny(key, now()) : await store.deny(key, now(), idleMs))) inactive();
       return { ok: true };
     }
     const { walletId, accountId } = body;
-    if (accountId !== record.accountId || (walletId !== 'kasware' && walletId !== 'kastle' && walletId !== 'kasten') ||
-        (walletId !== 'kasware' && record.network === 'testnet-11') ||
-        (walletId !== 'kasten' && BigInt(record.amountSompi) > BigInt(Number.MAX_SAFE_INTEGER))) invalid();
+    if ((!guest && accountId !== record.accountId) ||
+      (walletId !== 'kasware' && walletId !== 'kastle' && walletId !== 'kasten') ||
+      !desktopWalletEligibility(walletId, record.network, guest ? 'guest-payment' : 'payment', BigInt(record.amountSompi)).eligible) invalid();
     // Persist unknown BEFORE giving one browser permission to invoke the wallet. Neither a lost
     // response nor a wallet timeout can transition the order back to pending.
     const reportToken = token();
-    if (!await store.claim(key, walletId, reporter(browserHash, reportToken), now(), idleMs)) inactive();
+    const reportHash = reporter(guest, browserHash, reportToken);
+    const claimed = guest ? await guestStore!.claim(key, walletId, reportHash, now())
+      : await store.claim(key, walletId, reportHash, now(), idleMs);
+    if (!claimed) inactive();
     return { reportToken };
   }
   return {
-    native, browser, verification,
+    native, browser, verification, authorizeGuest,
     route(endpoint: string) {
-      if (['/desktop/payments/start', '/desktop/payments/status'].includes(endpoint)) return 'native';
-      if (['/desktop/payments/inspect', '/desktop/payments/claim', '/desktop/payments/deny', '/desktop/payments/report'].includes(endpoint)) return 'browser';
+      const match = /^\/desktop\/(payments|guest-payments)\/(start|status|inspect|claim|deny|report)$/.exec(endpoint);
+      if (!match || !(match[1] === 'payments' ? resolveOrder : authorizeGuest)) return;
+      return match[2] === 'start' || match[2] === 'status' ? 'native' : 'browser';
     },
   };
 }

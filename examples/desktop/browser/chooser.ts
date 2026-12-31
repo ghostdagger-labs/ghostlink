@@ -1,15 +1,15 @@
-import type { Network, WalletDescriptor } from '@ghostdagger/ghostlink-core';
+import { desktopWalletEligibility } from '@ghostdagger/ghostlink-core';
+import type { DesktopWalletOperation, Network, WalletDescriptor } from '@ghostdagger/ghostlink-core';
 
-export function showWallets(items: readonly WalletDescriptor[], network: Network, connect: (wallet: WalletDescriptor) => void, purpose: 'login' | 'payment' = 'login') {
+export function showWallets(items: readonly WalletDescriptor[], network: Network, connect: (wallet: WalletDescriptor) => void,
+  purpose: DesktopWalletOperation = 'login', amountSompi?: bigint) {
   const wallets = document.getElementById('wallets')!;
-  const payment = purpose === 'payment';
   const options = items.map(wallet => {
-    const supported = network !== 'testnet-11' || wallet.id === 'kasware';
-    const ready = supported && wallet.available && (payment ? wallet.capabilities.transfer : wallet.capabilities.authentication !== 'unavailable');
+    const result = desktopWalletEligibility(wallet, network, purpose, amountSompi);
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'gl-wallet';
-    row.disabled = !ready;
+    row.disabled = !result.eligible;
     const mark = document.createElement('span');
     mark.className = 'gl-wallet-mark';
     mark.dataset.wallet = wallet.id;
@@ -25,10 +25,14 @@ export function showWallets(items: readonly WalletDescriptor[], network: Network
     badge.id = wallet.id + '-status';
     badge.setAttribute('aria-hidden', 'true');
     row.setAttribute('aria-describedby', badge.id);
-    badge.dataset.installed = String(ready);
-    badge.textContent = !supported ? 'Unsupported network' : !wallet.available ? 'Not detected' : ready ? 'Connect' : payment ? 'Unavailable' : 'Update required';
+    badge.dataset.installed = String(result.eligible);
+    badge.textContent = result.eligible ? 'Connect' : {
+      network: 'Unsupported network', unavailable: 'Not detected', amount: 'Amount too large',
+      wallet: 'Unsupported wallet', operation: 'Unsupported request',
+      capability: purpose === 'login' ? 'Sign-in unavailable' : 'Payment unavailable',
+    }[result.reason];
     row.append(mark, name, badge);
-    row.onclick = () => void connect(wallet);
+    if (result.eligible) row.onclick = () => void connect(wallet);
     return row;
   });
   wallets.replaceChildren(...options);

@@ -133,7 +133,7 @@ async function start() {
 // Pasting a second private link into this tab changes only the fragment. Start a
 // fresh page so the previous order cannot remain on screen under the new URL.
 window.addEventListener('hashchange', () => { if (window.location.hash) window.location.reload(); });
-if (window.location.hash.startsWith('#payment=')) {
+if (/^#(?:payment|guest)=/.test(window.location.hash)) {
   void showPayment();
 } else {
   window.addEventListener('pagehide', () => end('Request closed', 'Start a new sign-in from your desktop app.'));

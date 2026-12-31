@@ -339,3 +339,65 @@ fn rejects_inconsistent_network_snapshots() {
     invalid["blueScoreDepth"] = json!(1);
     assert!(check_payment(&payment, &invalid).is_err());
 }
+
+#[test]
+fn guest_receipts_are_distinct_and_only_guest_links_can_launch() {
+    let client = DesktopClient::new(ORIGIN, CLIENT, "testnet-10").unwrap();
+    let mut payment = order();
+    let fields = payment.as_object_mut().unwrap();
+    fields.remove("accountId");
+    fields.remove("fromAddress");
+    fields.insert("kind".into(), json!("guest"));
+    let link = format!("{ORIGIN}/desktop#guest={}", "b".repeat(64));
+    let parse = |value: Value| -> Result<GuestPaymentStart> {
+        let response: StartResponse<GuestPayment> =
+            serde_json::from_value(value).map_err(|_| Error::InvalidPayment)?;
+        response.validate_guest(&client, ORDER)
+    };
+    let start = parse(json!({"payment":payment, "authorizationUrl":link})).unwrap();
+    assert_eq!(start.authorization_url(), Some(link.as_str()));
+    assert_eq!(serde_json::to_value(&start.payment).unwrap(), payment);
+    assert!(serde_json::from_value::<DesktopPayment>(payment.clone()).is_err());
+    assert!(parse(json!({"payment":order()})).is_err());
+    for url in [
+        link.replace("#guest", "#payment"),
+        link.replace("#guest", "#request"),
+        link.replace(ORIGIN, "https://other.example"),
+        link.clone() + "&x",
+    ] {
+        assert!(parse(json!({"payment":payment, "authorizationUrl":url})).is_err());
+    }
+    for (key, value) in [
+        ("accountId", json!("guest")),
+        ("fromAddress", json!("")),
+        ("guestToken", json!("private")),
+        ("network", json!("testnet-11")),
+        ("orderId", json!("other")),
+        ("kind", json!("account")),
+    ] {
+        let mut bad = payment.clone();
+        bad[key] = value;
+        assert!(parse(json!({"payment":bad})).is_err());
+    }
+}
+
+#[tokio::test]
+async fn guest_operations_reject_invalid_scope_before_calling_the_service() {
+    let client = DesktopClient::new(ORIGIN, CLIENT, "testnet-10").unwrap();
+    let token = "ca".repeat(32);
+    assert!(guest_header(&token).unwrap().is_sensitive());
+    assert!(matches!(
+        client.get_guest::<Value>("//other.example", &token).await,
+        Err(Error::Configuration)
+    ));
+    assert!(matches!(
+        client.start_guest_payment("../invalid", &token).await,
+        Err(Error::InvalidOrder)
+    ));
+    for invalid in ["short", &token.to_uppercase(), &(token.clone() + "\r\n")] {
+        assert!(matches!(
+            client.guest_payment_status(ORDER, invalid).await,
+            Err(Error::Unauthorized)
+        ));
+    }
+}

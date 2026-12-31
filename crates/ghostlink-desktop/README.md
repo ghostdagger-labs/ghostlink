@@ -52,6 +52,12 @@ Call this only in response to a payment action. The server issues a private laun
 
 Call `client.payment_status(order_id).await?` to retrieve the latest public order metadata, including after restart. `Ok(None)` means there is no matching order for this identity. If a request fails, check the same order again. Never create a replacement payment automatically. `PaymentStatus::Unknown` means the wallet may have broadcast already. `PaymentStatus::Submitted` means a wallet reported transaction IDs. Preserve all IDs for reconciliation.
 
+## Guest payments
+
+`start_guest_payment(order_id, token)` and `guest_payment_status(order_id, token)` take the merchant-issued guest credential directly. These methods never use an account session. A `GuestPaymentStart` exposes the public `GuestPayment` and a private, expiring `authorization_url()` only for the first start. Keep the credential and URL out of WebView IPC. Launch the review in the system browser after a user action.
+
+Use `get_guest::<T>(path, token)` for a trusted same-origin resource such as `/api/guest-orders/{order_id}/entitlement`. Restrict both arguments to native code. HTTP 403 means the service withheld access. See [guest checkout](../../docs/protocol/desktop-guest-v1.md) and the [Electron Rust helper](../../examples/electron/native/src/host.rs).
+
 ## Read verification and request access
 
 The wallet report stays in `payment.status`, `wallet_id` and `transaction_ids`. The optional `payment.verification` field holds the server's latest independent network observation. If it is absent, the client has no verification result for this order. An order can reach `VerificationStatus::Confirmed` even if the wallet reported an unknown outcome or rejection. Display both results separately.

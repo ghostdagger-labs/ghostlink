@@ -35,6 +35,9 @@ export interface DesktopPayment {
   readonly verification?: DesktopPaymentVerification;
 }
 
+/** A guest order proves no wallet identity. It cannot be used as a sign-in receipt. */
+export type DesktopGuestPayment = Omit<DesktopPayment, 'accountId' | 'fromAddress'> & { readonly kind: 'guest' };
+
 function invalid(): never {
   throw new GhostlinkError('INVALID_REQUEST', 'The desktop payment details are invalid.');
 }
@@ -76,18 +79,28 @@ export function parseDesktopPaymentVerification(input: unknown, unclaimed = fals
 
 /** Validate and freeze public order metadata received from the host. Address checksum verification belongs to the server. */
 export function parseDesktopPayment(value: unknown): Readonly<DesktopPayment> {
+  return parseReceipt(value, false);
+}
+
+/** Reject account receipts and any identity, credential or unexpected field on guest orders. */
+export function parseDesktopGuestPayment(value: unknown): Readonly<DesktopGuestPayment> {
+  return parseReceipt(value, true);
+}
+
+function parseReceipt(value: unknown, guest: true): DesktopGuestPayment;
+function parseReceipt(value: unknown, guest: false): DesktopPayment;
+function parseReceipt(value: unknown, guest: boolean): DesktopPayment | DesktopGuestPayment {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
-  const keys = ['clientId', 'orderId', 'accountId', 'network', 'fromAddress', 'toAddress', 'amountSompi',
+  const keys = ['clientId', 'orderId', ...(guest ? ['kind'] : ['accountId', 'fromAddress']), 'network', 'toAddress', 'amountSompi',
     'createdAt', 'expiresAt', 'updatedAt', 'status', 'walletId', 'transactionIds'];
   const hasVerification = Object.hasOwn(value, 'verification');
   if (hasVerification) keys.push('verification');
   if (Object.keys(value).length !== keys.length || !keys.every(key => Object.hasOwn(value, key))) invalid();
-  const { clientId, orderId, accountId: identity, network, fromAddress, toAddress, amountSompi,
+  const { kind, clientId, orderId, accountId: identity, network, fromAddress, toAddress, amountSompi,
     createdAt, expiresAt, updatedAt, status, walletId, transactionIds } = value as Record<string, unknown>;
   if (typeof clientId !== 'string' || !/^[a-zA-Z0-9._-]{1,96}$/.test(clientId) ||
       typeof orderId !== 'string' || !/^[a-zA-Z0-9_-]{1,96}$/.test(orderId) ||
-      !isNetwork(network) || !address(fromAddress, network) || !address(toAddress, network) ||
-      typeof identity !== 'string' || identity !== accountId(fromAddress, network) ||
+      !isNetwork(network) || !address(toAddress, network) ||
       typeof amountSompi !== 'string' || !/^[1-9][0-9]{0,18}$/.test(amountSompi) ||
       !timestamp(createdAt) || !timestamp(expiresAt) || !timestamp(updatedAt) ||
       Date.parse(expiresAt) <= Date.parse(createdAt) || Date.parse(expiresAt) - Date.parse(createdAt) > 300_000 ||
@@ -110,7 +123,13 @@ export function parseDesktopPayment(value: unknown): Readonly<DesktopPayment> {
   }
   const verification = hasVerification ? parseDesktopPaymentVerification((value as Record<string, unknown>).verification, unclaimed) : undefined;
   if (verification && [verification.checkedAt, verification.grantedAt].some(date => date && Date.parse(date) < Date.parse(createdAt))) invalid();
-  return Object.freeze({ clientId, orderId, accountId: identity, network, fromAddress, toAddress, amountSompi,
+  const receipt = { clientId, orderId, network, toAddress, amountSompi,
     createdAt, expiresAt, updatedAt, status, walletId, transactionIds: ids,
-    ...(verification ? { verification } : {}) });
+    ...(verification ? { verification } : {}) } as const;
+  if (guest) {
+    if (kind !== 'guest') invalid();
+    return Object.freeze({ ...receipt, kind });
+  }
+  if (!address(fromAddress, network) || typeof identity !== 'string' || identity !== accountId(fromAddress, network)) invalid();
+  return Object.freeze({ ...receipt, accountId: identity, fromAddress });
 }

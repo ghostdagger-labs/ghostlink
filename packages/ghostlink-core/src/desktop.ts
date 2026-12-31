@@ -1,6 +1,7 @@
 import { defaultAdapters } from './adapters.js';
 import { createAuthClient } from './auth-client.js';
 import { createGhostlink } from './controller.js';
+import { desktopWalletEligibility } from './desktop-capabilities.js';
 import { accountId, isNetwork } from './protocol.js';
 import type { Network } from './protocol.js';
 import { GhostlinkError } from './types.js';
@@ -110,6 +111,12 @@ export async function openDesktopAuthorization(options: {
     if (finished) throw new GhostlinkError('CANCELLED', 'This desktop sign-in has ended.');
     if (Date.parse(request.expiresAt) <= Date.now()) throw new GhostlinkError('EXPIRED', 'This desktop request expired. Start again from your desktop app.');
   }
+  function requireLogin(walletId: string | null) {
+    const wallet = adapters.find(wallet => wallet.id === walletId);
+    if (!wallet || !desktopWalletEligibility(wallet, request.network, 'login').eligible) {
+      throw new GhostlinkError('UNSUPPORTED', 'Choose a supported wallet with sign-in available on this network.');
+    }
+  }
   active();
   function destroy() {
     finished = true;
@@ -124,9 +131,10 @@ export async function openDesktopAuthorization(options: {
     },
     async connect(walletId: string) {
       active();
-      if (!adapters.some(wallet => wallet.id === walletId)) throw invalid();
+      requireLogin(walletId);
       await client.connect(walletId);
       active();
+      requireLogin(walletId);
       await client.prepareAuthentication();
       active();
       const { challenge } = client.getSnapshot();
@@ -135,7 +143,9 @@ export async function openDesktopAuthorization(options: {
     },
     async authenticate() {
       active();
-      if (!client.getSnapshot().challenge) throw invalid();
+      const { challenge, walletId } = client.getSnapshot();
+      if (!challenge) throw invalid();
+      requireLogin(walletId);
       const session = await client.authenticate();
       active();
       if (session.accountId !== accountId(session.address, network)) throw invalid();

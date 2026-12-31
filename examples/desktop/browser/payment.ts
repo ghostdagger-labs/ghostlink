@@ -1,5 +1,5 @@
-import { formatKas, GhostlinkError, openDesktopPayment, remainingTime } from '@ghostdagger/ghostlink-core';
-import type { DesktopPaymentAuthorization, WalletDescriptor } from '@ghostdagger/ghostlink-core';
+import { formatKas, GhostlinkError, openDesktopGuestPayment, openDesktopPayment, remainingTime } from '@ghostdagger/ghostlink-core';
+import type { DesktopGuestPayment, DesktopPayment, DesktopPaymentAuthorization, WalletDescriptor } from '@ghostdagger/ghostlink-core';
 import { showWallets } from './chooser';
 
 const element = (id: string) => document.getElementById(id)!;
@@ -8,7 +8,8 @@ export async function showPayment() {
   const title = element('title'), description = element('description'), status = element('status');
   const error = element('error'), warning = element('warning'), pay = element('pay');
   const lifetime = new AbortController();
-  let flow: DesktopPaymentAuthorization;
+  const guest = window.location.hash.startsWith('#guest=');
+  let flow: DesktopPaymentAuthorization<DesktopPayment | DesktopGuestPayment>;
   let timer: number;
   let stage: 'loading' | 'choose' | 'connecting' | 'review' | 'sending' | 'closed' = 'loading';
 
@@ -36,12 +37,13 @@ export async function showPayment() {
   function discover() {
     if (stage !== 'choose') return;
     tick();
-    if (!lifetime.signal.aborted) showWallets(flow.wallets(), flow.request.payment.network, connect, 'payment');
+    if (!lifetime.signal.aborted) showWallets(flow.wallets(), flow.request.payment.network, connect, guest ? 'guest-payment' : 'payment', BigInt(flow.request.payment.amountSompi));
   }
   function choose() {
     stage = 'choose';
-    title.textContent = 'Review payment';
-    description.textContent = 'Check the details from your desktop app. Connect the wallet for the sending account to continue.';
+    title.textContent = guest ? 'Review guest payment' : 'Review payment';
+    if (guest) element('from-address').textContent = 'Choose a wallet';
+    description.textContent = guest ? 'Choose the wallet to pay this order. Guest checkout does not sign you in.' : 'Check the details from your desktop app. Connect the wallet for the sending account to continue.';
     warning.textContent = 'Continue only if you requested this payment on this computer. The wallet calculates the fee.';
     status.textContent = '';
     element('chooser').hidden = element('actions').hidden = element('expires').hidden = warning.hidden = false;
@@ -64,8 +66,9 @@ export async function showPayment() {
     error.textContent = '';
     status.textContent = 'Waiting for ' + wallet.name + '…';
     try {
-      await flow.connect(wallet.id);
+      const connected = await flow.connect(wallet.id);
       if (lifetime.signal.aborted) return;
+      element('from-address').textContent = connected.address;
       stage = 'review';
       status.textContent = '';
       title.textContent = 'Confirm payment';
@@ -127,7 +130,7 @@ export async function showPayment() {
     finish('Payment page closed', 'Check your order in the desktop app.', unknown);
   }, { once: true });
   try {
-    flow = await openDesktopPayment();
+    flow = await (guest ? openDesktopGuestPayment() : openDesktopPayment());
     if (lifetime.signal.aborted) return flow.destroy();
     const { clientName, payment } = flow.request;
     element('network').textContent = payment.network === 'mainnet' ? 'Kaspa Mainnet' : 'Kaspa Testnet ' + payment.network.slice(8);
@@ -135,7 +138,7 @@ export async function showPayment() {
     element('order-id').textContent = payment.orderId;
     element('kas').textContent = formatKas(BigInt(payment.amountSompi)) + ' KAS';
     element('sompi').textContent = payment.amountSompi + ' sompi';
-    element('from-address').textContent = payment.fromAddress;
+    if ('fromAddress' in payment) element('from-address').textContent = payment.fromAddress;
     element('to-address').textContent = payment.toAddress;
     element('meta').hidden = element('payment').hidden = false;
     element('help').textContent = 'Use a browser with a wallet that supports this network and payment amount.';

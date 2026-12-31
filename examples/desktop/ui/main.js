@@ -1,8 +1,11 @@
-import { createTauriDesktopClient } from '@ghostdagger/ghostlink-desktop';
+import { createElectronDesktopClient, createTauriDesktopClient } from '@ghostdagger/ghostlink-desktop';
 import { formatKas } from '@ghostdagger/ghostlink-core';
 
-const desktop = createTauriDesktopClient();
-const { invoke } = window.__TAURI__.core;
+const electron = window.ghostlinkDesktop;
+const desktop = electron ? createElectronDesktopClient() : createTauriDesktopClient();
+const configuration = () => electron ? electron.configuration() : window.__TAURI__.core.invoke('configuration');
+const checkApi = () => electron ? electron.checkApi() : window.__TAURI__.core.invoke('check_api');
+let allowGuest = false, guest = false, configuredNetwork;
 const element = id => document.getElementById(id);
 let phase;
 let timer;
@@ -38,8 +41,12 @@ function render(next, title, description, actions = []) {
 
 function showSession(session) {
   account = session;
+  guest = false;
   if (!session) {
-    render('ready', 'Sign in with Kaspa', 'Use your browser wallet to verify your account, then approve access for Ghostlink Desktop.', ['login']);
+    render('ready', 'Sign in with Kaspa', allowGuest
+      ? 'Continue with your Kaspa account or pay a guest order without signing in.'
+      : 'Use your browser wallet to verify your account, then approve access for Ghostlink Desktop.',
+      allowGuest ? ['login', 'guest'] : ['login']);
     return;
   }
   render('signedIn', 'Signed in', 'Use this account for protected requests or review an order in your browser wallet.', ['logout', 'check', 'payments']);
@@ -61,6 +68,12 @@ async function restore() {
 }
 
 element('login').onclick = async () => {
+  // When a guest credential is provisioned, defer accessing the OS keyring
+  // until the user explicitly chooses the account path.
+  if (allowGuest) {
+    await restore();
+    if (phase !== 'ready') return;
+  }
   render('starting', 'Opening browser…', 'Preparing your sign-in link.');
   const onWaiting = ({ opened, expiresAt }) => {
     if (phase !== 'starting') return;
@@ -101,7 +114,7 @@ element('check').onclick = async () => {
   const expected = account.accountId;
   render('busy', 'Checking access…', '');
   try {
-    const accountId = await invoke('check_api');
+    const accountId = await checkApi();
     await restore();
     if (phase !== 'signedIn') return;
     if (accountId !== expected || account.accountId !== expected) {
@@ -175,7 +188,10 @@ function showVerification(snapshot) {
 }
 
 function checkout() {
-  render('payment', 'Payment orders', 'Enter the order ID from your payment service. The service sets the recipient and amount.', ['back', 'lookup', 'review']);
+  element('back').textContent = guest ? 'Back to sign-in' : 'Back to account';
+  render('payment', guest ? 'Guest checkout' : 'Payment orders', guest
+    ? 'Enter your guest order ID. You can pay in your browser without signing in.'
+    : 'Enter the order ID from your payment service. The service sets the recipient and amount.', ['back', 'lookup', 'review']);
   order.readOnly = false;
   element('details').hidden = true;
   order.focus();
@@ -190,16 +206,19 @@ async function updateOrder(start) {
   }
   checking = true;
   order.readOnly = true;
-  render('payment', start ? 'Opening payment…' : 'Checking order…', 'Contacting your sign-in service.');
+  render('payment', start ? 'Opening payment…' : 'Checking order…', 'Contacting your payment service.');
   try {
-    const result = start ? await desktop.startPayment(id) : { payment: await desktop.paymentStatus(id) };
+    const begin = guest ? desktop.startGuestPayment : desktop.startPayment;
+    const lookup = guest ? desktop.guestPaymentStatus : desktop.paymentStatus;
+    const result = start ? await begin(id) : { payment: await lookup(id) };
     const { payment } = result;
     if (!payment) {
       checkout();
-      element('notice').textContent = 'No payment found for this account and order.';
+      element('notice').textContent = guest ? 'No payment found for this guest order.' : 'No payment found for this account and order.';
       return;
     }
-    if (payment.accountId !== account.accountId || payment.network !== account.network) {
+    if (guest && (payment.kind !== 'guest' || payment.network !== configuredNetwork)) throw new Error('The guest order network changed.');
+    if (!guest && (payment.accountId !== account.accountId || payment.network !== account.network)) {
       recover('The order belongs to a different account. Check your session.');
       return;
     }
@@ -220,17 +239,22 @@ async function updateOrder(start) {
     }
     element('details').hidden = false;
     element('total').textContent = formatKas(BigInt(payment.amountSompi)) + ' KAS · ' + payment.amountSompi + ' sompi';
-    element('payer').textContent = payment.fromAddress;
+    element('payer').textContent = guest ? 'Guest wallet selected in browser' : payment.fromAddress;
     element('recipient').textContent = payment.toAddress;
     element('receipt').hidden = !payment.transactionIds.length;
     element('ids').textContent = payment.transactionIds.join('\n');
   } catch (error) {
-    render('payment', 'Check this order', 'Return to your account to verify the session, or check this order again. No automatic retry will occur.', ['back', 'lookup']);
+    render('payment', 'Check this order', 'Check the order ID and try checking its status again. No automatic retry will occur.', ['back', 'lookup']);
     element('error').textContent = error.message;
   } finally { checking = false; }
 }
-element('payments').onclick = checkout;
-element('back').onclick = restore;
+element('payments').onclick = () => { guest = false; checkout(); };
+element('guest').onclick = () => {
+  if (phase !== 'ready' || !allowGuest) return;
+  guest = true;
+  checkout();
+};
+element('back').onclick = () => guest ? showSession(null) : restore();
 element('review').onclick = () => updateOrder(true);
 element('lookup').onclick = () => updateOrder(false);
 element('copy-payment').onclick = async () => {
@@ -238,7 +262,7 @@ element('copy-payment').onclick = async () => {
   checking = true;
   const id = order.value;
   try {
-    await desktop.copyPaymentLink(id);
+    await (guest ? desktop.copyGuestPaymentLink(id) : desktop.copyPaymentLink(id));
     if (phase === 'payment' && id === order.value) element('notice').textContent = 'Private link copied. Open it on this computer.';
   } catch (error) {
     if (phase === 'payment' && id === order.value) element('error').textContent = error.message;
@@ -249,8 +273,11 @@ window.addEventListener('focus', () => {
   else if (phase === 'payment' && order.readOnly) void updateOrder(false);
 });
 
-invoke('configuration').then(({ origin, network }) => {
+configuration().then(({ origin, network, guestCheckout }) => {
+  configuredNetwork = network;
+  allowGuest = guestCheckout === true;
   element('origin').textContent = origin;
   element('network').textContent = network === 'mainnet' ? 'Kaspa Mainnet' : 'Kaspa Testnet ' + network.slice(8);
+  if (allowGuest) return showSession(null);
   return restore();
 }).catch(recover);

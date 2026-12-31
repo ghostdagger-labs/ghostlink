@@ -1,6 +1,7 @@
 import { createServer } from 'node:https';
 import { extname, resolve } from 'node:path';
 import { build } from 'vite';
+import type { Network } from '../../packages/ghostlink-core/dist/index.js';
 import { createGhostlinkServer, createNodeHandler, createSqliteStorage } from '../../packages/ghostlink-server/dist/index.js';
 import type { DesktopPaymentConfig } from '../../packages/ghostlink-server/dist/index.js';
 
@@ -34,7 +35,7 @@ async function bundle() {
 
 /** Local Testnet 10 example of the HTTPS service a desktop app developer would host. */
 export async function startHost(tls: { key: Buffer; cert: Buffer }, port = 3443,
-  checkout?: { database: string; payments: DesktopPaymentConfig }) {
+  checkout?: { database: string; payments: DesktopPaymentConfig }, network: Network = 'testnet-10') {
   const files = await bundle();
   const server = createServer(tls);
   await new Promise<void>((ok, fail) => {
@@ -44,7 +45,7 @@ export async function startHost(tls: { key: Buffer; cert: Buffer }, port = 3443,
   const origin = 'https://localhost:' + (server.address() as { port: number }).port;
   const storage = createSqliteStorage(checkout?.database ?? ':memory:');
   const auth = createGhostlinkServer({
-    origin, loginUri: origin + '/desktop', networks: ['testnet-10'], storage,
+    origin, loginUri: origin + '/desktop', networks: [network], storage,
     desktop: { clients: [{ clientId, name: 'Ghostlink Desktop' }], payments: checkout?.payments },
   });
   const handle = createNodeHandler(auth);
@@ -58,7 +59,7 @@ export async function startHost(tls: { key: Buffer; cert: Buffer }, port = 3443,
       const path = req.url ?? '';
       if (path.startsWith(auth.prefix + '/')) return await handle(req, res);
       if (req.method !== 'GET') return res.writeHead(405).end();
-      const order = /^\/api\/orders\/([A-Za-z0-9_-]{1,96})\/entitlement$/.exec(path);
+      const order = /^\/api\/(orders|guest-orders)\/([A-Za-z0-9_-]{1,96})\/entitlement$/.exec(path);
       if (path === '/api/private' || order) {
         const headers = new Headers();
         for (const [key, values] of Object.entries(req.headersDistinct)) {
@@ -66,7 +67,9 @@ export async function startHost(tls: { key: Buffer; cert: Buffer }, port = 3443,
         }
         const request = new Request(origin + path, { headers });
         if (order) {
-          const grant = await auth.getDesktopPaymentEntitlement(request, clientId, order[1]!);
+          const grant = order[1] === 'guest-orders'
+            ? await auth.getDesktopGuestPaymentEntitlement(request, clientId, order[2]!, network)
+            : await auth.getDesktopPaymentEntitlement(request, clientId, order[2]!);
           if (!grant) return res.writeHead(403).end();
           return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(grant));
         }

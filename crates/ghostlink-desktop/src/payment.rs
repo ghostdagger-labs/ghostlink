@@ -107,34 +107,6 @@ impl DesktopPaymentVerification {
     }
 }
 
-/// Public metadata for one server-owned order. Keep amounts in integer sompi
-/// strings across IPC and retain every transaction ID for reconciliation.
-#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DesktopPayment {
-    pub client_id: String,
-    pub order_id: String,
-    pub account_id: String,
-    pub network: String,
-    pub from_address: String,
-    pub to_address: String,
-    pub amount_sompi: String,
-    pub created_at: String,
-    pub expires_at: String,
-    pub updated_at: String,
-    pub status: PaymentStatus,
-    #[serde(deserialize_with = "Option::deserialize")]
-    pub wallet_id: Option<WalletId>,
-    pub transaction_ids: Vec<String>,
-    /// Absent for servers without an independent network verifier.
-    #[serde(
-        default,
-        deserialize_with = "present",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub verification: Option<DesktopPaymentVerification>,
-}
-
 fn payment_time(value: &str) -> Result<OffsetDateTime> {
     if value.len() != 24
         || value.as_bytes()[10] != b'T'
@@ -146,71 +118,118 @@ fn payment_time(value: &str) -> Result<OffsetDateTime> {
     timestamp(value).map_err(|_| Error::InvalidPayment)
 }
 
+// Generate two strict wire formats with the same validation. Serde flatten
+// cannot be combined with deny_unknown_fields on these flat JSON receipts.
+macro_rules! payment_receipt {
+    ($name:ident, $($field:ident: $ty:ty),+) => {
+        #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
+        #[serde(rename_all = "camelCase", deny_unknown_fields)]
+        pub struct $name {
+            $(pub $field: $ty,)*
+            pub client_id: String,
+            pub order_id: String,
+            pub network: String,
+            pub to_address: String,
+            pub amount_sompi: String,
+            pub created_at: String,
+            pub expires_at: String,
+            pub updated_at: String,
+            pub status: PaymentStatus,
+            #[serde(deserialize_with = "Option::deserialize")]
+            pub wallet_id: Option<WalletId>,
+            pub transaction_ids: Vec<String>,
+            /// Absent for servers without an independent network verifier.
+            #[serde(
+                default,
+                deserialize_with = "present",
+                skip_serializing_if = "Option::is_none"
+            )]
+            pub verification: Option<DesktopPaymentVerification>,
+        }
+
+        impl $name {
+            fn validate_order(&self, client_id: &str, order_id: &str, network: &str) -> Result<()> {
+                let prefix = if network == "mainnet" {
+                    "kaspa:"
+                } else {
+                    "kaspatest:"
+                };
+                let recipient = self
+                    .to_address
+                    .strip_prefix(prefix)
+                    .ok_or(Error::InvalidPayment)?;
+                let amount = self
+                    .amount_sompi
+                    .parse::<u64>()
+                    .map_err(|_| Error::InvalidPayment)?;
+                let created = payment_time(&self.created_at)?;
+                let expires = payment_time(&self.expires_at)?;
+                let updated = payment_time(&self.updated_at)?;
+                let now = OffsetDateTime::now_utc();
+                // The server verifies canonical recipient checksums with the Kaspa SDK.
+                if self.client_id != client_id
+                    || self.order_id != order_id
+                    || self.network != network
+                    || recipient.len() != 61
+                    || !recipient
+                        .bytes()
+                        .all(|c| c.is_ascii_digit() || c.is_ascii_lowercase())
+                    || !(1..=2_870_000_000_000_000_000).contains(&amount)
+                    || amount.to_string() != self.amount_sompi
+                    || created >= expires
+                    || updated < created
+                    || updated > now + Duration::from_secs(30)
+                    || expires - created > Duration::from_secs(300)
+                    || (self.status == PaymentStatus::Pending && expires <= now)
+                {
+                    return Err(Error::InvalidPayment);
+                }
+                let attempted = matches!(
+                    self.status,
+                    PaymentStatus::Unknown | PaymentStatus::Rejected | PaymentStatus::Submitted
+                );
+                let ids = &self.transaction_ids;
+                let valid_ids = match self.status {
+                    PaymentStatus::Submitted => {
+                        (1..=MAX_IDS).contains(&ids.len())
+                            && ids.iter().all(|id| is_hex_token(id))
+                            && ids.iter().collect::<HashSet<_>>().len() == ids.len()
+                    }
+                    _ => ids.is_empty(),
+                };
+                if attempted != self.wallet_id.is_some()
+                    || (self.network == "testnet-11"
+                        && self.wallet_id.is_some_and(|id| id != WalletId::KasWare))
+                    || (matches!(self.wallet_id, Some(WalletId::KasWare | WalletId::Kastle))
+                        && amount > 9_007_199_254_740_991)
+                    || !valid_ids
+                {
+                    return Err(Error::InvalidPayment);
+                }
+                if let Some(verification) = &self.verification {
+                    verification.validate(attempted, created)?;
+                }
+                Ok(())
+            }
+        }
+
+    };
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GuestKind {
+    Guest,
+}
+payment_receipt!(DesktopPayment, account_id: String, from_address: String);
+payment_receipt!(GuestPayment, kind: GuestKind);
+
 impl DesktopPayment {
     fn validate(&self, client_id: &str, order_id: &str, session: &AuthSession) -> Result<()> {
-        let prefix = if session.network == "mainnet" {
-            "kaspa:"
-        } else {
-            "kaspatest:"
-        };
-        let recipient = self
-            .to_address
-            .strip_prefix(prefix)
-            .ok_or(Error::InvalidPayment)?;
-        let amount = self
-            .amount_sompi
-            .parse::<u64>()
-            .map_err(|_| Error::InvalidPayment)?;
-        let created = payment_time(&self.created_at)?;
-        let expires = payment_time(&self.expires_at)?;
-        let updated = payment_time(&self.updated_at)?;
-        let now = OffsetDateTime::now_utc();
-        // The server verifies canonical recipient checksums with the Kaspa SDK.
-        if self.client_id != client_id
-            || self.order_id != order_id
-            || self.network != session.network
-            || self.account_id != session.account_id
-            || self.from_address != session.address
-            || recipient.len() != 61
-            || !recipient
-                .bytes()
-                .all(|c| c.is_ascii_digit() || c.is_ascii_lowercase())
-            || !(1..=2_870_000_000_000_000_000).contains(&amount)
-            || amount.to_string() != self.amount_sompi
-            || created >= expires
-            || updated < created
-            || updated > now + Duration::from_secs(30)
-            || (self.status == PaymentStatus::Pending
-                && (expires <= now || expires - created > Duration::from_secs(300)))
-        {
+        if self.account_id != session.account_id || self.from_address != session.address {
             return Err(Error::InvalidPayment);
         }
-        let attempted = matches!(
-            self.status,
-            PaymentStatus::Unknown | PaymentStatus::Rejected | PaymentStatus::Submitted
-        );
-        let ids = &self.transaction_ids;
-        let valid_ids = match self.status {
-            PaymentStatus::Submitted => {
-                (1..=MAX_IDS).contains(&ids.len())
-                    && ids.iter().all(|id| is_hex_token(id))
-                    && ids.iter().collect::<HashSet<_>>().len() == ids.len()
-            }
-            _ => ids.is_empty(),
-        };
-        if attempted != self.wallet_id.is_some()
-            || (self.network == "testnet-11"
-                && self.wallet_id.is_some_and(|id| id != WalletId::KasWare))
-            || (matches!(self.wallet_id, Some(WalletId::KasWare | WalletId::Kastle))
-                && amount > 9_007_199_254_740_991)
-            || !valid_ids
-        {
-            return Err(Error::InvalidPayment);
-        }
-        if let Some(verification) = &self.verification {
-            verification.validate(attempted, created)?;
-        }
-        Ok(())
+        self.validate_order(client_id, order_id, &session.network)
     }
 }
 
@@ -223,17 +242,17 @@ fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct StartResponse {
-    payment: DesktopPayment,
+struct StartResponse<P = DesktopPayment> {
+    payment: P,
     #[serde(default, deserialize_with = "present")]
     authorization_url: Option<String>,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct StatusResponse {
+#[serde(deny_unknown_fields, bound(deserialize = "P: Deserialize<'de>"))]
+struct StatusResponse<P = DesktopPayment> {
     #[serde(deserialize_with = "Option::deserialize")]
-    payment: Option<DesktopPayment>,
+    payment: Option<P>,
 }
 
 /// A validated native handoff. Only the public payment may cross the UI boundary.
@@ -256,7 +275,7 @@ impl PaymentStart {
     }
 }
 
-impl StartResponse {
+impl StartResponse<DesktopPayment> {
     fn validate(
         self,
         origin: &str,
@@ -280,19 +299,141 @@ impl StartResponse {
     }
 }
 
+fn validate_order_id(order_id: &str) -> Result<()> {
+    if !(1..=96).contains(&order_id.len())
+        || !order_id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+    {
+        return Err(Error::InvalidOrder);
+    }
+    Ok(())
+}
+
+/// Guest receipts contain no authenticated identity. The private launch URL
+/// is returned only for the first start and may be copied by the native host.
+#[must_use]
+pub struct GuestPaymentStart {
+    pub payment: GuestPayment,
+    authorization_url: Option<String>,
+}
+
+impl GuestPaymentStart {
+    pub fn authorization_url(&self) -> Option<&str> {
+        if self.payment.status != PaymentStatus::Pending
+            || payment_time(&self.payment.expires_at).ok()? <= OffsetDateTime::now_utc()
+        {
+            return None;
+        }
+        self.authorization_url.as_deref()
+    }
+}
+
+impl StartResponse<GuestPayment> {
+    fn validate_guest(self, client: &DesktopClient, order_id: &str) -> Result<GuestPaymentStart> {
+        self.payment
+            .validate_order(&client.client_id, order_id, &client.network)?;
+        if let Some(url) = &self.authorization_url {
+            let handle = url
+                .strip_prefix(&format!("{}/desktop#guest=", client.origin))
+                .ok_or(Error::InvalidPayment)?;
+            if self.payment.status != PaymentStatus::Pending || !is_hex_token(handle) {
+                return Err(Error::InvalidPayment);
+            }
+        }
+        Ok(GuestPaymentStart {
+            payment: self.payment,
+            authorization_url: self.authorization_url,
+        })
+    }
+}
+
+fn guest_header(guest_token: &str) -> Result<reqwest::header::HeaderValue> {
+    if !is_hex_token(guest_token) {
+        return Err(Error::Unauthorized);
+    }
+    let value = zeroize::Zeroizing::new(format!("Ghostlink-Guest {guest_token}"));
+    let mut credential =
+        reqwest::header::HeaderValue::from_str(&value).map_err(|_| Error::Unauthorized)?;
+    credential.set_sensitive(true);
+    Ok(credential)
+}
+
+impl DesktopClient {
+    /// A same-origin, bounded JSON GET for an application-owned guest resource.
+    /// Both the route and the credential must come from trusted native code.
+    pub async fn get_guest<T: DeserializeOwned>(&self, path: &str, guest_token: &str) -> Result<T> {
+        let url = self.application_url(path)?;
+        let credential = guest_header(guest_token)?;
+        let _guard = self.exclusive()?;
+        crate::protocol::request(
+            self.http
+                .get(url)
+                .header(reqwest::header::AUTHORIZATION, credential),
+        )
+        .await
+    }
+
+    // A separately provisioned order capability. Never load, refresh or save
+    // a desktop session, even when the app also supports account sign-in.
+    async fn guest_request<T: DeserializeOwned>(
+        &self,
+        endpoint: &str,
+        order_id: &str,
+        guest_token: &str,
+    ) -> Result<T> {
+        validate_order_id(order_id)?;
+        let credential = guest_header(guest_token)?;
+        let _guard = self.exclusive()?;
+        let post = self
+            .post(endpoint)
+            .header(reqwest::header::AUTHORIZATION, credential)
+            .json(
+                &json!({"clientId": self.client_id, "orderId": order_id, "network": self.network}),
+            );
+        request_bounded(post, MAX_PAYMENT_RESPONSE)
+            .await
+            .map_err(|e| match e {
+                Error::InvalidResponse => Error::InvalidPayment,
+                _ => e,
+            })
+    }
+
+    /// Start a guest order with its merchant-issued secret. Keep the secret out of renderer IPC.
+    pub async fn start_guest_payment(
+        &self,
+        order_id: &str,
+        guest_token: &str,
+    ) -> Result<GuestPaymentStart> {
+        let result: StartResponse<GuestPayment> = self
+            .guest_request("guest-payments/start", order_id, guest_token)
+            .await?;
+        result.validate_guest(self, order_id)
+    }
+
+    /// Read a guest receipt using only its order capability.
+    pub async fn guest_payment_status(
+        &self,
+        order_id: &str,
+        guest_token: &str,
+    ) -> Result<Option<GuestPayment>> {
+        let result: StatusResponse<GuestPayment> = self
+            .guest_request("guest-payments/status", order_id, guest_token)
+            .await?;
+        if let Some(payment) = &result.payment {
+            payment.validate_order(&self.client_id, order_id, &self.network)?;
+        }
+        Ok(result.payment)
+    }
+}
+
 impl DesktopClient {
     async fn payment_request<T: DeserializeOwned>(
         &self,
         endpoint: &str,
         order_id: &str,
     ) -> Result<(AuthSession, T)> {
-        if !(1..=96).contains(&order_id.len())
-            || !order_id
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
-        {
-            return Err(Error::InvalidOrder);
-        }
+        validate_order_id(order_id)?;
         let _guard = self.exclusive()?;
         let token = match self.store.load().await? {
             Some(Credential::Active(token)) => token,

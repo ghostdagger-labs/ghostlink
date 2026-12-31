@@ -4,6 +4,8 @@ Node 24 authentication verification, Web handlers, Node HTTP adapter and durable
 
 The workspace [desktop verification preview](../../docs/protocol/desktop-verification-v1.md) adds opt-in reconciliation against an independent Kaspa source. Configure `desktop.payments.verification`, schedule `auth.paymentVerification.reconcileDue()` on the server and protect purchased resources with `auth.getDesktopPaymentEntitlement(request, clientId, orderId)`. Use a dedicated receiving address per order and migrate storage before enabling verification.
 
+For [guest checkout](../../docs/protocol/desktop-guest-v1.md), issue a credential with `createDesktopGuestCredential()`, persist its digest and deadline per order, and configure `desktop.payments.resolveGuestOrder`. Authorize guest resources with `auth.getDesktopGuestPaymentEntitlement(request, clientId, orderId, network)`. Guest credentials cannot create account sessions.
+
 ```ts
 import { createGhostlinkServer, createSqliteStorage, createNodeHandler } from '@ghostdagger/ghostlink-server';
 const storage = createSqliteStorage('./data/auth.sqlite');

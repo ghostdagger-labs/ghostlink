@@ -26,6 +26,14 @@ async function signIn() {
 - Call `client.restoreSession()` at startup and when returning to the app. A null result means signed out. A rejected promise leaves the session unresolved.
 - Call `client.logout()` to revoke desktop access. If the app is offline, reconnect and call `restoreSession()` to complete pending revocation.
 
+## Electron
+
+Use `createElectronDesktopClient()` with the [sandboxed Electron preload and Rust helper](../../examples/electron/README.md). The renderer calls the same typed methods as Tauri. Keep the IPC sender checks, local-only renderer, CSP and fixed commands when adapting the host. Do not expose generic IPC, shell or HTTP methods.
+
+## Guest orders
+
+When the merchant has provisioned a native guest credential, call `client.startGuestPayment(orderId)` on a user action. Read `client.guestPaymentStatus(orderId)` and offer `client.copyGuestPaymentLink(orderId)` only for an existing pending link. The guest receipt has `kind: 'guest'` and omits account identity. Keep guest and account state separate. See the [guest protocol](../../docs/protocol/desktop-guest-v1.md) and [wallet eligibility checks](../../docs/protocol/desktop-wallets.md).
+
 ## Payment orders
 
 Enable the [hosted payment service](../../docs/protocol/desktop-payments-v1.md) first. Call `client.startPayment(orderId)` on a signed-in user's explicit action. The backend resolves the order and sets the amount and destination. The first call can open the browser. Subsequent calls return the recorded order without issuing another link.

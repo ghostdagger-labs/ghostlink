@@ -6,14 +6,21 @@ import type { Network } from './protocol.js';
 type Provider = Record<string, unknown>;
 const installUrl = 'https://chromewebstore.google.com/detail/kasten-%E2%80%94-kaspa-wallet/lahpnjkpkmpnoiamcciajffkgpjgjfoi';
 function provider(): Provider | undefined {
-  const value = typeof window === 'undefined' ? undefined : (window as unknown as { kasten?: Provider }).kasten;
-  return value?.isKasten === true ? value : undefined;
+  try {
+    const value = typeof window === 'undefined' ? undefined : (window as unknown as { kasten?: Provider }).kasten;
+    return value?.isKasten === true ? value : undefined;
+  } catch { return undefined; }
 }
 function supportsLogin(p: Provider | undefined): boolean {
-  return typeof p?.signIn === 'function';
+  try {
+    return typeof p?.signIn === 'function' && typeof p.requestAccounts === 'function' &&
+      typeof p.getAccounts === 'function' && typeof p.getNetwork === 'function';
+  } catch { return false; }
 }
 function supportsPayments(p: Provider | undefined): boolean {
-  return supportsLogin(p) && typeof p?.sendKaspa === 'function' && (p.capabilities as { paymentOutcomes?: unknown } | undefined)?.paymentOutcomes === true;
+  try {
+    return supportsLogin(p) && typeof p?.sendKaspa === 'function' && (p.capabilities as { paymentOutcomes?: unknown } | undefined)?.paymentOutcomes === true;
+  } catch { return false; }
 }
 function requireLogin(p: Provider | undefined): Provider {
   if (!p) throw new GhostlinkError('UNAVAILABLE', 'Install Kasten from the Chrome Web Store, then reload this page.');
@@ -69,8 +76,9 @@ export function kastenAdapter(): WalletAdapter {
     icon: new URL('./assets/kasten.png', import.meta.url).href,
     isAvailable: () => !!provider(),
     get capabilities(): WalletCapabilities {
-      return { messageSigning: false, transactionFormats: [], transfer: supportsPayments(provider()), networkSwitching: false,
-        authentication: supportsLogin(provider()) ? 'native' : 'unavailable', domainBinding: supportsLogin(provider()) ? 'conformance-tested' : 'unknown' };
+      const p = provider(), login = supportsLogin(p);
+      return { messageSigning: false, transactionFormats: [], transfer: supportsPayments(p), networkSwitching: false,
+        authentication: login ? 'native' : 'unavailable', domainBinding: login ? 'conformance-tested' : 'unknown' };
     },
     getAccount,
     async connect(network) {
@@ -87,7 +95,7 @@ export function kastenAdapter(): WalletAdapter {
       supportedNetwork(challenge.network);
       const p = requireLogin(provider());
       const account = await getAccount();
-      if (!account || account.address !== challenge.address || account.network !== challenge.network) throw new GhostlinkError('ACCOUNT_CHANGED', 'Your Kasten account or network changed. Reconnect to continue.');
+      if (provider() !== p || !account || account.address !== challenge.address || account.network !== challenge.network) throw new GhostlinkError('ACCOUNT_CHANGED', 'Your Kasten account or network changed. Reconnect to continue.');
       const result = await call(p, 'signIn', { message: challenge.message }) as { message?: unknown; signature?: unknown } | null;
       if (result?.message !== challenge.message || typeof result.signature !== 'string' || !/^[0-9a-f]{128}$/.test(result.signature)) throw new GhostlinkError('INVALID_SIGNATURE', 'Kasten returned an invalid login signature or changed the message.');
       return { message: challenge.message, signature: result.signature };
@@ -99,7 +107,7 @@ export function kastenAdapter(): WalletAdapter {
       const p = requireLogin(provider());
       if (!supportsPayments(p)) throw new GhostlinkError('UNSUPPORTED', 'Update Kasten to 0.3.0 or later, then reload this page to make payments.');
       const account = await getAccount();
-      if (!account || account.address !== expected.address || account.network !== expected.network) throw new GhostlinkError('ACCOUNT_CHANGED', 'Your Kasten account or network changed. Reconnect before making a payment.');
+      if (provider() !== p || !account || account.address !== expected.address || account.network !== expected.network) throw new GhostlinkError('ACCOUNT_CHANGED', 'Your Kasten account or network changed. Reconnect before making a payment.');
       if (!request.toAddress.startsWith(expected.network === 'mainnet' ? 'kaspa:' : 'kaspatest:')) throw new GhostlinkError('NETWORK_MISMATCH', 'The recipient address must match this network.');
       try {
         return paymentIds(await (p.sendKaspa as Function).call(p, { address: request.toAddress, amountSompi: request.amountSompi.toString(), network: expected.network }));

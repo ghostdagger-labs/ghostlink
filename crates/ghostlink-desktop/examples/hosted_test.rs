@@ -8,10 +8,65 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = DesktopClient::for_testing(
         &args[1],
         "ghostlink-desktop",
-        "testnet-10",
+        &std::env::var("GHOSTLINK_TEST_NETWORK").unwrap_or_else(|_| "testnet-10".into()),
         &std::fs::read(&args[2])?,
     )?;
     assert!(client.session().await?.is_none());
+    if args[3] == "guest" {
+        let order_id = &args[4];
+        let mut token = zeroize::Zeroizing::new(String::new());
+        std::io::stdin().read_line(&mut token)?;
+        let token = token.trim();
+        assert!(
+            client
+                .guest_payment_status(order_id, token)
+                .await?
+                .is_none()
+        );
+        let first = client.start_guest_payment(order_id, token).await?;
+        let duplicate = client.start_guest_payment(order_id, token).await?;
+        assert!(duplicate.authorization_url().is_none());
+        assert_eq!(first.payment, duplicate.payment);
+        println!("{}", first.authorization_url().ok_or("missing guest link")?);
+        std::io::stdout().flush()?;
+        for _ in 0..if args.get(5).is_some_and(|v| v == "recheck") {
+            2
+        } else {
+            1
+        } {
+            let mut action = String::new();
+            std::io::stdin().read_line(&mut action)?;
+            assert_eq!(action.trim(), "status");
+            let receipt = client
+                .guest_payment_status(order_id, token)
+                .await?
+                .ok_or("missing guest receipt")?;
+            let path = format!("/api/guest-orders/{order_id}/entitlement");
+            let grant = client.get_guest::<serde_json::Value>(&path, token).await;
+            if let Some(observation) = receipt.verification.as_ref()
+                && observation.status == VerificationStatus::Confirmed
+            {
+                let grant = grant?;
+                assert_eq!(grant["kind"], "guest");
+                assert_eq!(grant["orderId"], order_id.as_str());
+                assert_eq!(
+                    grant["transactionId"].as_str(),
+                    observation.transaction_id.as_deref()
+                );
+                assert!(grant.get("accountId").is_none());
+            } else {
+                assert!(matches!(grant, Err(Error::Forbidden)));
+            }
+            println!("{}", serde_json::to_string(&receipt)?);
+            std::io::stdout().flush()?;
+        }
+        assert!(client.session().await?.is_none());
+        assert!(matches!(
+            client.start_payment(order_id).await,
+            Err(Error::Unauthorized)
+        ));
+        return Ok(());
+    }
     let pending = client.start().await?;
     assert!(matches!(client.start().await, Err(Error::Busy)));
     println!("{}", pending.authorization_url());

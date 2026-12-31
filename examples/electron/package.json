@@ -1,0 +1,15 @@
+{
+  "name": "ghostlink-electron-example",
+  "version": "0.1.0",
+  "private": true,
+  "main": "main.cjs",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "build": "cargo build --locked --manifest-path native/Cargo.toml --target-dir native/target",
+    "start": "npm run build && electron .",
+    "fixture": "cargo build --locked --manifest-path native/Cargo.toml --target-dir native/target --features fixtures --example fixture",
+    "test": "npm run fixture && node --test test/*.test.cjs",
+    "smoke": "npm run fixture && node test/run-smoke.cjs"
+  },
+  "devDependencies": { "electron": "45.8.3" }
+}

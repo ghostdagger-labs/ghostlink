@@ -8,6 +8,7 @@ import { assertStorageConformance } from './storage-conformance';
 import { checkDesktopStorage } from '../../../tests/postgres/desktop-contract';
 import { checkPaymentStorage, idle, login, now, order } from '../../../tests/postgres/payment-contract';
 import { checkVerificationStorage, confirmed, initial } from '../../../tests/postgres/verification-contract';
+import { checkGuestPaymentStorage, guestOrder } from '../../../tests/postgres/guest-payment-contract';
 import { paymentSchema } from './payment-storage';
 describe('SQLite storage contract', () => {
   it('passes the reusable asynchronous contract', async () => { const store = createSqliteStorage(':memory:'); try { await assertStorageConformance(store); } finally { store.close?.(); } });
@@ -45,6 +46,20 @@ describe('SQLite storage contract', () => {
     const a = createSqliteStorage(path), b = createSqliteStorage(path);
     try { await checkVerificationStorage(a, b); }
     finally { a.close?.(); b.close?.(); rmSync(directory, { recursive: true }); }
+  });
+  it('isolates guest orders across independent file connections and restarts', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'ghostlink-guest-')); const path = join(directory, 'state.sqlite');
+    const a = createSqliteStorage(path), b = createSqliteStorage(path);
+    try {
+      try { await checkGuestPaymentStorage(a, b); } finally { a.close?.(); b.close?.(); }
+      const reopened = createSqliteStorage(path);
+      try {
+        const first = guestOrder('first');
+        expect((await reopened.guestPayments!.read('app', 'first', first.accountId, now + 30))?.status).toBe('submitted');
+        expect(await reopened.guestPayments!.create(first, 'repeat', now + 30)).toBe(false);
+        expect((await reopened.verification!.load('app', 'guest'))?.state).toEqual(confirmed);
+      } finally { reopened.close?.(); }
+    } finally { rmSync(directory, { recursive: true }); }
   });
   it('upgrades legacy recipients, restores polling and refuses corrupted grants', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'ghostlink-migration-')); const path = join(directory, 'state.sqlite');

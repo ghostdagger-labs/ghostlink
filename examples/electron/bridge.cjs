@@ -1,0 +1,156 @@
+'use strict';
+const { spawn } = require('node:child_process');
+
+const actions = ['configuration', 'checkApi', 'session', 'login', 'cancel', 'copyLink', 'logout'];
+const payments = ['startPayment', 'paymentStatus', 'copyPaymentLink',
+  'startGuestPayment', 'guestPaymentStatus', 'copyGuestPaymentLink'];
+const unavailable = 'The native desktop service is unavailable.';
+const busy = 'Another operation is already in progress.';
+
+// The Rust client validates the actual values. This additional projection prevents
+// a new private field in a future native reply from silently crossing the bridge.
+function pick(value, names) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
+  const result = {};
+  for (const name of names.split(' ')) {
+    const field = value[name];
+    if (field !== null && !['string', 'boolean', 'number'].includes(typeof field)) throw new Error();
+    result[name] = field;
+  }
+  return result;
+}
+
+function project(op, value) {
+  if (op === 'configuration') return pick(value, 'origin network guestCheckout');
+  if (op === 'checkApi' && typeof value === 'string' && /^kaspa:(mainnet|testnet-1[01]):[a-z0-9]{61}$/.test(value)) return value;
+  if (op === 'login' || (op === 'session' && value !== null)) {
+    return pick(value, 'accountId address network chainId issuedAt expiresAt idleExpiresAt');
+  }
+  if (op.startsWith('start') || op.endsWith('Status')) {
+    const result = op.startsWith('start') ? pick(value, 'opened') : {};
+    const receipt = value.payment;
+    if (receipt === null && op.endsWith('Status')) return { payment: null };
+    const identity = op.includes('Guest') || op.startsWith('guest') ? 'kind' : 'fromAddress accountId';
+    const payment = pick(receipt, 'clientId orderId network toAddress amountSompi createdAt expiresAt updatedAt status walletId ' + identity);
+    if (!Array.isArray(receipt.transactionIds) || receipt.transactionIds.length > 10_000 ||
+        !receipt.transactionIds.every(id => typeof id === 'string' && /^[0-9a-f]{64}$/.test(id))) throw new Error();
+    payment.transactionIds = receipt.transactionIds;
+    if (Object.hasOwn(receipt, 'verification')) {
+      payment.verification = pick(receipt.verification,
+        'status transactionId acceptingBlockHash blueScoreDepth requiredBlueScoreDepth checkedAt grantedAt');
+    }
+    return { ...result, payment };
+  }
+  if (value !== null) throw new Error();
+  return null;
+}
+
+const errors = new Set([
+  busy, 'Sign-in was declined in the browser.', 'Sign-in cancelled.', 'Sign-in expired. Start again to get a new link.',
+  'Signed out locally. Reconnect to finish revoking the desktop session.',
+  'The system credential store is unavailable. Unlock it and try again.',
+  'Clipboard unavailable. Open the wallet in your default browser.',
+  'Check the HTTPS service, certificate and network connection.',
+  'Invalid payment order ID.', 'The payment service returned an invalid response.',
+  'This payment link is unavailable. Check the order status.', 'Guest checkout is not configured.',
+]);
+
+// Called by the trusted main process only. Never use renderer input to select a
+// binary, supply environment variables, choose a URL, or construct command lines.
+function startNative(executable, guestToken, env = process.env) {
+  if (guestToken != null && !/^[0-9a-f]{64}$/.test(guestToken)) throw new Error('Invalid guest configuration.');
+  const childEnv = { ...env };
+  delete childEnv.GHOSTLINK_GUEST_TOKEN;
+  const child = spawn(executable, [], { env: childEnv, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+  const pending = new Map();
+  let nextId = 0;
+  let buffer = '';
+  let closed = false;
+  function close() {
+    if (closed) return;
+    closed = true;
+    child.stdin.end(); // EOF cancels any pending login, including the revocation path.
+    for (const { reject, timer } of pending.values()) {
+      clearTimeout(timer);
+      reject(unavailable);
+    }
+    pending.clear();
+    const stop = setTimeout(() => child.kill(), 45_000);
+    stop.unref();
+    child.once('close', () => clearTimeout(stop));
+  }
+  for (const stream of [child, child.stdin, child.stdout]) stream.on('error', close);
+  child.once('exit', close);
+  child.stdin.write(JSON.stringify({ guestToken: guestToken ?? null }) + '\n');
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', data => {
+    if (closed) return;
+    buffer += data;
+    try {
+      let end;
+      while ((end = buffer.indexOf('\n')) !== -1) {
+        if (end > 768 * 1024) throw new Error();
+        const reply = JSON.parse(buffer.slice(0, end));
+        buffer = buffer.slice(end + 1);
+        const request = pending.get(reply.id);
+        if (!request) throw new Error();
+        if ('waiting' in reply) {
+          if (request.op !== 'login' || request.waiting) throw new Error();
+          request.waiting = true;
+          request.notify(pick(reply.waiting, 'opened expiresAt'));
+          continue;
+        }
+        if ('error' in reply) request.reject(errors.has(reply.error) ? reply.error : unavailable);
+        else request.resolve(project(request.op, reply.value));
+        pending.delete(reply.id);
+        clearTimeout(request.timer);
+      }
+      if (buffer.length > 768 * 1024) throw new Error();
+    } catch { close(); }
+  });
+
+  function run(op, args, notify) {
+    if (closed) return Promise.reject(unavailable);
+    if (actions.includes(op) ? args.length !== 0 : !payments.includes(op) || args.length !== 1 ||
+        typeof args[0] !== 'string' || !/^[A-Za-z0-9_-]{1,96}$/.test(args[0])) return Promise.reject(unavailable);
+    // One request at a time. Copy and cancellation may interrupt a pending login.
+    if (pending.size && !((op === 'copyLink' || op === 'cancel') &&
+        [...pending.values()].some(p => p.waiting) && ![...pending.values()].some(p => p.op === op))) {
+      return Promise.reject(busy);
+    }
+    return new Promise((resolve, reject) => {
+      const id = ++nextId;
+      const timer = setTimeout(close, op === 'login' ? 370_000 : 45_000);
+      pending.set(id, { op, resolve, reject, notify, timer });
+      child.stdin.write(JSON.stringify({ id, op, orderId: args[0] }) + '\n');
+    });
+  }
+  return { run, close };
+}
+
+// Restrict every call and progress event to this exact top-level app document.
+function bindDesktop(ipcMain, contents, documentUrl, native) {
+  const channels = [];
+  for (const op of [...actions, ...payments]) {
+    const channel = 'ghostlink:' + op;
+    channels.push(channel);
+    ipcMain.handle(channel, async (event, ...args) => {
+      try {
+        const frame = event.senderFrame;
+        const trusted = () => event.sender === contents && !contents.isDestroyed() &&
+          frame && frame === contents.mainFrame && frame.url === documentUrl && contents.getURL() === documentUrl;
+        if (!trusted()) return { error: unavailable };
+        const value = await native.run(op, args, progress => {
+          if (!trusted()) throw new Error();
+          frame.send('ghostlink:waiting', progress);
+        });
+        return trusted() ? { value } : { error: unavailable };
+      } catch (error) { return { error: errors.has(error) ? error : unavailable }; }
+    });
+  }
+  return () => {
+    for (const channel of channels) ipcMain.removeHandler(channel);
+    native.close();
+  };
+}
+module.exports = { startNative, bindDesktop };

@@ -5,6 +5,7 @@ import type { Network, AuthSession } from '@ghostdagger/ghostlink-core';
 import { validateKaspaAddress, verifyKaspaSignature } from './crypto.js';
 import type { GhostlinkStorage, BrowserRecord, ChallengeRecord } from './storage.js';
 
+export { createDesktopGuestCredential, desktopGuestTokenHash, type DesktopGuestOrder, type DesktopGuestResolver } from './guest.js';
 export type { DesktopConfig } from './desktop.js';
 export type { DesktopPaymentConfig, DesktopOrder } from './desktop-payments.js';
 export { createKaspaRestSource, type KaspaRestSourceOptions } from './kaspa-rest.js';
@@ -75,12 +76,13 @@ export function createGhostlinkServer(config: GhostlinkServerConfig) {
   const networks = config.networks ?? NETWORKS;
   if (!networks.length || networks.some(n => !isNetwork(n))) throw new Error('Configure supported Kaspa networks.');
   const desktop = config.desktop && createDesktopAuthorization(config.desktop, {
-    origin, storage: store.desktop, paymentStorage: store.payments, verificationStorage: store.verification,
+    origin, storage: store.desktop, paymentStorage: store.payments, guestStorage: store.guestPayments, verificationStorage: store.verification,
     idleMs: idleTtl, networks, now,
   });
   const paymentsEnabled = !!config.desktop?.payments;
   // Only wallet reports can contain up to 10,000 transaction IDs.
-  const bodyLimit = (path: string) => paymentsEnabled && path === prefix + '/desktop/payments/report' ? 768 * 1024 : 16384;
+  const bodyLimit = (path: string) => paymentsEnabled && path.startsWith(prefix + '/') &&
+    path.endsWith('/report') && desktop?.route(path.slice(prefix.length)) === 'browser' ? 768 * 1024 : 16384;
   const webCookies = {
     browser: insecure ? 'ghostlink-browser' : '__Host-ghostlink-browser',
     session: insecure ? 'ghostlink-session' : '__Host-ghostlink-session',
@@ -219,6 +221,10 @@ export function createGhostlinkServer(config: GhostlinkServerConfig) {
       if (!desktop?.verification || typeof orderId !== 'string' || !/^[A-Za-z0-9_-]{1,96}$/.test(orderId)) return null;
       const session = await desktop.getSession(request, clientId);
       return session ? desktop.verification.entitlement(clientId, orderId, session.accountId) : null;
+    },
+    /** Check a guest order credential and fresh grant without establishing or reading an account session. */
+    async getDesktopGuestPaymentEntitlement(request: Request, clientId: string, orderId: string, network: Network) {
+      return desktop ? desktop.guestEntitlement(request, clientId, orderId, network) : null;
     },
     /** Validated public origin used for audience and Host checks. */
     origin: origin.origin,

@@ -26,7 +26,8 @@
           "permissions": [
             "allow-configuration", "allow-login", "allow-cancel-login", "allow-copy-link",
             "allow-session", "allow-check-api", "allow-logout",
-            "allow-start-payment", "allow-payment-status", "allow-copy-payment-link"
+            "allow-start-payment", "allow-payment-status", "allow-copy-payment-link",
+            "allow-start-guest-payment", "allow-guest-payment-status", "allow-copy-guest-payment-link"
           ]
         }
       ]

@@ -1,0 +1,23 @@
+[package]
+name = "ghostlink-electron-host"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[features]
+fixtures = ["ghostlink-desktop/test-support"]
+
+[[example]]
+name = "fixture"
+path = "src/fixture.rs"
+required-features = ["fixtures"]
+
+[dependencies]
+arboard = { version = "3", default-features = false }
+ghostlink-desktop = { path = "../../../crates/ghostlink-desktop" }
+open = "5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+zeroize = "1"

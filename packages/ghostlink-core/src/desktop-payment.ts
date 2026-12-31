@@ -1,6 +1,8 @@
 import { defaultAdapters } from './adapters.js';
-import { parseDesktopPayment } from './desktop-payment-types.js';
-import type { DesktopPayment } from './desktop-payment-types.js';
+import { desktopWalletEligibility } from './desktop-capabilities.js';
+import { addressPrefix } from './protocol.js';
+import { parseDesktopGuestPayment, parseDesktopPayment } from './desktop-payment-types.js';
+import type { DesktopGuestPayment, DesktopPayment } from './desktop-payment-types.js';
 import { paymentIds } from './payments.js';
 import { GhostlinkError } from './types.js';
 import type { WalletAccount, WalletAdapter, WalletDescriptor } from './types.js';
@@ -13,9 +15,9 @@ export interface DesktopPaymentOutcome {
 }
 
 /** Single-use payment review for the top-level HTTPS wallet page. */
-export interface DesktopPaymentAuthorization {
+export interface DesktopPaymentAuthorization<P extends DesktopPayment | DesktopGuestPayment = DesktopPayment> {
   /** Display the full immutable terms and registered app name before asking for approval. */
-  readonly request: Readonly<{ clientName: string; payment: Readonly<DesktopPayment> }>;
+  readonly request: Readonly<{ clientName: string; payment: Readonly<P> }>;
   /** Inspect the installed browser adapters without asking for account access. */
   wallets(): readonly WalletDescriptor[];
   /** Ask the selected wallet for account access only. */
@@ -43,33 +45,49 @@ async function requestJson(url: string, init: RequestInit): Promise<Record<strin
   return data;
 }
 
-/** Consume /desktop#payment=… on a top-level HTTPS page. This never starts a wallet prompt or restores a website login. */
-export async function openDesktopPayment(options: {
+interface ReviewOptions {
   /** Same-origin auth prefix matching the server. Defaults to /auth/ghostlink. */
   baseUrl?: string;
   /** Same-origin hosted approval page path. Defaults to /desktop. */
   approvalPath?: string;
-} = {}): Promise<DesktopPaymentAuthorization> {
+}
+
+/** Consume only a signed-in order's #payment=… link. */
+export function openDesktopPayment(options: ReviewOptions = {}): Promise<DesktopPaymentAuthorization> {
+  return openReview(options, 'payment', parseDesktopPayment);
+}
+
+/** Consume only a guest #guest=… link. Connecting a wallet does not sign in. */
+export function openDesktopGuestPayment(options: ReviewOptions = {}): Promise<DesktopPaymentAuthorization<DesktopGuestPayment>> {
+  return openReview(options, 'guest', parseDesktopGuestPayment);
+}
+
+async function openReview<P extends DesktopPayment | DesktopGuestPayment>(options: ReviewOptions,
+  mode: 'guest' | 'payment', parse: (value: unknown) => P): Promise<DesktopPaymentAuthorization<P>> {
+  const guest = mode === 'guest';
+  const operation = guest ? 'guest-payment' : 'payment';
+  const route = guest ? '/desktop/guest-payments/' : '/desktop/payments/';
   const { baseUrl = '/auth/ghostlink', approvalPath = '/desktop' } = options;
   if (typeof window === 'undefined') throw invalid();
   const page = new URL(window.location.href);
   if (page.hash) window.history.replaceState(null, '', page.origin + page.pathname);
-  const requestId = /^#payment=([a-f0-9]{64})$/.exec(page.hash)?.[1];
+  const requestId = page.hash.slice(mode.length + 2);
+  if (!token(requestId) || page.hash !== '#' + mode + '=' + requestId) throw invalid();
   if (!requestId || !path.test(baseUrl) || !path.test(approvalPath) || window.top !== window ||
       page.protocol !== 'https:' || page.href !== page.origin + approvalPath + page.hash) throw invalid();
 
   const { csrfToken } = await requestJson(baseUrl + '/session', { method: 'GET', headers: { 'X-Ghostlink-Desktop': requestId } });
   if (!token(csrfToken)) throw invalid();
   const post = (action: 'inspect' | 'deny' | 'claim' | 'report', body: object) =>
-    requestJson(baseUrl + '/desktop/payments/' + action, {
+    requestJson(baseUrl + route + action, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ghostlink-CSRF': csrfToken },
       body: JSON.stringify(body),
     });
   const details = await post('inspect', { requestId });
   const { clientName } = details;
-  const payment = parseDesktopPayment(details.payment);
+  const payment = parse(details.payment);
   if (typeof clientName !== 'string' || !clientName.trim() || clientName.length > 100 || payment.status !== 'pending') throw invalid();
-  const expected = Object.freeze({ address: payment.fromAddress, network: payment.network });
+  let expected: Readonly<WalletAccount> | undefined;
   const transfer = Object.freeze({ toAddress: payment.toAddress, amountSompi: BigInt(payment.amountSompi) });
   const adapters = defaultAdapters();
   let selected: WalletAdapter | undefined;
@@ -82,13 +100,17 @@ export async function openDesktopPayment(options: {
   active();
 
   function supported(wallet: WalletAdapter) {
-    return !!wallet.sendPayment && wallet.capabilities.transfer &&
-      (payment.network !== 'testnet-11' || wallet.id === 'kasware') &&
-      (wallet.id === 'kasten' || transfer.amountSompi <= BigInt(Number.MAX_SAFE_INTEGER));
+    return desktopWalletEligibility(wallet, payment.network, operation, transfer.amountSompi).eligible;
+  }
+  function requireSupport(wallet: WalletAdapter) {
+    if (!supported(wallet)) throw new GhostlinkError('UNSUPPORTED', 'The selected wallet no longer supports this payment.');
   }
   function check(account: WalletAccount | null) {
     active();
-    if (accountChanged || account?.network !== expected.network || account.address !== expected.address) throw changed();
+    if (accountChanged || !expected || account?.network !== expected.network || account.address !== expected.address) {
+      if (guest) throw new GhostlinkError('ACCOUNT_CHANGED', 'The guest wallet changed. Reconnect before paying.');
+      throw changed();
+    }
   }
   function releaseWallet() {
     try { unsubscribe?.(); } catch { /* Provider cleanup cannot invalidate a known submission. */ }
@@ -110,7 +132,13 @@ export async function openDesktopPayment(options: {
     releaseWallet();
     accountChanged = false;
     try {
-      check(await wallet.connect(payment.network));
+      const connected = await wallet.connect(payment.network);
+      const address = 'fromAddress' in payment ? payment.fromAddress : connected.address;
+      const prefix = addressPrefix(payment.network) + ':';
+      if (typeof address !== 'string' || !address.startsWith(prefix) || !/^[a-z0-9]{61}$/.test(address.slice(prefix.length)) ||
+          (guest && address === payment.toAddress)) throw invalid();
+      expected = Object.freeze({ address, network: payment.network });
+      check(connected);
       unsubscribe = wallet.subscribe?.(() => { accountChanged = true; });
       check(await wallet.getAccount());
       selected = wallet;
@@ -122,14 +150,17 @@ export async function openDesktopPayment(options: {
     active();
     if (sending || connecting) throw busy();
     const wallet = selected;
-    if (!wallet?.sendPayment || !supported(wallet)) throw invalid();
+    if (!expected || !wallet?.sendPayment) throw invalid();
     sending = true;
     try {
+      requireSupport(wallet);
       check(await wallet.getAccount());
+      requireSupport(wallet);
     } catch (error) {
       // No claim was attempted. Require the user to explicitly reconnect.
-      sending = false;
       selected = undefined;
+      releaseWallet();
+      sending = false;
       throw error;
     }
 
@@ -139,13 +170,13 @@ export async function openDesktopPayment(options: {
     let transactionIds: readonly string[] = Object.freeze([]);
     let reported = false;
     try {
-      const { reportToken } = await post('claim', { requestId, walletId: wallet.id, accountId: payment.accountId });
+      const { reportToken } = await post('claim', { requestId, walletId: wallet.id, ...('accountId' in payment ? { accountId: payment.accountId } : {}) });
       if (!token(reportToken)) throw invalid();
       let handedOff = false;
       try {
         active();
         check(await wallet.getAccount());
-        if (!supported(wallet)) throw invalid();
+        requireSupport(wallet);
         // Each built-in adapter checks the expected account again immediately before prompting.
         handedOff = true;
         transactionIds = paymentIds(await wallet.sendPayment(transfer, expected));

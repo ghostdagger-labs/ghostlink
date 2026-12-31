@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { keyAccount } from '../../../tests/fixtures/keys';
-import { openDesktopPayment } from './desktop-payment';
-import { parseDesktopPayment, type DesktopPayment } from './desktop-payment-types';
+import { openDesktopGuestPayment, openDesktopPayment } from './desktop-payment';
+import { parseDesktopGuestPayment, parseDesktopPayment, type DesktopPayment, type DesktopGuestPayment } from './desktop-payment-types';
 import { accountId } from './protocol';
 
 const payer = keyAccount(undefined, 'testnet-10');
@@ -10,6 +10,8 @@ const requestId = 'a'.repeat(64), csrfToken = 'b'.repeat(64), reportToken = 'c'.
 const ids = ['de'.repeat(32), 'fa'.repeat(32)];
 const pageUrl = 'https://pay.example/desktop#payment=' + requestId;
 const api = '/auth/ghostlink/desktop/payments/';
+const guestUrl = 'https://pay.example/desktop#guest=' + requestId;
+const guestApi = '/auth/ghostlink/desktop/guest-payments/';
 
 function order(): DesktopPayment {
   const createdAt = new Date().toISOString();
@@ -21,8 +23,13 @@ function order(): DesktopPayment {
   };
 }
 
-function setup(url = pageUrl) {
+function guestOrder({ accountId, fromAddress, ...rest }: DesktopPayment = order()): DesktopGuestPayment {
+  return { ...rest, kind: 'guest' };
+}
+
+function setup(url = pageUrl, mode: 'account' | 'guest' = 'account') {
   const payment = order();
+  const route = mode === 'guest' ? guestApi : api;
   const location = new URL(url);
   const replaceState = vi.fn((_: unknown, _unused: string, next: string) => { location.href = next; });
   const provider = {
@@ -35,22 +42,178 @@ function setup(url = pageUrl) {
   const page = { location, history: { replaceState }, kasware: provider, kasten: provider, kastle: provider, top: {} };
   page.top = page;
   vi.stubGlobal('window', page);
+  const inspect = vi.fn(async () => Response.json({ clientName: 'Example', payment: mode === 'guest' ? guestOrder(payment) : payment }));
   const claim = vi.fn(async () => Response.json({ reportToken }));
   const report = vi.fn(async () => Response.json({ ok: true }));
   const fetch = vi.fn(async (path: string, init: RequestInit) => {
     if (path === '/auth/ghostlink/session') return Response.json({ csrfToken });
-    if (path === api + 'inspect') return Response.json({ clientName: 'Example', payment });
-    if (path === api + 'claim') return claim();
-    if (path === api + 'report') return report();
-    if (path === api + 'deny') return Response.json({ ok: true });
+    if (path === route + 'inspect') return inspect();
+    if (path === route + 'claim') return claim();
+    if (path === route + 'report') return report();
+    if (path === route + 'deny') return Response.json({ ok: true });
     throw new Error('Unexpected fetch ' + init.method);
   });
   vi.stubGlobal('fetch', fetch);
-  const body = (action: string) => JSON.parse(String(fetch.mock.calls.find(([path]) => path === api + action)?.[1].body));
-  return { payment, provider, fetch, claim, report, body, page, replaceState };
+  const body = (action: string) => JSON.parse(String(fetch.mock.calls.find(([path]) => path === route + action)?.[1].body));
+  return { payment, provider, fetch, inspect, claim, report, body, page, replaceState };
 }
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+describe('desktop guest payment approval', () => {
+  const guest = () => setup(guestUrl, 'guest');
+
+  it('rejects account and guest receipts in the wrong mode, including identity and credential fields', async () => {
+    const receipt = guestOrder();
+    expect(parseDesktopGuestPayment(receipt)).toEqual(receipt);
+    expect(() => parseDesktopPayment(receipt)).toThrow();
+    expect(() => parseDesktopGuestPayment(order())).toThrow();
+    for (const extra of [{ kind: 'account' }, { kind: undefined }, { accountId: 'guest:owner' }, { fromAddress: payer.address },
+      { guestToken: reportToken }, { tokenHash: reportToken }, { token: reportToken }, { reportToken }, { authorizationUrl: guestUrl }]) {
+      expect(() => parseDesktopGuestPayment({ ...receipt, ...extra })).toThrow();
+    }
+    const f = guest();
+    f.inspect.mockResolvedValueOnce(Response.json({ clientName: 'Example', payment: order() }));
+    await expect(openDesktopGuestPayment()).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+    expect(f.provider.requestAccounts).not.toHaveBeenCalled();
+    const g = setup();
+    g.inspect.mockResolvedValueOnce(Response.json({ clientName: 'Example', payment: receipt }));
+    await expect(openDesktopPayment()).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+    expect(g.provider.requestAccounts).not.toHaveBeenCalled();
+  });
+
+  it('erases mismatched or ambiguous fragments before any network or wallet activity', async () => {
+    for (const url of [pageUrl, guestUrl.replace('#guest=', '#request='), guestUrl + '&guest=' + requestId,
+      guestUrl + '&payment=' + requestId, guestUrl.replace('desktop#', 'desktop?token=abc#'), guestUrl.replace('https:', 'http:')]) {
+      const f = setup(url, 'guest');
+      await expect(openDesktopGuestPayment()).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+      expect(f.page.location.hash).toBe('');
+      expect(f.fetch).not.toHaveBeenCalled();
+      expect(f.provider.requestAccounts).not.toHaveBeenCalled();
+    }
+    const f = setup(guestUrl);
+    await expect(openDesktopPayment()).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+    expect(f.fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(['kasten', 'kasware', 'kastle'])('keeps %s guest checkout separate from login, payer identity and native credentials', async id => {
+    const f = guest();
+    const storage = { getItem: vi.fn(), setItem: vi.fn() };
+    vi.stubGlobal('localStorage', storage);
+    f.fetch.mockResolvedValueOnce(Response.json({ csrfToken, session: { address: recipient.address } }));
+    const flow = await openDesktopGuestPayment();
+    expect(f.replaceState).toHaveBeenCalledExactlyOnceWith(null, '', 'https://pay.example/desktop');
+    expect(flow.request.payment).toEqual(guestOrder(f.payment));
+    expect(Object.isFrozen(flow.request.payment)).toBe(true);
+    expect(flow.wallets().filter(wallet => wallet.capabilities.transfer)).toHaveLength(3);
+    expect(f.provider.getAccounts).not.toHaveBeenCalled();
+    expect(f.provider.getAccount).not.toHaveBeenCalled();
+    expect(f.provider.requestAccounts).not.toHaveBeenCalled();
+    await expect(flow.sendPayment()).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+    const connected = await flow.connect(id);
+    expect(connected).toEqual({ address: payer.address, network: payer.network });
+    expect(Object.isFrozen(connected)).toBe(true);
+    expect(f.claim).not.toHaveBeenCalled();
+    expect(f.provider.sendKaspa).not.toHaveBeenCalled();
+    if (id !== 'kasten') f.provider.sendKaspa.mockResolvedValueOnce(ids[0]);
+    const transactionIds = id === 'kasten' ? ids : [ids[0]];
+    expect(await flow.sendPayment()).toEqual({ status: 'submitted', reported: true, transactionIds });
+    expect(f.fetch.mock.calls.map(([path]) => path)).toEqual(['/auth/ghostlink/session', guestApi + 'inspect', guestApi + 'claim', guestApi + 'report']);
+    expect(f.body('inspect')).toEqual({ requestId });
+    expect(f.body('claim')).toEqual({ requestId, walletId: id });
+    expect(f.body('report')).toEqual({ reportToken, status: 'submitted', transactionIds });
+    for (const [, init] of f.fetch.mock.calls) {
+      expect(init).toMatchObject({ cache: 'no-store', credentials: 'same-origin', mode: 'same-origin', redirect: 'error' });
+      const headers = new Headers(init.headers);
+      expect(headers.has('Authorization')).toBe(false);
+      if (init.method === 'POST') expect(headers.get('X-Ghostlink-CSRF')).toBe(csrfToken);
+      else expect(headers.get('X-Ghostlink-Desktop')).toBe(requestId);
+    }
+    expect(JSON.stringify(f.fetch.mock.calls)).not.toContain(payer.address);
+    for (const method of [f.provider.signIn, f.provider.signMessage, f.provider.getBalance, storage.getItem, storage.setItem]) {
+      expect(method).not.toHaveBeenCalled();
+    }
+    await expect(flow.sendPayment()).rejects.toMatchObject({ code: 'BUSY' });
+    await expect(flow.deny()).rejects.toMatchObject({ code: 'BUSY' });
+    expect(f.provider.sendKaspa).toHaveBeenCalledOnce();
+  });
+
+  it('rejects unsupported guest operations before connecting and permits a denial', async () => {
+    const f = guest();
+    Object.assign(f.payment, { network: 'testnet-11', amountSompi: '9007199254740992' });
+    const flow = await openDesktopGuestPayment();
+    expect(flow.wallets().every(wallet => wallet.available && !wallet.capabilities.transfer)).toBe(true);
+    for (const id of ['kasten', 'kastle', 'kasware', 'kcc-12', 'kaspium']) {
+      await expect(flow.connect(id)).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    }
+    await flow.deny();
+    expect(f.body('deny')).toEqual({ requestId });
+    expect(f.provider.requestAccounts).not.toHaveBeenCalled();
+    expect(f.provider.connect).not.toHaveBeenCalled();
+    expect(f.claim).not.toHaveBeenCalled();
+  });
+
+  it('rejects the receiving wallet, malformed addresses and wrong-network accounts before claiming', async () => {
+    const f = guest();
+    const flow = await openDesktopGuestPayment();
+    for (const address of [recipient.address, 'kaspatest:qbad', payer.address.replace('kaspatest:', 'kaspa:')]) {
+      f.provider.getAccounts.mockResolvedValueOnce([address]);
+      await expect(flow.connect('kasware')).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+    }
+    f.provider.getNetwork.mockResolvedValueOnce('testnet-11');
+    await expect(flow.connect('kasware')).rejects.toMatchObject({ code: 'NETWORK_MISMATCH' });
+    await expect(flow.sendPayment()).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+    expect(f.claim).not.toHaveBeenCalled();
+    expect(f.provider.sendKaspa).not.toHaveBeenCalled();
+  });
+
+  it.each(['address', 'network', 'capability'])('stops a guest %s change before claim', async change => {
+    const f = guest();
+    const flow = await openDesktopGuestPayment();
+    await flow.connect('kasware');
+    if (change === 'address') f.provider.getAccounts.mockResolvedValueOnce([recipient.address]);
+    if (change === 'network') f.provider.getNetwork.mockResolvedValueOnce('testnet-11');
+    if (change === 'capability') Reflect.deleteProperty(f.provider, 'getPublicKey');
+    await expect(flow.sendPayment()).rejects.toMatchObject({ code: change === 'capability' ? 'UNSUPPORTED' : 'ACCOUNT_CHANGED' });
+    expect(f.claim).not.toHaveBeenCalled();
+    expect(f.provider.sendKaspa).not.toHaveBeenCalled();
+    await flow.deny();
+  });
+
+  it.each(['guest', 'account'] as const)('does not consume a %s order when send support vanishes during the pre-claim read', async mode => {
+    const f = mode === 'guest' ? guest() : setup();
+    const flow = await (mode === 'guest' ? openDesktopGuestPayment() : openDesktopPayment());
+    await flow.connect('kasware');
+    const send = f.provider.sendKaspa;
+    f.provider.getAccounts.mockImplementationOnce(async () => {
+      Reflect.deleteProperty(f.provider, 'sendKaspa');
+      return [payer.address];
+    });
+    await expect(flow.sendPayment()).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    f.provider.sendKaspa = send;
+    await expect(flow.sendPayment()).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+    expect(f.claim).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    await flow.deny();
+  });
+
+  it.each(['address', 'network', 'capability'])('reports a guest %s change after claim as unknown without a send or retry', async change => {
+    const f = guest();
+    const flow = await openDesktopGuestPayment();
+    await flow.connect('kasware');
+    f.claim.mockImplementationOnce(async () => {
+      if (change === 'address') f.provider.getAccounts.mockResolvedValueOnce([recipient.address]);
+      if (change === 'network') f.provider.getNetwork.mockResolvedValueOnce('testnet-11');
+      if (change === 'capability') Reflect.deleteProperty(f.provider, 'requestAccounts');
+      return Response.json({ reportToken });
+    });
+    expect(await flow.sendPayment()).toEqual({ status: 'unknown', reported: true, transactionIds: [] });
+    expect(f.body('report')).toEqual({ reportToken, status: 'unknown', transactionIds: [] });
+    expect(f.provider.sendKaspa).not.toHaveBeenCalled();
+    await expect(flow.sendPayment()).rejects.toMatchObject({ code: 'BUSY' });
+    expect(f.claim).toHaveBeenCalledOnce();
+  });
+});
 
 describe('public payment wire format', () => {
   it('parses without a browser, freezes copies and preserves exact amounts and every ID', () => {

@@ -8,3 +8,4 @@ export * from './desktop.js';
 export { validatePayment, paymentIds } from './payments.js';
 export * from './desktop-payment-types.js';
 export * from './desktop-payment.js';
+export * from './desktop-capabilities.js';

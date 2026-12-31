@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { GhostlinkError, isNetwork, type AuthSession, type Network } from '@ghostdagger/ghostlink-core';
-import type { DesktopStorage, DesktopPaymentStorage, DesktopVerificationStorage } from './storage.js';
+import type { DesktopGuestPaymentStorage, DesktopStorage, DesktopPaymentStorage, DesktopVerificationStorage } from './storage.js';
 import { createDesktopPayments, type DesktopPaymentConfig } from './desktop-payments.js';
+import { guestToken, guestDenied } from './guest.js';
 import { hash, hexToken, token } from './tokens.js';
 
 /** Public native client registrations. Every client uses the fixed /callback path on an ephemeral loopback port. */
@@ -10,7 +11,7 @@ export interface DesktopConfig {
   clients: readonly { clientId: string; name: string }[];
   /** Top-level HTTPS page on the configured application origin. Default /desktop. */
   approvalPath?: string;
-  /** Optional hosted, signed-in payment requests. Disabled unless a trusted resolver is provided. */
+  /** Optional hosted account or guest payment requests. Disabled unless a trusted resolver is provided. */
   payments?: DesktopPaymentConfig;
 }
 
@@ -19,6 +20,7 @@ interface Policy {
   origin: URL;
   storage?: DesktopStorage;
   paymentStorage?: DesktopPaymentStorage;
+  guestStorage?: DesktopGuestPaymentStorage;
   verificationStorage?: DesktopVerificationStorage;
   networks: readonly Network[];
   idleMs: number;
@@ -61,7 +63,8 @@ export function createDesktopAuthorization(config: DesktopConfig, policy: Policy
   }
   if (!clients.size) throw new Error('Register at least one desktop client.');
   const payments = config.payments && createDesktopPayments(config.payments, {
-    origin, page, clients, networks, now, idleMs, storage: policy.paymentStorage, verificationStorage: policy.verificationStorage,
+    origin, page, clients, networks, now, idleMs, storage: policy.paymentStorage, guestStorage: policy.guestStorage,
+    verificationStorage: policy.verificationStorage,
   });
   // Separate token namespaces, including the issuer even if a store is misconfigured.
   const digest = (kind: 'request' | 'code' | 'access', value: string) => hash(`${origin.origin}|${kind}|${value}`);
@@ -89,10 +92,15 @@ export function createDesktopAuthorization(config: DesktopConfig, policy: Policy
     const { clientId } = body;
     if (typeof clientId !== 'string' || !clients.has(clientId)) invalid();
     if (payments?.route(endpoint) === 'native') {
+      if (endpoint.startsWith('/desktop/guest-payments/')) {
+        const credential = guestToken(request);
+        if (!credential || !isNativeRequest(request)) guestDenied();
+        return payments.native(endpoint, body, { guestToken: credential });
+      }
       const key = access(request);
       const session = await getSession(request, clientId);
       if (!key || !session) unauthorized();
-      return payments.native(endpoint, body, key, session);
+      return payments.native(endpoint, body, { sessionHash: key, session });
     }
     if (endpoint === '/desktop/session' || endpoint === '/desktop/logout') {
       fields(body, 'clientId');
@@ -162,6 +170,17 @@ export function createDesktopAuthorization(config: DesktopConfig, policy: Policy
       return intent.hash;
     },
     isNativeRequest, native, browser, getSession, verification: payments?.verification,
+    async guestEntitlement(request: Request, clientId: string, orderId: string, network: Network) {
+      const credential = guestToken(request);
+      if (!credential || !payments?.verification || !payments.authorizeGuest || !isNativeRequest(request) ||
+        !clients.has(clientId) || !networks.includes(network) || typeof orderId !== 'string' || !/^[A-Za-z0-9_-]{1,96}$/.test(orderId)) return null;
+      const guest = await payments.authorizeGuest(clientId, orderId, network, { token: credential });
+      if (!guest) return null;
+      const grant = await payments.verification.entitlement(clientId, orderId, guest.owner);
+      if (!grant || grant.network !== network) return null;
+      const { accountId: _privateOwner, ...result } = grant;
+      return Object.freeze({ ...result, kind: 'guest' as const });
+    },
     prune: (time: number) => store.prune(time),
   };
 }

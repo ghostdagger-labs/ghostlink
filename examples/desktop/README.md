@@ -82,6 +82,45 @@ The host checks the address before issuing a link and runs the verification work
 
 The example protects `GET /api/orders/{orderId}/entitlement` with the native bearer credential. Access requires a current confirmation for the signed-in account. `pnpm test:desktop` exercises both denial and access with simulated evidence, including an interrupted wallet report. See the [server integration guide](../../docs/protocol/desktop-verification-v1.md#read-the-result-and-gate-access) before connecting fulfillment.
 
+## Try guest checkout
+
+Guest checkout lets a customer approve a single order without a sign-in. Complete the HTTPS setup and build the desktop UI first. Use a new order ID and an unfunded Testnet 10 wallet. The same host service works with the [Electron example](../electron/README.md).
+
+In the **native app terminal** at the repository root, generate a disposable secret in a shell variable. Run these commands in a private shell with tracing disabled. Only the digest is printed.
+
+```sh
+guest_secret=$(openssl rand -hex 32)
+printf %s "$guest_secret" | node --input-type=module -e '
+  import { readFileSync } from "node:fs";
+  import { desktopGuestTokenHash } from "./packages/ghostlink-server/dist/index.js";
+  console.log(desktopGuestTokenHash(readFileSync(0, "utf8")));
+'
+```
+
+In the **server terminal**, set `TEST_GUEST_HASH` to the printed digest and `TEST_RECIPIENT` to a Testnet 10 receiving address you control. Leave `GHOSTLINK_ORDER_FROM` unset. Start the host in place of the account checkout command.
+
+```sh
+GHOSTLINK_TLS_CERT=.data/desktop/localhost.pem \
+GHOSTLINK_TLS_KEY=.data/desktop/localhost-key.pem \
+GHOSTLINK_ORDER_ID=guest-001 \
+GHOSTLINK_ORDER_TO="$TEST_RECIPIENT" \
+GHOSTLINK_ORDER_KAS=0.01 \
+GHOSTLINK_GUEST_TOKEN_HASH="$TEST_GUEST_HASH" \
+pnpm dev:desktop:host
+```
+
+Return to the **native app terminal**. For Tauri on macOS or Linux with Cargo's default target directory, use the following commands. For Electron, build the [native helper](../electron/README.md) first and launch `GHOSTLINK_GUEST_TOKEN="$guest_secret" ./examples/electron/node_modules/.bin/electron examples/electron` in place of the Tauri executable.
+
+```sh
+cargo build --locked --manifest-path examples/desktop/src-tauri/Cargo.toml
+GHOSTLINK_GUEST_TOKEN="$guest_secret" ./examples/desktop/src-tauri/target/debug/ghostlink-desktop-example
+unset guest_secret
+```
+
+Choose **Guest checkout**, enter `guest-001` and review it in the browser. Check the account shown after connecting the wallet, recipient, amount and network. Reject in the extension and check the order again. No login signature or OS credential-store access is needed for this path. With guest provisioning enabled, account restoration waits until the user chooses the account option.
+
+The example gives the credential one hour from host startup. A restart resets this demo deadline. Keep the original credential to recover an existing receipt. Use a new order and secret for another attempt. Deployed applications need persistent expiry, revocation and secure provisioning through the [merchant integration](../../docs/protocol/desktop-guest-v1.md). The environment variable is for local development only.
+
 ## Adapt this example
 
 - [server.ts](server.ts) serves the hosted page at `/desktop`, mounts the Ghostlink endpoints, sets security headers and authorizes `/api/private`. Replace the example server with your own HTTPS application and persistent storage. Follow the [registration and migration guide](../../docs/protocol/desktop-authorization-v1.md).

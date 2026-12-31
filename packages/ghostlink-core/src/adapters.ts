@@ -8,7 +8,10 @@ import type { WalletAdapter, WalletAccount, WalletCapabilities, TransferRequest 
 
 type Provider = Record<string, unknown>;
 function getProvider(id: string): Provider | undefined {
-  return typeof window === 'undefined' ? undefined : (window as unknown as Record<string, Provider>)[id];
+  try {
+    const p = typeof window === 'undefined' ? undefined : (window as unknown as Record<string, Provider>)[id];
+    return p && typeof p === 'object' ? p : undefined;
+  } catch { return undefined; }
 }
 async function call(p: Provider | undefined, method: string, ...args: unknown[]): Promise<unknown> {
   if (!p || typeof p[method] !== 'function') throw new GhostlinkError('UNAVAILABLE', 'This wallet or operation is not available.');
@@ -57,7 +60,19 @@ function injected(id: 'kasware' | 'kastle'): WalletAdapter {
     installUrl: kasware ? 'https://www.kasware.xyz/' : 'https://kastle.cc/',
     get capabilities(): WalletCapabilities {
       const p = provider();
-      return { ...baseCaps, networkSwitching: typeof p?.switchNetwork === 'function', messageSigning: typeof p?.signMessage === 'function', transfer: typeof p?.sendKaspa === 'function', transactionFormats: kasware ? (typeof p?.signPskt === 'function' ? ['pskt-json'] : []) : (typeof p?.signTx === 'function' ? ['kaspa-transaction-json'] : []) };
+      const has = (key: string) => {
+        try { return typeof p?.[key] === 'function'; } catch { return false; }
+      };
+      const account = has('getNetwork') && (kasware
+        ? has('requestAccounts') && has('getAccounts') && has('getPublicKey')
+        : has('connect') && has('getAccount'));
+      const messageSigning = has('signMessage');
+      return {
+        ...baseCaps, networkSwitching: has('switchNetwork'), messageSigning,
+        authentication: account && messageSigning ? 'compatibility' : 'unavailable',
+        transfer: account && has('sendKaspa'),
+        transactionFormats: kasware ? (has('signPskt') ? ['pskt-json'] : []) : (has('signTx') ? ['kaspa-transaction-json'] : []),
+      };
     },
     isAvailable: () => !!provider(), getAccount,
     async connect(network) {
@@ -81,9 +96,10 @@ function injected(id: 'kasware' | 'kastle'): WalletAdapter {
     async sendPayment(input, expected) {
       const request = validatePayment(input);
       requireSupportedNetwork(expected.network);
+      const p = provider();
       const account = await getAccount();
-      if (!account || account.address !== expected.address || account.network !== expected.network) throw new GhostlinkError('ACCOUNT_CHANGED', 'Your wallet account or network changed. Reconnect before making a payment.');
-      const amount = safeNumber(request.amountSompi), p = provider();
+      if (provider() !== p || !account || account.address !== expected.address || account.network !== expected.network) throw new GhostlinkError('ACCOUNT_CHANGED', 'Your wallet account or network changed. Reconnect before making a payment.');
+      const amount = safeNumber(request.amountSompi);
       if (typeof p?.sendKaspa !== 'function') throw new GhostlinkError('UNAVAILABLE', 'This wallet cannot receive payment requests.');
       try { return paymentIds([await (p.sendKaspa as Function).call(p, request.toAddress, amount, { priorityFee: 0 })]); }
       catch (error) {

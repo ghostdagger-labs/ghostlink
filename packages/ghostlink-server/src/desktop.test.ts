@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { AuthChallenge } from '@ghostdagger/ghostlink-core';
 import { account, keyAccount, sign } from '../../../tests/fixtures/keys';
 import type { DesktopVerificationConfig, KaspaPaymentSnapshot } from './verification';
-import { createGhostlinkServer, type GhostlinkServerConfig } from './server';
+import { createDesktopGuestCredential, desktopGuestTokenHash, createGhostlinkServer, type GhostlinkServerConfig } from './server';
 import { createSqliteStorage } from './sqlite';
 
 const origin = 'https://login.example';
@@ -410,5 +410,136 @@ describe('hosted desktop payment authorization', () => {
     f.advance(60_000);
     expect((await f.call('claim', claim)).status).toBe(401);
     expect((await (await f.native('start')).json()).payment.status).toBe('expired');
+  });
+});
+
+describe('merchant-authorized guest checkout', () => {
+  const path = '/desktop/guest-payments/';
+  const request = { ...order, network: account.network };
+  const guest = createDesktopGuestCredential();
+  const headers = { Authorization: 'Ghostlink-Guest ' + guest.token };
+  const recipient = keyAccount('2'.padStart(64, '0')).address;
+  function setup() {
+    let active = true;
+    let tokenHash = guest.tokenHash;
+    const tokenExpiresAt = Date.now() + 120_000;
+    let snapshot: KaspaPaymentSnapshot = { network: request.network, blueScore: 100, transactions: [] };
+    const f = fixture({ desktop: { clients, payments: {
+      resolveOrder: () => terms,
+      resolveGuestOrder: input => {
+        expect(Object.keys(input).sort()).toEqual(['clientId', 'network', 'orderId']);
+        return active && input.orderId === order.orderId && input.clientId === clientId
+          ? { ...terms, toAddress: recipient, tokenHash, tokenExpiresAt } : null;
+      },
+      verification: { source: { inspect: async () => snapshot }, requiredBlueScoreDepth: 10 },
+    } } });
+    const native = (action: string, data: unknown = request, auth: Record<string, string> = headers, peer = false) =>
+      f.post(path + action, data, auth, peer);
+    const grant = (auth: Record<string, string> = headers) => f.server.getDesktopGuestPaymentEntitlement(
+      new Request(origin + '/api/guest', { headers: auth }), clientId, order.orderId, request.network);
+    async function launch() {
+      const res = await native('start');
+      expect(res.status).toBe(200);
+      const { payment, authorizationUrl } = await res.json();
+      expect(authorizationUrl).toMatch(/^https:\/\/login\.example\/desktop#guest=[a-f0-9]{64}$/);
+      const requestId = authorizationUrl.split('=')[1];
+      expect(requestId).not.toBe(guest.token);
+      return { payment, requestId, claim: { requestId, walletId: 'kasware' } };
+    }
+    return { ...f, native, launch, guestGrant: grant, disable: () => { active = false; },
+      replace: () => { tokenHash = createDesktopGuestCredential().tokenHash; },
+      settle(at: string) {
+        snapshot = { network: request.network, blueScore: 120, transactions: [{
+          transactionId: 'e'.repeat(64), acceptingBlockHash: 'd'.repeat(64), acceptingBlockBlueScore: 110,
+          accepted: true, acceptingBlockTime: Date.parse(at), outputs: [{ address: recipient, amountSompi: terms.amountSompi }],
+        }] };
+      },
+    };
+  }
+
+  it('requires opt-in, a scoped merchant credential, fixed network and a strictly native caller', async () => {
+    const disabled = fixture({ desktop: { clients, payments: { resolveOrder: () => terms } } });
+    expect((await disabled.post(path + 'start', request, headers)).status).toBe(404);
+    const only = fixture({ desktop: { clients, payments: { resolveGuestOrder: () => null } } });
+    expect((await only.post(checkout + 'start', order, headers)).status).toBe(404);
+    expect(only.server.bodyLimit(only.server.prefix + path + 'report')).toBe(768 * 1024);
+    expect(only.server.bodyLimit(only.server.prefix + checkout + 'report')).toBe(16384);
+    expect(desktopGuestTokenHash(guest.token)).toBe(guest.tokenHash);
+    expect(() => desktopGuestTokenHash('short')).toThrow();
+    const f = setup();
+    for (const Authorization of ['', 'Ghostlink-Guest short', 'Bearer ' + guest.token, headers.Authorization + ', bad',
+      'Ghostlink-Guest ' + guest.tokenHash, 'Ghostlink-Guest ' + 'f'.repeat(64)]) {
+      expect((await f.native('start', request, { Authorization })).status).toBe(401);
+    }
+    for (const key of ['Origin', 'Cookie', 'Sec-Fetch-Site', 'X-Ghostlink-CSRF']) {
+      expect((await f.native('start', request, { ...headers, [key]: origin })).status).toBe(400);
+    }
+    for (const change of [{ clientId: 'other' }, { orderId: 'invoice-43' }, { network: 'testnet-10' },
+      { network: 'bad' }, { fromAddress: account.address }, { amountSompi: '42' }, { guestToken: guest.token }]) {
+      expect((await f.native('start', { ...request, ...change })).ok).toBe(false);
+    }
+    expect(await (await f.native('status')).json()).toEqual({ payment: null });
+    expect((await f.post('/desktop/session', { clientId }, headers)).status).toBe(401);
+    expect((await f.post(checkout + 'start', order, headers)).status).toBe(401);
+    expect(await f.server.getDesktopSession(new Request(origin, { headers }), clientId)).toBeNull();
+    expect(await f.guestGrant()).toBeNull();
+  });
+
+  it('never grants identity or leaks capabilities, and isolates browser claims, reports and confirmed grants', async () => {
+    const f = setup();
+    const { payment, requestId, claim } = await f.launch();
+    expect(payment).toMatchObject({ kind: 'guest', ...request, status: 'pending', toAddress: recipient });
+    expect(Object.keys(payment)).not.toContain('accountId');
+    expect(Object.keys(payment)).not.toContain('fromAddress');
+    expect(JSON.stringify(payment)).not.toMatch(/guest:|token/i);
+    expect(JSON.stringify(payment)).not.toContain(guest.tokenHash);
+    expect(await (await f.native('start', request, headers, true)).json()).toEqual({ payment });
+    const b = await f.browser();
+    expect((await b.call(checkout + 'inspect', { requestId })).status).toBe(401);
+    expect((await b.call('/desktop/inspect', { requestId })).status).toBe(401);
+    expect((await b.call(path + 'inspect', { requestId }, { 'X-Ghostlink-CSRF': '' })).status).toBe(403);
+    expect((await b.call(path + 'inspect', { requestId }, { Origin: 'https://elsewhere.example' })).status).toBe(400);
+    expect((await (await b.call(path + 'inspect', { requestId })).json()).payment).toMatchObject({ kind: 'guest' });
+    for (const extra of [{ accountId: 'guest' }, { walletId: 'kcc-12' }, { walletId: 'kasten' }]) {
+      expect((await b.call(path + 'claim', { ...claim, ...extra })).status).toBe(400);
+    }
+    const claims = await Promise.all([b.call(path + 'claim', claim), b.call(path + 'claim', claim)]);
+    expect(claims.map(r => r.status).sort()).toEqual([200, 401]);
+    const { reportToken } = await claims.find(r => r.ok)!.json();
+    const report = { reportToken, status: 'submitted', transactionIds: ['f'.repeat(64)] };
+    expect((await b.call(checkout + 'report', report)).status).toBe(401);
+    expect((await (await f.browser()).call(path + 'report', report)).status).toBe(401);
+    expect((await b.call(path + 'report', report)).status).toBe(200);
+    expect((await b.call(path + 'report', report)).status).toBe(401);
+    expect(await f.guestGrant()).toBeNull();
+    f.settle(payment.createdAt);
+    expect(await f.server.paymentVerification!.reconcileDue()).toMatchObject([{ newlyGranted: true }]);
+    const grant = await f.guestGrant();
+    expect(grant).toMatchObject({ kind: 'guest', ...request, transactionId: 'e'.repeat(64) });
+    expect(grant).not.toHaveProperty('accountId');
+    expect(JSON.stringify(grant)).not.toContain('guest:');
+    expect(await f.server.getDesktopPaymentEntitlement(new Request(origin, { headers }), clientId, order.orderId)).toBeNull();
+    const { exchange } = await f.grant();
+    const signed = { Authorization: 'Bearer ' + (await (await f.post('/desktop/token', exchange)).json()).accessToken };
+    expect(await f.guestGrant(signed)).toBeNull();
+    expect(await f.server.getDesktopPaymentEntitlement(new Request(origin, { headers: signed }), clientId, order.orderId)).toBeNull();
+    expect(await (await f.post(checkout + 'status', order, signed)).json()).toEqual({ payment: null });
+    expect(await f.guestGrant()).toEqual(grant);
+    f.disable();
+    expect(await f.guestGrant()).toBeNull();
+    expect((await f.native('status')).status).toBe(401);
+  });
+
+  it.each(['expired', 'withdrawn', 'replaced', 'denied'])('blocks handoff for a %s guest order', async reason => {
+    const f = setup();
+    const { requestId, claim, payment } = await f.launch();
+    const b = await f.browser();
+    if (reason === 'expired') f.advance(Date.parse(payment.expiresAt) - Date.parse(payment.createdAt));
+    if (reason === 'withdrawn') f.disable();
+    if (reason === 'replaced') f.replace();
+    if (reason === 'denied') expect((await b.call(path + 'deny', { requestId })).status).toBe(200);
+    expect((await b.call(path + 'claim', claim)).status).toBe(401);
+    expect((await b.call(path + 'inspect', { requestId })).status).toBe(401);
+    expect(await f.server.paymentVerification!.reconcileDue()).toEqual([]);
   });
 });

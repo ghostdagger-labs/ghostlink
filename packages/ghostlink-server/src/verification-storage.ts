@@ -69,10 +69,7 @@ export function verificationStorage(one: QueryOne, all: QueryAll, schema?: strin
   const table = (schema ? schema + '.' : '') + 'desktop_payments';
   return {
     async create(r, sessionHash, requestHash, now, idleMs, initial, startBlueScore) {
-      const state = observation(initial, true);
-      if (!nonnegative(startBlueScore) || !state) return false;
-      return insertPayment(one, schema, r, sessionHash, requestHash, now, idleMs,
-        { state: JSON.stringify(state), startBlueScore, requiredBlueScoreDepth: state.requiredBlueScoreDepth });
+      return insertPayment(one, schema, r, requestHash, now, { sessionHash, idleMs }, { initial, startBlueScore });
     },
     async load(clientId, orderId) {
       const row = await one(`SELECT * FROM ${table} WHERE client_id=$1 AND order_id=$2 AND verification_state IS NOT NULL`, [clientId, orderId]);

@@ -1,10 +1,10 @@
-import { parseDesktopPayment, type AuthSession, type DesktopPayment } from '@ghostdagger/ghostlink-core';
-export type { DesktopPayment, DesktopPaymentVerification } from '@ghostdagger/ghostlink-core';
+import { parseDesktopGuestPayment, type DesktopGuestPayment, parseDesktopPayment, type AuthSession, type DesktopPayment } from '@ghostdagger/ghostlink-core';
+export type { DesktopGuestPayment, DesktopPayment, DesktopPaymentVerification } from '@ghostdagger/ghostlink-core';
 
 /** Only the first start for an order can launch a page. Inspect the receipt even when opened is false. */
-export interface DesktopPaymentStart {
+export interface DesktopPaymentStart<P = DesktopPayment> {
   readonly opened: boolean;
-  readonly payment: DesktopPayment;
+  readonly payment: P;
 }
 
 /** Public handoff status. The native host owns the private link and opens the browser. */
@@ -23,6 +23,9 @@ export interface DesktopTransport {
   startPayment?(orderId: string): Promise<unknown>;
   paymentStatus?(orderId: string): Promise<unknown>;
   copyPaymentLink?(orderId: string): Promise<unknown>;
+  startGuestPayment?(orderId: string): Promise<unknown>;
+  guestPaymentStatus?(orderId: string): Promise<unknown>;
+  copyGuestPaymentLink?(orderId: string): Promise<unknown>;
 }
 
 /** Framework-neutral UI client. All authentication and credential storage run in the native host. */
@@ -43,6 +46,10 @@ export interface DesktopClient {
   paymentStatus(orderId: string): Promise<DesktopPayment | null>;
   /** Copy an existing pending link on explicit user action. Never creates a new order. */
   copyPaymentLink(orderId: string): Promise<void>;
+  /** Guest operations use only the merchant-issued credential held by the host. */
+  startGuestPayment(orderId: string): Promise<DesktopPaymentStart<DesktopGuestPayment>>;
+  guestPaymentStatus(orderId: string): Promise<DesktopGuestPayment | null>;
+  copyGuestPaymentLink(orderId: string): Promise<void>;
 }
 
 function invalid(): never { throw new Error('Invalid response from the desktop sign-in service.'); }
@@ -92,17 +99,39 @@ async function call(operation: () => Promise<unknown>, fallback = 'Could not com
 
 /** Wrap a trusted, application-owned native bridge. Construction performs no I/O. */
 export function createGhostlinkDesktop(transport: DesktopTransport): DesktopClient {
-  function paymentCall(operation: 'startPayment' | 'paymentStatus' | 'copyPaymentLink', orderId: string) {
+  type PaymentMethod = 'startPayment' | 'paymentStatus' | 'copyPaymentLink' |
+    'startGuestPayment' | 'guestPaymentStatus' | 'copyGuestPaymentLink';
+  function paymentCall(operation: PaymentMethod, orderId: string) {
     if (typeof orderId !== 'string' || !/^[A-Za-z0-9_-]{1,96}$/.test(orderId)) throw new Error('Invalid payment order ID.');
     const method = transport[operation];
     if (!method) throw new Error('This desktop host does not support payments.');
     return call(() => method.call(transport, orderId), 'Could not complete the payment request. Check the existing order status.');
   }
-  function receipt(value: unknown, orderId: string) {
-    const payment = parseDesktopPayment(value);
+  function receipt<P extends DesktopPayment | DesktopGuestPayment>(value: unknown, orderId: string, parse: (input: unknown) => P) {
+    const payment = parse(value);
     if (payment.orderId !== orderId) invalid();
     return payment;
   }
+  function paymentMethods<P extends DesktopPayment | DesktopGuestPayment>(parse: (input: unknown) => P,
+    start: PaymentMethod, status: PaymentMethod, copy: PaymentMethod) {
+    return {
+      async start(orderId: string) {
+        const { opened, payment } = fields(await paymentCall(start, orderId), ['opened', 'payment']);
+        const result = receipt(payment, orderId, parse);
+        if (typeof opened !== 'boolean' || (opened && result.status !== 'pending')) invalid();
+        return Object.freeze({ opened, payment: result });
+      },
+      async status(orderId: string) {
+        const { payment } = fields(await paymentCall(status, orderId), ['payment']);
+        return payment === null ? null : receipt(payment, orderId, parse);
+      },
+      async copy(orderId: string) {
+        if (await paymentCall(copy, orderId) != null) invalid();
+      },
+    };
+  }
+  const account = paymentMethods(parseDesktopPayment, 'startPayment', 'paymentStatus', 'copyPaymentLink');
+  const guest = paymentMethods(parseDesktopGuestPayment, 'startGuestPayment', 'guestPaymentStatus', 'copyGuestPaymentLink');
   async function action(operation: () => Promise<unknown>) {
     if (await call(operation) != null) invalid();
   }
@@ -134,20 +163,20 @@ export function createGhostlinkDesktop(transport: DesktopTransport): DesktopClie
     logout: () => action(() => transport.logout()),
     cancel: () => action(() => transport.cancel()),
     copyLink: () => action(() => transport.copyLink()),
-    async startPayment(orderId: string) {
-      const { opened, payment } = fields(await paymentCall('startPayment', orderId), ['opened', 'payment']);
-      const result = receipt(payment, orderId);
-      if (typeof opened !== 'boolean' || (opened && result.status !== 'pending')) invalid();
-      return Object.freeze({ opened, payment: result });
-    },
-    async paymentStatus(orderId: string) {
-      const { payment } = fields(await paymentCall('paymentStatus', orderId), ['payment']);
-      return payment === null ? null : receipt(payment, orderId);
-    },
-    async copyPaymentLink(orderId: string) {
-      if (await paymentCall('copyPaymentLink', orderId) != null) invalid();
-    },
+    startPayment: account.start, paymentStatus: account.status, copyPaymentLink: account.copy,
+    startGuestPayment: guest.start, guestPaymentStatus: guest.status, copyGuestPaymentLink: guest.copy,
   });
+}
+
+/** Wrap the fixed, context-isolated preload API. No raw Electron IPC is needed in the renderer. */
+export function createElectronDesktopClient(): DesktopClient {
+  const bridge = typeof window === 'undefined' ? undefined :
+    (window as Window & { ghostlinkDesktop?: DesktopTransport }).ghostlinkDesktop;
+  if (!bridge || typeof bridge.login !== 'function' || typeof bridge.session !== 'function' ||
+    typeof bridge.logout !== 'function' || typeof bridge.copyLink !== 'function' || typeof bridge.cancel !== 'function') {
+    throw new Error('Electron desktop bridge unavailable.');
+  }
+  return createGhostlinkDesktop(bridge);
 }
 
 interface TauriCore {
@@ -173,5 +202,8 @@ export function createTauriDesktopClient(): DesktopClient {
     startPayment: orderId => core.invoke('start_payment', { orderId }),
     paymentStatus: orderId => core.invoke('payment_status', { orderId }),
     copyPaymentLink: orderId => core.invoke('copy_payment_link', { orderId }),
+    startGuestPayment: orderId => core.invoke('start_guest_payment', { orderId }),
+    guestPaymentStatus: orderId => core.invoke('guest_payment_status', { orderId }),
+    copyGuestPaymentLink: orderId => core.invoke('copy_guest_payment_link', { orderId }),
   });
 }

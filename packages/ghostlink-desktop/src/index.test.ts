@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { createGhostlinkDesktop, createTauriDesktopClient, type DesktopTransport } from './index';
+import { createElectronDesktopClient, createGhostlinkDesktop, createTauriDesktopClient, type DesktopTransport } from './index';
 import { keyAccount } from '../../../tests/fixtures/keys';
 
 const { address, network } = keyAccount(undefined, 'testnet-10');
@@ -139,4 +139,61 @@ it('supports login-only hosts and never silently retries a payment or projects s
   await expect(client.paymentStatus('order-7')).rejects.toThrow('invalid');
   await expect(client.copyPaymentLink('order-7')).rejects.toThrow('Invalid response');
   expect(startPayment).toHaveBeenCalledTimes(3);
+});
+
+it('requires an isolated Electron preload and never accepts a fallback generic IPC command', async () => {
+  vi.stubGlobal('window', { ghostlinkDesktop: { invoke: vi.fn() } });
+  expect(() => createElectronDesktopClient()).toThrow('Electron desktop bridge unavailable');
+  vi.stubGlobal('window', { ghostlinkDesktop: fixture() });
+  const client = createElectronDesktopClient();
+  expect(await client.login()).toEqual(session);
+  await expect(client.startGuestPayment('order')).rejects.toThrow('does not support');
+});
+
+const matrix = (['kasware', 'kastle', 'kasten'] as const).flatMap(walletId =>
+  (['mainnet', 'testnet-10', 'testnet-11'] as const).flatMap(network =>
+    (['Tauri', 'Electron'] as const).map(host => ({ network, walletId, host }))));
+it.each(matrix)('$host parses $walletId $network receipts only for the intended checkout mode', async ({ network, walletId, host }) => {
+  const payer = keyAccount(undefined, network);
+  const toAddress = keyAccount('2'.padStart(64, '0'), network).address;
+  const { accountId: _id, fromAddress: _from, ...terms } = submitted;
+  const common = { ...terms, walletId, network, toAddress };
+  const guest = { ...common, kind: 'guest' };
+  const account = { ...common, fromAddress: payer.address, accountId: 'kaspa:' + network + ':' + payer.address.split(':')[1] };
+  const transport = fixture();
+  const invoke = vi.fn(async (operation: string, args: unknown) => {
+    expect(args).toEqual({ orderId: pending.orderId });
+    switch (operation) {
+      case 'payment_status': return { payment: account };
+      case 'guest_payment_status': return { payment: guest };
+      case 'start_guest_payment': return { payment: account, opened: false };
+      case 'start_payment': return { payment: guest, opened: false };
+      case 'copy_guest_payment_link': return null;
+      default: throw new Error('Unexpected operation');
+    }
+  });
+  vi.stubGlobal('window', {
+    __TAURI__: { core: { Channel: class {}, invoke } },
+    ghostlinkDesktop: {
+      ...transport,
+      paymentStatus: (orderId: string) => invoke('payment_status', { orderId }),
+      guestPaymentStatus: (orderId: string) => invoke('guest_payment_status', { orderId }),
+      startGuestPayment: (orderId: string) => invoke('start_guest_payment', { orderId }),
+      startPayment: (orderId: string) => invoke('start_payment', { orderId }),
+      copyGuestPaymentLink: (orderId: string) => invoke('copy_guest_payment_link', { orderId }),
+    },
+  });
+  const client = host === 'Tauri' ? createTauriDesktopClient() : createElectronDesktopClient();
+  if (network === 'testnet-11' && walletId !== 'kasware') {
+    await expect(client.paymentStatus(pending.orderId)).rejects.toThrow();
+    await expect(client.guestPaymentStatus(pending.orderId)).rejects.toThrow();
+  } else {
+    expect(await client.paymentStatus(pending.orderId)).toEqual(account);
+    expect(await client.guestPaymentStatus(pending.orderId)).toEqual(guest);
+  }
+  await expect(client.startGuestPayment(pending.orderId)).rejects.toThrow();
+  await expect(client.startPayment(pending.orderId)).rejects.toThrow();
+  await client.copyGuestPaymentLink(pending.orderId);
+  expect(transport.login).not.toHaveBeenCalled();
+  expect(transport.session).not.toHaveBeenCalled();
 });

@@ -2,6 +2,8 @@
 
 **Phase 3 source preview.** A merchant can grant an account access after an independent Kaspa indexer shows the exact payment to a dedicated invoice address. The browser and desktop cannot request a grant. An order keeps its original [wallet report](desktop-payments-v1.md) even if the independent evidence disagrees.
 
+[Guest checkout](desktop-guest-v1.md) uses the same independent evidence and duplicate protection. Check the guest entitlement separately. The signed-in account example below applies only to account orders.
+
 ## Enable verification
 
 Use the [hosted payment setup](desktop-payments-v1.md#configure-your-order-service) with persistent storage. Upgrade the server, Core, and native and WebView clients together before enabling the optional receipt field. Strict older clients may reject new receipts. Existing orders created without verification remain report-only. They cannot acquire a grant retroactively.

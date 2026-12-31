@@ -3,7 +3,7 @@ import { mkdirSync, chmodSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { AuthSession } from '@ghostdagger/ghostlink-core';
 import type { BrowserRecord, ChallengeRecord, DesktopRequestRecord, GhostlinkStorage } from './storage.js';
-import { paymentSchema, paymentStorage, type QueryOne } from './payment-storage.js';
+import { guestPaymentStorage, paymentSchema, paymentStorage, type QueryOne } from './payment-storage.js';
 import { verificationColumns, verificationIndexes, verificationStorage } from './verification-storage.js';
 
 /** Open a Node 24 SQLite store, creating parent directories and schema as needed. Use :memory: for isolated tests; otherwise persist this file. The caller must close the store on shutdown. */
@@ -63,6 +63,7 @@ export function createSqliteStorage(filename: string): GhostlinkStorage {
   const one: QueryOne = async (sql, values) => db.prepare(sql).get(bind(values));
   return {
     payments: paymentStorage(one),
+    guestPayments: guestPaymentStorage(one),
     verification: verificationStorage(one, async (sql, values) => db.prepare(sql).all(bind(values))),
     desktop: {
       async putRequest(r) {

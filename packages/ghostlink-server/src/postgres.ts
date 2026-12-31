@@ -1,6 +1,6 @@
 import type { AuthSession } from '@ghostdagger/ghostlink-core';
 import type { BrowserRecord, ChallengeRecord, DesktopRequestRecord, GhostlinkStorage } from './storage.js';
-import { paymentSchema, paymentStorage, type QueryOne } from './payment-storage.js';
+import { guestPaymentStorage, paymentSchema, paymentStorage, type QueryOne } from './payment-storage.js';
 import { verificationColumns, verificationIndexes, verificationStorage } from './verification-storage.js';
 
 /** Structural subset shared by pg and @neondatabase/serverless Pool clients. */
@@ -138,6 +138,7 @@ export function createPostgresStorage(pool: PostgresPool, options: PostgresStora
     (await client.query(`SELECT expires FROM ${ns}.browsers WHERE hash=$1 FOR UPDATE`, [hash])).rows[0];
   return {
     payments: paymentStorage(one, ns),
+    guestPayments: guestPaymentStorage(one, ns),
     verification: verificationStorage(one, async (sql, values) => (await query(sql, values)).rows, ns),
     desktop: {
       async putRequest(r) {

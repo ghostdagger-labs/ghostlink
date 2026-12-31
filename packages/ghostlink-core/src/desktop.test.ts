@@ -61,6 +61,30 @@ function browser(href = origin + '/desktop#request=' + requestId, base = '/auth/
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('hosted desktop authorization', () => {
+  it('refuses partial providers and unverified KCC-12 routes before asking for account access', async () => {
+    const f = browser();
+    Reflect.deleteProperty(f.kasware, 'signMessage');
+    const flow = await openDesktopAuthorization();
+    expect(flow.wallets().find(w => w.id === 'kasware')).toMatchObject({ available: true, capabilities: { authentication: 'unavailable' } });
+    for (const id of ['kasware', 'kcc-12', 'kaspium']) {
+      await expect(flow.connect(id)).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    }
+    expect(f.kasware.requestAccounts).not.toHaveBeenCalled();
+    expect(f.history).not.toContain('/challenge');
+    await flow.deny();
+  });
+
+  it('checks the live wallet again before signing an already displayed challenge', async () => {
+    const f = browser();
+    const flow = await openDesktopAuthorization();
+    await flow.connect('kasware');
+    Reflect.deleteProperty(f.kasware, 'getPublicKey');
+    await expect(flow.authenticate()).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    expect(f.kasware.signMessage).not.toHaveBeenCalled();
+    expect(f.history).not.toContain('/verify');
+    await flow.deny();
+  });
+
   it('never grants a desktop login from a restored session, connection or signature alone', async () => {
     const f = browser();
     const flow = await openDesktopAuthorization();

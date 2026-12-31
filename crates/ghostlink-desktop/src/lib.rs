@@ -4,7 +4,7 @@
 //! startup, then [DesktopClient::start] on explicit user action. Launch only
 //! [PendingLogin::authorization_url] and await [PendingLogin::finish] immediately.
 //! Keep this client in the native process. Expose public [AuthSession] and
-//! [DesktopPayment] metadata to the UI. Never send launch URLs over IPC.
+//! [DesktopPayment] or [GuestPayment] metadata to the UI. Never send launch URLs over IPC.
 //! No wallet private keys, browser cookies, or credentials cross the UI boundary.
 mod callback;
 mod payment;
@@ -13,8 +13,8 @@ mod store;
 
 use callback::Callback;
 pub use payment::{
-    DesktopPayment, DesktopPaymentVerification, PaymentStart, PaymentStatus, VerificationStatus,
-    WalletId,
+    DesktopPayment, DesktopPaymentVerification, GuestKind, GuestPayment, GuestPaymentStart,
+    PaymentStart, PaymentStatus, VerificationStatus, WalletId,
 };
 pub use protocol::AuthSession;
 use protocol::{
@@ -229,9 +229,7 @@ impl DesktopClient {
         }
     }
 
-    /// A small same-origin JSON GET for trusted native code only (64 KiB response limit).
-    /// Do not expose a general-purpose HTTP command to the WebView.
-    pub async fn get_authenticated<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
+    fn application_url(&self, path: &str) -> Result<reqwest::Url> {
         if !path.starts_with('/') || path.starts_with("//") || path.contains(['\\', '#']) {
             return Err(Error::Configuration);
         }
@@ -240,6 +238,13 @@ impl DesktopClient {
         if url.origin().ascii_serialization() != self.origin {
             return Err(Error::Configuration);
         }
+        Ok(url)
+    }
+
+    /// A small same-origin JSON GET for trusted native code only (64 KiB response limit).
+    /// Do not expose a general-purpose HTTP command to the WebView.
+    pub async fn get_authenticated<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
+        let url = self.application_url(path)?;
         let _guard = self.exclusive()?;
         match self.store.load().await? {
             Some(Credential::Active(token)) => {

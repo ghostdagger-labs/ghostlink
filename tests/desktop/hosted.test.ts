@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline';
 import { after, before, test } from 'node:test';
 import { chromium, expect, type Browser } from '@playwright/test';
 import { startHost } from '../../examples/desktop/server.js';
+import { createDesktopGuestCredential } from '../../packages/ghostlink-server/dist/index.js';
 import type { DesktopVerificationConfig, KaspaPaymentSnapshot } from '../../packages/ghostlink-server/dist/index.js';
 import { injectWallet } from '../browser/helpers.js';
 import { keyAccount } from '../fixtures/keys.js';
@@ -19,16 +20,21 @@ let host: Awaited<ReturnType<typeof startHost>>;
 const account = keyAccount(undefined, 'testnet-10');
 const recipient = keyAccount('2'.padStart(64, '0'), 'testnet-10').address;
 const ids = ['a'.repeat(64), 'b'.repeat(64)];
-async function testService(name: string, verification?: DesktopVerificationConfig) {
+async function testService(name: string, verification?: DesktopVerificationConfig, guestHash?: string,
+  network: typeof account.network = 'testnet-10') {
+  const recipient = keyAccount('2'.padStart(64, '0'), network).address;
   const cert = await readFile(join(directory, 'cert.pem'));
   return startHost({ cert, key: await readFile(join(directory, 'key.pem')) }, 0, {
     database: join(directory, name + '.sqlite'),
     payments: {
       verification,
-      resolveOrder: ({ orderId }) => orderId.startsWith('test-')
-        ? { network: 'testnet-10', amountSompi: 123456789n, toAddress: recipient } : null,
+      resolveGuestOrder: guestHash ? ({ orderId }) => orderId === name
+        ? { network, amountSompi: 123456789n, toAddress: recipient, tokenHash: guestHash,
+          tokenExpiresAt: Date.now() + 300_000 } : null : undefined,
+      resolveOrder: guestHash ? undefined : ({ orderId }) => orderId.startsWith('test-')
+        ? { network, amountSompi: 123456789n, toAddress: recipient } : null,
     },
-  });
+  }, network);
 }
 const accountId = 'kaspa:testnet-10:' + account.address.split(':')[1];
 const native = resolve(process.env.CARGO_TARGET_DIR ?? 'crates/ghostlink-desktop/target',
@@ -91,8 +97,10 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
       Channel: class {},
       async invoke(command: string, args: any) {
         switch (command) {
-          case 'configuration': return { origin: 'https://login.example', network: identity.network };
-          case 'session': return signedIn ? identity : null;
+          case 'configuration': return { origin: 'https://login.example', network: identity.network, guestCheckout: true };
+          case 'session':
+            (window as any).__readSession = true;
+            return signedIn ? identity : null;
           case 'login':
             args.progress.onmessage({ opened: !first, expiresAt: identity.expiresAt });
             if (first) {
@@ -102,6 +110,11 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
             signedIn = true;
             return identity;
           case 'copy_link': return null;
+          case 'start_guest_payment': {
+            if (args.orderId !== 'example' || signedIn) throw new Error();
+            const { accountId: _account, fromAddress: _from, ...receipt } = payment;
+            return { opened: true, payment: { ...receipt, kind: 'guest' } };
+          }
           case 'start_payment':
             if (args.orderId !== payment.orderId) throw new Error();
             return { payment, opened: false };
@@ -123,6 +136,13 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
   }, { address: account.address, accountId });
   await page.goto('https://desktop.invalid/');
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await click('Guest checkout');
+  await page.getByLabel('Order ID').fill('example');
+  await click('Review in browser');
+  await expect(page.locator('#payer')).toContainText('Guest wallet');
+  await expect(page.locator('#identity')).toBeHidden();
+  await click('Back to sign-in');
+  assert.equal(await page.evaluate(() => (window as any).__readSession), undefined);
   await click('Continue in browser');
   await expect(page.locator('#title')).toHaveText('Open the sign-in link');
   await click('Copy sign-in link');
@@ -251,37 +271,55 @@ const payments = [
   ['kasware', 'submitted'], ['kastle', 'submitted'], ['kasten', 'submitted'], ['kasten', 'denied'],
   ['kasware', 'rejected'], ['kastle', 'unknown'], ['kasten', 'report-lost'],
 ] as const;
-for (const [wallet, outcome] of payments) {
-  test('native order → hosted wallet → durable receipt: ' + wallet + ' ' + outcome, { timeout: 25_000 }, async t => {
-    const orderId = 'test-' + wallet + '-' + outcome;
+const scenarios = payments.flatMap(([wallet, outcome]) => {
+  const networks: (typeof account.network)[] = ['testnet-10'];
+  if (outcome === 'submitted') {
+    networks.push('mainnet');
+    if (wallet === 'kasware') networks.push('testnet-11');
+  }
+  return networks.flatMap(network => [false, true].map(guest => ({ wallet, outcome, network, guest })));
+});
+for (const { wallet, outcome, network, guest } of scenarios) {
+  test((guest ? 'guest' : 'native') + ' order → hosted wallet → durable receipt: ' + wallet + ' ' + network + ' ' + outcome,
+    { timeout: 25_000 }, async t => {
+    const account = keyAccount(undefined, network);
+    const recipient = keyAccount('2'.padStart(64, '0'), network).address;
+    const accountId = 'kaspa:' + network + ':' + account.address.split(':')[1];
+    const credential = guest ? createDesktopGuestCredential() : undefined;
+    const orderId = (guest ? 'guest-' : 'test-') + wallet + '-' + network + '-' + outcome;
     // Keep per-origin rate limits and stored receipts isolated between scenarios.
     const verify = wallet === 'kasten' && (outcome === 'submitted' || outcome === 'report-lost');
-    let evidence: KaspaPaymentSnapshot = { network: 'testnet-10', blueScore: 100, transactions: [] };
+    let evidence: KaspaPaymentSnapshot = { network, blueScore: 100, transactions: [] };
     const host = await testService(orderId, verify ? {
       requiredBlueScoreDepth: 10, source: { inspect: async () => evidence },
-    } : undefined);
+    } : undefined, credential?.tokenHash, network);
     t.after(() => host.close());
     const page = await browser.newPage({ viewport: { width: 375, height: 850 } });
     page.setDefaultTimeout(4000);
-    const child = spawn(native, [host.origin, join(directory, 'cert.pem'), accountId, orderId, ...(verify ? ['recheck'] : [])],
-      { stdio: ['pipe', 'pipe', 'inherit'], timeout: 20_000 });
+    const child = spawn(native, [host.origin, join(directory, 'cert.pem'), guest ? 'guest' : accountId, orderId, ...(verify ? ['recheck'] : [])],
+      { stdio: ['pipe', 'pipe', 'inherit'], timeout: 20_000, env: { ...process.env, GHOSTLINK_TEST_NETWORK: network } });
     const done = new Promise<number | null>((ok, fail) => { child.on('exit', ok); child.on('error', fail); });
     t.after(async () => { if (child.exitCode === null) child.kill(); await page.close(); });
     const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
-    const launch = (await lines.next()).value;
-    assert.ok(launch && launch.startsWith(host.origin + '/desktop#request='));
+    if (credential) child.stdin.write(credential.token + '\n');
+    const requests: string[] = [];
+    page.on('request', request => requests.push(new URL(request.url()).pathname));
     await page.addInitScript('window.__name = fn => fn');
-    await injectWallet(page, wallet, 'normal', 'testnet-10');
+    await injectWallet(page, wallet, 'normal', network);
     const name = { kasware: 'KasWare', kastle: 'Kastle', kasten: 'Kasten' }[wallet];
     const click = (label: string) => page.getByRole('button', { name: label, exact: true }).click();
-    await page.goto(launch).catch(() => { throw new Error('Cannot open sign-in page.'); });
-    await click(name);
-    await click('Sign in with wallet');
-    await click('Approve sign-in');
-    await expect(page.locator('body')).toContainText('Return to the desktop app');
+    if (!guest) {
+      const launch = (await lines.next()).value;
+      assert.ok(launch && launch.startsWith(host.origin + '/desktop#request='));
+      await page.goto(launch).catch(() => { throw new Error('Cannot open sign-in page.'); });
+      await click(name);
+      await click('Sign in with wallet');
+      await click('Approve sign-in');
+      await expect(page.locator('body')).toContainText('Return to the desktop app');
+    }
     const link = (await lines.next()).value;
-    assert.ok(link && link.startsWith(host.origin + '/desktop#payment='));
-    if (outcome === 'report-lost') await page.route('**/payments/report', route => route.abort());
+    assert.ok(link && link.startsWith(host.origin + (guest ? '/desktop#guest=' : '/desktop#payment=')));
+    if (outcome === 'report-lost') await page.route(guest ? '**/guest-payments/report' : '**/payments/report', route => route.abort());
     await page.addInitScript(({ wallet, outcome, ids }) => {
       window.addEventListener('DOMContentLoaded', () => {
         const w = window as any;
@@ -298,11 +336,11 @@ for (const [wallet, outcome] of payments) {
     }, { wallet, outcome, ids });
     const open = () => page.goto(link).catch(() => { throw new Error('Cannot open payment page.'); });
     await open();
-    await expect(page.locator('#title')).toHaveText('Review payment');
+    await expect(page.locator('#title')).toHaveText(guest ? 'Review guest payment' : 'Review payment');
     assert.equal(page.url(), host.origin + '/desktop');
     await expect(page.locator('#amount')).toContainText('1.23456789 KAS');
     await expect(page.locator('#amount')).toContainText('123456789');
-    await expect(page.locator('#from-address')).toHaveText(account.address);
+    await expect(page.locator('#from-address')).toHaveText(guest ? 'Choose a wallet' : account.address);
     await expect(page.locator('#to-address')).toHaveText(recipient);
     assert.deepEqual(await page.evaluate(() => (window as any).__walletCalls), []);
     const sends = () => page.evaluate(() => (window as any).sends);
@@ -313,12 +351,13 @@ for (const [wallet, outcome] of payments) {
     } else {
       await click(name);
       await expect(page.locator('#title')).toHaveText('Confirm payment');
+      await expect(page.locator('#from-address')).toHaveText(account.address);
       assert.deepEqual(await sends(), []);
       await click('Continue in wallet');
       await expect(page.locator('#title')).toHaveText(outcome === 'submitted' ? 'Payment submitted'
         : outcome === 'rejected' ? 'Payment declined' : 'Payment status unknown');
       assert.deepEqual(await sends(), [wallet === 'kasten'
-        ? [{ address: recipient, amountSompi: '123456789', network: 'testnet-10' }]
+        ? [{ address: recipient, amountSompi: '123456789', network }]
         : [recipient, 123456789, { priorityFee: 0 }]]);
       if (outcome === 'submitted' || outcome === 'report-lost') {
         await expect(page.locator('#transaction-ids li')).toHaveText(wallet === 'kasten' ? ids : ids.slice(0, 1));
@@ -337,11 +376,16 @@ for (const [wallet, outcome] of payments) {
     const payment = JSON.parse(receipt);
     assert.equal(payment.status, outcome === 'report-lost' ? 'unknown' : outcome);
     assert.equal(payment.orderId, orderId);
+    if (guest) {
+      assert.equal(payment.kind, 'guest');
+      assert.equal('accountId' in payment || 'fromAddress' in payment, false);
+      assert.equal(requests.some(path => /\/(challenge|verify|approve|token|payments)(\/|$)/.test(path)), false);
+    }
     assert.deepEqual(payment.transactionIds, outcome !== 'submitted' ? [] : wallet === 'kasten' ? ids : ids.slice(0, 1));
     if (verify) {
       assert.equal(payment.verification.status, 'pending');
       const transactionId = 'c'.repeat(64);
-      evidence = { network: 'testnet-10', blueScore: 120, transactions: [{
+      evidence = { network, blueScore: 120, transactions: [{
         transactionId, accepted: true, acceptingBlockHash: 'd'.repeat(64), acceptingBlockBlueScore: 110,
         acceptingBlockTime: Date.parse(payment.createdAt), outputs: [{ address: recipient, amountSompi: 123456789n }],
       }] };
