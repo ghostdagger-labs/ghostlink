@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@ghostdagger/ghostlink-core": ["../ghostlink-core/dist/index.d.ts"]
+    }
+  },
+  "include": ["src"]
+}

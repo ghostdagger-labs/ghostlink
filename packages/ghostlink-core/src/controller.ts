@@ -14,6 +14,7 @@ export class Ghostlink {
   readonly adapters: readonly WalletAdapter[];
   private readonly auth: AuthTransport;
   private readonly closeOnAuthenticate: boolean;
+  private readonly rememberWallet: boolean;
   private state: GhostlinkSnapshot;
   private listeners = new Set<() => void>();
   private authenticationListeners = new Set<AuthenticationListener>();
@@ -41,6 +42,7 @@ export class Ghostlink {
     if (new Set(this.adapters.map(a => a.id)).size !== this.adapters.length) throw new Error('Wallet IDs must be unique.');
     this.auth = config.auth && 'challenge' in config.auth ? config.auth : createAuthClient(config.auth);
     this.closeOnAuthenticate = config.closeOnAuthenticate ?? true;
+    this.rememberWallet = config.rememberWallet ?? true;
     const network = config.network ?? 'testnet-11';
     if (!isNetwork(network)) throw new Error('Unsupported network.');
     // Construction is passive, including adapter capability getters and discovery.
@@ -267,7 +269,7 @@ export class Ghostlink {
       if (session.address !== challenge.address || session.network !== challenge.network) throw new GhostlinkError('INVALID_REQUEST', 'The returned session does not match the signing account.');
       // Do not call close(): that cancels in-flight operations and revokes pending login.
       this.patch({ initialization: 'ready', initializationError: null, session, authentication: 'authenticated', challenge: null, step: 'connected', open: this.closeOnAuthenticate ? false : this.state.open });
-      try { if (typeof localStorage !== 'undefined') localStorage.setItem('ghostlink:last-wallet', a.id); } catch { /* Storage is optional. */ }
+      try { if (this.rememberWallet && typeof localStorage !== 'undefined') localStorage.setItem('ghostlink:last-wallet', a.id); } catch { /* Storage is optional. */ }
       void this.refreshBalance();
       return { session, epoch };
     });
@@ -302,7 +304,7 @@ export class Ghostlink {
       if (session.network !== this.state.network) { await this.invalidate(true); return; }
       let walletId = this.state.walletId;
       if (!walletId) {
-        try { if (typeof localStorage !== 'undefined') walletId = localStorage.getItem('ghostlink:last-wallet'); } catch { /* Storage is optional. */ }
+        try { if (this.rememberWallet && typeof localStorage !== 'undefined') walletId = localStorage.getItem('ghostlink:last-wallet'); } catch { /* Storage is optional. */ }
       }
       const a = this.adapters.find(a => a.id === walletId);
       let account: WalletAccount | null = null;

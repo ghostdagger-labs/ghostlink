@@ -9,6 +9,7 @@ import type { ChallengeRecord, SessionRecord } from '../../packages/ghostlink-se
 import { createGhostlinkServer } from '../../packages/ghostlink-server/src/server';
 import { account, sign } from '../fixtures/keys';
 import { startNeonProxy } from './neon-proxy';
+import { checkDesktopStorage } from './desktop-contract';
 
 const connectionString = process.env.GHOSTLINK_TEST_DATABASE_URL!;
 interface TestPool extends PostgresPool {
@@ -63,6 +64,19 @@ describe.each(['pg', 'neon'] as const)('%s Postgres storage', driver => {
 
   it('passes the reusable contract across independent clients', async () => {
     await assertStorageConformance(store, peer);
+  });
+  it('binds and consumes desktop authorizations across independent clients', async () => {
+    await checkDesktopStorage(store, peer);
+  });
+  it('adds the desktop tables to v1 without disturbing existing browser sessions', async () => {
+    await pool.query(`DROP TABLE "${schema}".desktop_requests, "${schema}".desktop_sessions`);
+    await store.putBrowser(browser()); await store.putChallenge(challenge());
+    expect(await store.commitLogin('c', 'a', now, session())).toBe(true);
+    await store.prune(now);
+    await Promise.all([migratePostgresStorage(pool, { schema }), migratePostgresStorage(peerPool, { schema })]);
+    expect(await peer.getSession('s', 'a', now, 2000)).not.toBeNull();
+    expect(await peer.desktop!.getRequest('missing', now)).toBeNull();
+    await store.desktop!.prune(now);
   });
   it('migrates concurrently, is idempotent, and refuses unknown versions', async () => {
     await pool.query(`DROP SCHEMA "${schema}" CASCADE`);
@@ -122,8 +136,23 @@ describe.each(['pg', 'neon'] as const)('%s Postgres storage', driver => {
     await Promise.all([store.getSession('s', 'a', now + 3001, 2000), peer.revokeBrowser('a')]);
     expect(await store.getSession('s', 'a', now + 3002, 2000)).toBeNull();
   });
-  it.each(['login', 'logout'] as const)('orders logout against an in-flight login when %s locks first', async first => {
-    await store.putBrowser(browser()); await store.putChallenge(challenge());
+  it.each([
+    ['login', 'login'], ['login', 'logout'], ['exchange', 'exchange'], ['exchange', 'logout'],
+  ] as const)('orders %s against logout when %s locks first', async (operation, first) => {
+    await store.putBrowser(browser());
+    const request = { hash: 'request', state: 'state', clientId: 'app', redirectUri: 'http://127.0.0.1:50000/callback',
+      network: account.network, codeChallenge: 'challenge', expiresAt: now + 1000 };
+    if (operation === 'exchange') {
+      await store.desktop!.putRequest(request);
+      await store.putChallenge({ ...challenge(), desktopRequestHash: request.hash });
+      const record = session();
+      record.receipt.desktopRequestHash = request.hash;
+      expect(await store.commitLogin('c', 'a', now, record)).toBe(true);
+      expect(await store.desktop!.approveRequest(request.hash, 'a', 's', 'code', now + 1000, now, 2000)).toBe(true);
+    } else await store.putChallenge(challenge());
+    const run = async (db: typeof store) => operation === 'login'
+      ? db.commitLogin('c', 'a', now, session())
+      : Boolean(await db.desktop!.exchangeCode('code', request.clientId, request.redirectUri, request.codeChallenge, 'access', now, 2000));
     const locked = gate(), resume = gate(), secondStarted = gate();
     function intercepted(base: PostgresPool, firstClient: boolean): PostgresPool {
       return { async connect() {
@@ -138,12 +167,13 @@ describe.each(['pg', 'neon'] as const)('%s Postgres storage', driver => {
     }
     const a = createPostgresStorage(intercepted(pool, true), { schema });
     const b = createPostgresStorage(intercepted(peerPool, false), { schema });
-    const firstOperation = first === 'login' ? a.commitLogin('c', 'a', now, session()) : a.revokeBrowser('a');
+    const firstOperation = first === operation ? run(a) : a.revokeBrowser('a');
     await locked.promise;
-    const secondOperation = first === 'login' ? b.revokeBrowser('a') : b.commitLogin('c', 'a', now, session());
+    const secondOperation = first === operation ? b.revokeBrowser('a') : run(b);
     await secondStarted.promise; resume.resolve();
     const results = await Promise.all([firstOperation, secondOperation]);
-    expect(results[first === 'login' ? 0 : 1]).toBe(first === 'login');
+    expect(results[first === operation ? 0 : 1]).toBe(first === operation);
+    expect(Boolean(await peer.desktop!.getSession('access', request.clientId, now, 2000))).toBe(first === 'exchange');
     expect(await store.getSession('s', 'a', now, 2000)).toBeNull();
     expect(await peer.getChallenge('c', 'a')).toBeNull();
   });

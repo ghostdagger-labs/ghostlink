@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ghostlink Desktop</title>
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <span class="brand">
+          <svg width="34" height="20" viewBox="0 0 34 20" fill="none" aria-hidden="true">
+            <circle cx="11" cy="10" r="6.4" fill="currentColor"/>
+            <circle cx="23" cy="10" r="6.4" stroke="currentColor" stroke-width="2.1"/>
+          </svg>
+          Ghostlink
+        </span>
+        <span id="network"></span>
+      </header>
+      <section aria-labelledby="title">
+        <div role="status">
+          <h1 id="title">Checking session…</h1>
+          <p id="description"></p>
+        </div>
+        <dl>
+          <div>
+            <dt>Sign-in site</dt>
+            <dd id="origin"></dd>
+          </div>
+          <div id="countdown" hidden>
+            <dt>Link expires in</dt>
+            <dd><time id="remaining"></time></dd>
+          </div>
+          <div id="identity" hidden>
+            <dt>Verified wallet address</dt>
+            <dd id="address"></dd>
+          </div>
+        </dl>
+        <p id="notice" role="status"></p>
+        <p id="error" role="alert"></p>
+        <div id="actions">
+          <button id="login" class="primary" hidden>
+            Continue in browser
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6">
+              <path d="M4 12 12 4M4.5 4H12v7.5"/>
+            </svg>
+          </button>
+          <button id="cancel" hidden>Cancel</button>
+          <button id="copy" class="primary" hidden>Copy sign-in link</button>
+          <button id="logout" hidden>Sign out</button>
+          <button id="check" class="primary" hidden>Test protected API</button>
+          <button id="retry" class="primary" hidden>Retry</button>
+        </div>
+      </section>
+      <footer>
+        <svg aria-hidden="true" width="15" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.4" fill="none">
+          <rect x="3" y="7" width="10" height="8" rx="2"/><path d="M5 7V4a3 3 0 0 1 6 0v3M8 10v2"/>
+        </svg>
+        Sign-in only. Your wallet keeps your keys.
+      </footer>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,57 @@
+# Sign in from Tauri through a browser wallet
+
+This source preview has two independent processes. A Tauri v2 app opens the system browser. An HTTPS service displays wallet selection, verifies a fresh Kaspa login and asks for separate consent. The desktop app listens briefly on loopback to receive a one-time code. In a deployed integration, the app developer hosts the HTTPS service. Here you run it locally for development.
+
+The sample uses **Testnet 10**. You need no funds. The only wallet signature requested is a login message. Standalone operation and payments are outside [Phase 1](../../docs/roadmap/desktop.md).
+
+## Build and test
+
+Run from the repository root with Node 24, pnpm 11.7.0, current stable Rust with Cargo, OpenSSL and the [Tauri platform prerequisites](https://v2.tauri.app/start/prerequisites/). Linux also needs D-Bus headers and a Secret Service provider for the app's credential store.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build:desktop
+pnpm exec playwright install chromium
+pnpm test:desktop
+cargo check --locked --manifest-path examples/desktop/src-tauri/Cargo.toml
+```
+
+The automated suite runs Rust unit tests and a native client against a temporary HTTPS server in Chromium. It exercises three simulated wallet providers, denial before and after signing, session restoration, a protected request and logout. A separate test runs the bundled desktop UI in Chromium with simulated Tauri commands, including browser launch failure, copy, cancel and retry. The suite uses in-memory credentials and trusts the temporary certificate only in test processes. It leaves system certificate trust and personal browser profiles alone.
+
+To add a real extension run, provide the approved [Kasten 0.3.0 ZIP](../../docs/releases/0.1.0-beta.4-publication.md). The test checks its SHA-256, creates a disposable wallet in a fresh profile and runs sign-in on Testnet 10.
+
+```sh
+KASTEN_RELEASE_ZIP=/absolute/path/to/kasten-chrome-0.3.0.zip pnpm test:desktop
+```
+
+## Run the app with your own test wallet
+
+1. Have a browser extension ready on Testnet 10. Use a separate development profile with a test account.
+2. Provide a locally trusted certificate for `localhost`. If you already trust a local mkcert development CA, you can create a certificate in the ignored `.data` directory.
+
+   ```sh
+   mkdir -p .data/desktop
+   mkcert -cert-file .data/desktop/localhost.pem -key-file .data/desktop/localhost-key.pem localhost 127.0.0.1 ::1
+   ```
+
+3. Start the HTTPS service in one terminal. Adjust the paths for your certificate and private key.
+
+   ```sh
+   GHOSTLINK_TLS_CERT=.data/desktop/localhost.pem \
+   GHOSTLINK_TLS_KEY=.data/desktop/localhost-key.pem \
+   pnpm dev:desktop:host
+   ```
+
+4. Run `pnpm dev:desktop` in another terminal. This builds and runs the native app. Keep the host running while testing. Its in-memory SQLite database resets on restart.
+5. Click **Continue in browser**. Check the site is `https://localhost:3443` and the app is Ghostlink Desktop. **Copy sign-in link** lets you continue in another browser on the same computer. Keep the link private. Opening `/desktop` directly or refreshing the page requires a new request.
+6. Select the wallet, review the full address and login message, then sign. Try **Deny** first. The app should stay signed out. Start again and choose **Approve sign-in**. Compare the address in the app and click **Test protected API**.
+7. Quit and reopen the app with the server still running. Check that the session restores. **Sign out** and reopen to verify revocation. If the server was unreachable during logout, reconnect and retry to finish revocation.
+
+The native app reads `GHOSTLINK_ORIGIN` and `GHOSTLINK_NETWORK` at compile time, defaulting to `https://localhost:3443` and `testnet-10`. Its client ID is `ghostlink-desktop`. For a debug build on loopback, `GHOSTLINK_DEV_CA` can point to an absolute path to the development CA's public PEM certificate. The browser must still trust the site. Never supply the CA private key.
+
+## Adapt this example
+
+- [server.ts](server.ts) serves the hosted page at `/desktop`, mounts the Ghostlink endpoints, sets security headers and authorizes `/api/private`. Replace the example server with your own HTTPS application and persistent storage. Follow the [registration and migration guide](../../docs/protocol/desktop-authorization-v1.md).
+- [browser/main.ts](browser/main.ts) uses `openDesktopAuthorization()` from Ghostlink Core. Keep the page top-level and the wallet and approval actions separate.
+- [src-tauri/src/main.rs](src-tauri/src/main.rs) uses the [Rust client](../../crates/ghostlink-desktop/README.md) to own the credentials and make authenticated API requests. Register only the native actions your local window needs.
+- [ui/main.js](ui/main.js) uses the [TypeScript desktop wrapper](../../packages/ghostlink-desktop/README.md). The WebView receives session metadata and progress. All desktop components in this example build from the workspace.

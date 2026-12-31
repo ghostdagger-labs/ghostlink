@@ -246,4 +246,6 @@ export interface GhostlinkConfig {
   };
   /** Close the modal after a fresh, verified login. Defaults to true; restoration never triggers it. */
   closeOnAuthenticate?: boolean;
+  /** Read and save the selected wallet ID as a localStorage hint. Defaults to true. */
+  rememberWallet?: boolean;
 }

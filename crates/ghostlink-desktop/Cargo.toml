@@ -1,0 +1,31 @@
+[package]
+name = "ghostlink-desktop"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+description = "Native Ghostlink browser sign-in for desktop applications"
+
+[features]
+test-support = []
+
+[[example]]
+name = "hosted_test"
+required-features = ["test-support"]
+
+[dependencies]
+base64 = "0.22"
+getrandom = "0.4"
+hex = "0.4"
+httparse = "1"
+keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2.6"
+thiserror = "2"
+time = { version = "0.3", features = ["parsing"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-util = "0.7"
+zeroize = "1"

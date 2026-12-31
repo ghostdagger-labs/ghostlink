@@ -1,8 +1,11 @@
-import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
+import { createDesktopAuthorization, type DesktopConfig } from './desktop.js';
+import { token, hash, equal, hexToken } from './tokens.js';
 import { PROFILE, NETWORKS, serializeLoginMessage, isNetwork, chainId, GhostlinkError } from '@ghostdagger/ghostlink-core';
 import type { Network, AuthSession } from '@ghostdagger/ghostlink-core';
 import { validateKaspaAddress, verifyKaspaSignature } from './crypto.js';
 import type { GhostlinkStorage, BrowserRecord, ChallengeRecord } from './storage.js';
+
+export type { DesktopConfig } from './desktop.js';
 
 /** Trusted authentication policy. Origin/network configuration must agree with the browser client. */
 export interface GhostlinkServerConfig {
@@ -12,6 +15,8 @@ export interface GhostlinkServerConfig {
   loginUri: string;
   /** Persistence adapter. Use createSqliteStorage or createPostgresStorage; its creator owns database/pool shutdown. */
   storage: GhostlinkStorage;
+  /** Optional hosted desktop authorization. Omit to keep all desktop endpoints disabled. */
+  desktop?: DesktopConfig;
   /** Nonempty allowed network list. Defaults to mainnet, testnet-10, and testnet-11. */
   networks?: readonly Network[];
   /** Authentication route prefix without a trailing slash. Defaults to /auth/ghostlink. */
@@ -31,10 +36,6 @@ export interface GhostlinkServerConfig {
 }
 /** Request metadata supplied by a trusted server adapter. */
 export interface RequestContext { /** Supply only a trusted peer address; never an unvalidated forwarded header. */ ip?: string; }
-const token = () => randomBytes(32).toString('hex');
-const hash = (value: string) => createHash('sha256').update(value).digest('hex');
-const equal = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const hexToken = (s: unknown): s is string => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
 function cookies(request: Request): Record<string, string> {
   const result: Record<string, string> = Object.create(null);
   for (const part of (request.headers.get('cookie') ?? '').split(';')) {
@@ -69,8 +70,21 @@ export function createGhostlinkServer(config: GhostlinkServerConfig) {
   if (challengeTtl > 300_000 || !Number.isSafeInteger(skew) || skew < 0 || skew > 30_000) throw new Error('Challenge duration or clock skew exceeds the profile limit.');
   const networks = config.networks ?? NETWORKS;
   if (!networks.length || networks.some(n => !isNetwork(n))) throw new Error('Configure supported Kaspa networks.');
-  const browserName = insecure ? 'ghostlink-browser' : '__Host-ghostlink-browser';
-  const sessionName = insecure ? 'ghostlink-session' : '__Host-ghostlink-session';
+  const desktop = config.desktop && createDesktopAuthorization(config.desktop, {
+    origin, storage: store.desktop, idleMs: idleTtl, networks, now,
+  });
+  const webCookies = {
+    browser: insecure ? 'ghostlink-browser' : '__Host-ghostlink-browser',
+    session: insecure ? 'ghostlink-session' : '__Host-ghostlink-session',
+    browserHash: hash,
+  };
+  // A desktop proof cannot replace a website login or be used on a cookie-only
+  // application route, even if the cookie values are copied under other names.
+  const proofCookies = {
+    browser: '__Host-ghostlink-desktop-browser',
+    session: '__Host-ghostlink-desktop-proof',
+    browserHash: (value: string) => hash('desktop-browser|' + value),
+  };
   const browserTtl = Math.max(604_800_000, sessionTtl);
   function cookie(name: string, value: string, maxAge: number) { return `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(maxAge / 1000)}${insecure ? '' : '; Secure'}`; }
   function response(data: unknown, status = 200, setCookies: string[] = []) {
@@ -83,55 +97,94 @@ export function createGhostlinkServer(config: GhostlinkServerConfig) {
     const supplied = request.headers.get('origin');
     if ((supplied !== null && supplied !== origin.origin) || (request.method !== 'GET' && supplied !== origin.origin)) throw new GhostlinkError('INVALID_REQUEST', 'Untrusted request origin.');
   }
-  async function browserFor(request: Request): Promise<BrowserRecord | null> { const value = cookies(request)[browserName]; return hexToken(value) ? store.getBrowser(hash(value), now()) : null; }
+  async function browserFor(request: Request, names: typeof webCookies) {
+    const value = cookies(request)[names.browser];
+    return hexToken(value) ? store.getBrowser(names.browserHash(value), now()) : null;
+  }
   async function getSession(request: Request): Promise<AuthSession | null> {
-    const b = await browserFor(request); const value = cookies(request)[sessionName];
+    const b = await browserFor(request, webCookies);
+    const value = cookies(request)[webCookies.session];
     if (!b || !hexToken(value)) return null;
     return store.getSession(hash(value), b.hash, now(), idleTtl);
   }
+  async function desktopBinding(request: Request, network: Network) {
+    const id = request.headers.get('x-ghostlink-desktop');
+    if (id === null) return undefined;
+    if (!desktop) throw new GhostlinkError('INVALID_REQUEST', 'Desktop sign-in is disabled.');
+    return desktop.bind(id, network);
+  }
   async function handle(request: Request, context: RequestContext = {}): Promise<Response> {
     try {
-      checkOrigin(request);
-      const path = new URL(request.url).pathname;
+      const url = new URL(request.url);
+      const path = url.pathname;
       if (!path.startsWith(`${prefix}/`)) return response({ error: 'Not found.' }, 404);
       const endpoint = path.slice(prefix.length);
-      if (!['/session', '/challenge', '/verify', '/logout'].includes(endpoint)) return response({ error: 'Not found.' }, 404);
+      const route = desktop?.route(endpoint);
+      if (!route && !['/session', '/challenge', '/verify', '/logout'].includes(endpoint)) return response({ error: 'Not found.' }, 404);
+      if (route && (url.search || url.hash)) return response({ error: 'Unexpected parameters.' }, 400);
+      if (route === 'native') {
+        // Separate trust boundaries. Native clients never send browser credentials.
+        if (!desktop?.isNativeRequest(request)) return response({ error: 'Unexpected browser credentials or origin.' }, 400);
+      } else checkOrigin(request);
       if ((endpoint === '/session' && request.method !== 'GET') || (endpoint !== '/session' && request.method !== 'POST')) return response({ error: 'Method not allowed.' }, 405);
       const time = now();
       if (!await store.consumeRateLimit(`peer:${hash(context.ip ?? 'shared')}`, time, 60_000, 180)) return response({ code: 'SERVER_ERROR', error: 'Too many requests. Wait a minute and try again.' }, 429);
       await store.prune(time);
-      let browser = await browserFor(request);
+      if (route && desktop) {
+        await desktop.prune(time);
+        if (route === 'native') return response(await desktop.native(endpoint, request, await boundedJson(request)));
+      }
+      const binding = request.headers.get('x-ghostlink-desktop');
+      if (binding !== null && (!desktop || !hexToken(binding))) throw new GhostlinkError('INVALID_REQUEST', 'Invalid desktop binding.');
+      const proof = route === 'browser' || binding !== null;
+      const names = proof ? proofCookies : webCookies;
+      let browser = await browserFor(request, names);
       if (endpoint === '/session') {
         const setCookies: string[] = [];
-        if (!browser) { const value = token(); browser = { hash: hash(value), csrf: token(), expiresAt: time + browserTtl }; await store.putBrowser(browser); setCookies.push(cookie(browserName, value, browserTtl)); }
-        const session = await getSession(request);
+        // Allow a full five-minute approval window even when reusing a browser.
+        if (!browser || (proof && browser.expiresAt - time < 300_000)) {
+          const value = token(), lifetime = proof ? 600_000 : browserTtl;
+          browser = { hash: names.browserHash(value), csrf: token(), expiresAt: time + lifetime };
+          await store.putBrowser(browser);
+          setCookies.push(cookie(names.browser, value, lifetime));
+        }
+        const session = proof ? null : await getSession(request);
         return response({ session, csrfToken: browser.csrf }, 200, setCookies);
       }
       const csrf = request.headers.get('x-ghostlink-csrf') ?? '';
       if (!browser || !hexToken(csrf) || !equal(csrf, browser.csrf)) return response({ code: 'UNAUTHENTICATED', error: 'Reload this application before signing in.' }, 403);
       if (!await store.consumeRateLimit(`browser:${browser.hash}`, time, 60_000, 30)) return response({ code: 'SERVER_ERROR', error: 'Too many requests. Wait a minute and try again.' }, 429);
       const body = await boundedJson(request);
-      if (endpoint === '/logout') { await store.revokeBrowser(browser.hash); return response({ ok: true }, 200, [cookie(sessionName, '', 0)]); }
+      if (route === 'browser' && desktop) {
+        const value = cookies(request)[names.session];
+        const session = endpoint === '/desktop/approve' && hexToken(value)
+          ? await store.getSession(hash(value), browser.hash, now(), idleTtl) : null;
+        const result = await desktop.browser(endpoint, body, browser.hash, value, session);
+        return response(result, 200, endpoint === '/desktop/approve' ? [cookie(names.session, '', 0)] : []);
+      }
+      if (endpoint === '/logout') { await store.revokeBrowser(browser.hash); return response({ ok: true }, 200, [cookie(names.session, '', 0)]); }
       if (endpoint === '/challenge') {
         if (!isNetwork(body.network) || !networks.includes(body.network) || typeof body.address !== 'string') throw new GhostlinkError('INVALID_REQUEST', 'Unsupported account or network.');
         const a = validateKaspaAddress(body.address, body.network);
+        const desktopRequestHash = await desktopBinding(request, body.network);
         const expiresAt = new Date(time + challengeTtl).toISOString();
         const message = serializeLoginMessage({ domain: origin.host, address: a.address, network: body.network, uri: uri.href, nonce: token(), issuedAt: new Date(time).toISOString(), expiresAt });
-        const record: ChallengeRecord = { id: token(), profile: PROFILE, message, address: a.address, network: body.network, expiresAt, issuedAt: time, browserHash: browser.hash };
+        const record: ChallengeRecord = { id: token(), profile: PROFILE, message, address: a.address, network: body.network, expiresAt, issuedAt: time, browserHash: browser.hash, desktopRequestHash };
         await store.putChallenge(record);
-        const { browserHash: _browser, issuedAt: _issued, ...challenge } = record;
+        const { browserHash: _browser, issuedAt: _issued, desktopRequestHash: _binding, ...challenge } = record;
         return response(challenge);
       }
       if (!hexToken(body.challengeId) || typeof body.message !== 'string' || body.message.length > 2000 || typeof body.signature !== 'string' || !/^[a-f0-9]{128}$/.test(body.signature) || (body.publicKey !== undefined && (typeof body.publicKey !== 'string' || !/^(?:[a-fA-F0-9]{64}|0[23][a-fA-F0-9]{64})$/.test(body.publicKey)))) throw new GhostlinkError('INVALID_REQUEST', 'Invalid verification request.');
       const challenge = await store.getChallenge(body.challengeId, browser.hash);
       if (!challenge || Date.parse(challenge.expiresAt) <= time || challenge.issuedAt > time + skew) throw new GhostlinkError('EXPIRED', 'The challenge expired or was already used. Generate a new message.');
+      if (challenge.desktopRequestHash !== await desktopBinding(request, challenge.network)) throw new GhostlinkError('INVALID_REQUEST', 'This login belongs to another request.');
       if (body.message !== challenge.message || !networks.includes(challenge.network)) throw new GhostlinkError('INVALID_SIGNATURE', 'The signed message does not match this login request.');
       if (!verifyKaspaSignature({ address: challenge.address, network: challenge.network, message: challenge.message, signature: body.signature, publicKey: body.publicKey as string | undefined })) throw new GhostlinkError('INVALID_SIGNATURE', 'The signature does not match the signing address and message.');
       const verifiedTime = now(); const value = token();
       const session: AuthSession = { accountId: validateKaspaAddress(challenge.address, challenge.network).accountId, address: challenge.address, network: challenge.network, chainId: chainId(challenge.network), issuedAt: new Date(verifiedTime).toISOString(), expiresAt: new Date(verifiedTime + sessionTtl).toISOString(), idleExpiresAt: new Date(verifiedTime + Math.min(idleTtl, sessionTtl)).toISOString() };
-      const committed = await store.commitLogin(challenge.id, browser.hash, verifiedTime, { hash: hash(value), browserHash: browser.hash, lastSeen: verifiedTime, session, receipt: { profile: PROFILE, message: challenge.message, signature: body.signature, publicKey: body.publicKey as string | undefined } });
+      const committed = await store.commitLogin(challenge.id, browser.hash, verifiedTime, { hash: hash(value), browserHash: browser.hash, lastSeen: verifiedTime, session, receipt: { profile: PROFILE, message: challenge.message, signature: body.signature, publicKey: body.publicKey as string | undefined, desktopRequestHash: challenge.desktopRequestHash } });
       if (!committed) throw new GhostlinkError('EXPIRED', 'The challenge expired or was already used. Generate a new message.');
-      return response(session, 200, [cookie(sessionName, value, sessionTtl)]);
+      return response(session, 200, [cookie(names.session, value, proof ? Math.min(sessionTtl, 300_000) : sessionTtl)]);
     } catch (error) {
       if (error instanceof GhostlinkError) return response({ code: error.code, error: error.message }, error.code === 'INVALID_REQUEST' ? 400 : 401);
       return response({ code: 'SERVER_ERROR', error: 'The authentication service could not complete this request.' }, 500);
@@ -142,6 +195,10 @@ export function createGhostlinkServer(config: GhostlinkServerConfig) {
     handle,
     /** Read identity from request cookies, returning null if missing/expired. Refreshes idle expiry. Does not enforce application authorization, origin checks, or CSRF for your own routes. */
     getSession,
+    /** Look up a native bearer credential for the expected registered client. No browser cookie fallback. */
+    async getDesktopSession(request: Request, clientId: string): Promise<AuthSession | null> {
+      return desktop ? desktop.getSession(request, clientId) : null;
+    },
     /** Validated public origin used for audience and Host checks. */
     origin: origin.origin,
     /** Authentication route prefix; mount these routes on the same origin as the browser app. */

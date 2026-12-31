@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>Desktop sign-in · Ghostlink</title>
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body class="gl-theme">
+    <main>
+      <header>
+        <span class="brand">
+          <svg aria-hidden="true" width="34" height="20" viewBox="0 0 34 20" fill="none">
+            <circle cx="11" cy="10" r="6.4" fill="currentColor"/>
+            <circle cx="23" cy="10" r="6.4" stroke="currentColor" stroke-width="2.1"/>
+          </svg>
+          Ghostlink
+        </span>
+        <span id="domain"></span>
+      </header>
+      <section aria-labelledby="title">
+        <div id="meta" hidden>
+          <span id="network" class="gl-status"></span>
+          <span>Expires in <time id="time"></time></span>
+        </div>
+        <h1 id="title" tabindex="-1">Desktop sign-in</h1>
+        <p id="description">Checking the request…</p>
+        <noscript>Enable JavaScript and start again from your desktop app.</noscript>
+        <div id="chooser" hidden>
+          <div class="gl-wallets" id="wallets"></div>
+          <p id="help" hidden>Open a new sign-in request in a browser with a supported Kaspa wallet installed.</p>
+        </div>
+        <div id="review" hidden>
+          <dl>
+            <dt>Desktop app</dt><dd id="app"></dd>
+            <dt>Wallet</dt><dd id="wallet"></dd>
+            <dt>Account</dt><dd id="address"></dd>
+          </dl>
+          <details id="challenge">
+            <summary>View the exact login message</summary>
+            <pre id="message"></pre>
+          </details>
+        </div>
+        <p id="warning" hidden>Only continue if you started this sign-in on this computer. No payment or spending permission is requested.</p>
+        <p id="status" role="status"></p>
+        <p id="error" role="alert"></p>
+        <div class="gl-actions" id="actions" hidden>
+          <button type="button" id="deny" class="gl-button">Deny</button>
+          <button type="button" id="sign" class="gl-button gl-primary" hidden>Sign in with wallet</button>
+          <button type="button" id="approve" class="gl-button gl-primary" hidden>Approve sign-in</button>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

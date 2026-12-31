@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createSqliteStorage } from './sqlite';
 import { assertStorageConformance } from './storage-conformance';
+import { checkDesktopStorage } from '../../../tests/postgres/desktop-contract';
 describe('SQLite storage contract', () => {
   it('passes the reusable asynchronous contract', async () => { const store = createSqliteStorage(':memory:'); try { await assertStorageConformance(store); } finally { store.close?.(); } });
   it('persists across reopen with private file permissions', async () => {
@@ -21,6 +22,12 @@ describe('SQLite storage contract', () => {
     const directory = mkdtempSync(join(tmpdir(), 'ghostlink-contract-test-')); const path = join(directory, 'state.sqlite');
     const a = createSqliteStorage(path), b = createSqliteStorage(path);
     try { await assertStorageConformance(a, b); }
+    finally { a.close?.(); b.close?.(); rmSync(directory, { recursive: true }); }
+  });
+  it('binds and consumes desktop authorizations across independent file connections', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'ghostlink-desktop-test-')); const path = join(directory, 'state.sqlite');
+    const a = createSqliteStorage(path), b = createSqliteStorage(path);
+    try { await checkDesktopStorage(a, b); }
     finally { a.close?.(); b.close?.(); rmSync(directory, { recursive: true }); }
   });
 });

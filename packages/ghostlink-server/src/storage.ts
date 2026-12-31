@@ -1,9 +1,43 @@
-import type { AuthChallenge, AuthSession } from '@ghostdagger/ghostlink-core';
+import type { AuthChallenge, AuthSession, Network } from '@ghostdagger/ghostlink-core';
 export interface BrowserRecord { hash: string; csrf: string; expiresAt: number; }
-export interface ChallengeRecord extends AuthChallenge { browserHash: string; issuedAt: number; }
-export interface SessionRecord { hash: string; browserHash: string; session: AuthSession; lastSeen: number; receipt: { profile: string; message: string; signature: string; publicKey?: string }; }
+export interface ChallengeRecord extends AuthChallenge { browserHash: string; issuedAt: number; desktopRequestHash?: string; }
+export interface SessionRecord { hash: string; browserHash: string; session: AuthSession; lastSeen: number; receipt: { profile: string; message: string; signature: string; publicKey?: string; desktopRequestHash?: string }; }
+
+/** A pending desktop authorization. Only the hash of its opaque request handle is persisted. */
+export interface DesktopRequestRecord {
+  hash: string;
+  clientId: string;
+  redirectUri: string;
+  state: string;
+  network: Network;
+  codeChallenge: string;
+  expiresAt: number;
+}
+
+/** Optional desktop authorization storage. All times are Unix milliseconds. Use hashes for request handles, authorization codes and access tokens. */
+export interface DesktopStorage {
+  /** Insert a fresh request. Return false on a duplicate request hash or state without replacing the original. */
+  putRequest(request: DesktopRequestRecord): Promise<boolean>;
+  /** Return an unexpired pending request only. */
+  getRequest(hash: string, now: number): Promise<DesktopRequestRecord | null>;
+  /** Atomically discard an unexpired pending request. */
+  denyRequest(hash: string, now: number): Promise<boolean>;
+  /** Atomically replace a pending request with one code. The active browser login must match this request and network. */
+  approveRequest(hash: string, browserHash: string, sessionHash: string, codeHash: string, codeExpiresAt: number, now: number, idleMs: number): Promise<boolean>;
+  /** Consume a bound, unexpired code and create a separate session atomically. Browser logout or rotation before exchange invalidates the code. */
+  exchangeCode(codeHash: string, clientId: string, redirectUri: string, codeChallenge: string, accessHash: string, now: number, idleMs: number): Promise<AuthSession | null>;
+  /** Refresh idle expiry for the matching client, capped by the original absolute expiry. */
+  getSession(accessHash: string, clientId: string, now: number, idleMs: number): Promise<AuthSession | null>;
+  /** Revoke only this desktop session. */
+  revokeSession(accessHash: string, clientId: string): Promise<void>;
+  /** Remove expired requests, codes and desktop sessions. */
+  prune(now: number): Promise<void>;
+}
+
 /** All times are Unix milliseconds. commitLogin MUST atomically consume the challenge and create the session. Operations must coordinate across independent server instances; subsequent reads must observe completed revocations. Fail closed on storage errors. */
 export interface GhostlinkStorage {
+  /** Required only for applications that enable desktop authorization. */
+  desktop?: DesktopStorage;
   /** Look up an unexpired browser record by its hashed cookie token. */
   getBrowser(hash: string, now: number): Promise<BrowserRecord | null>;
   /** Persist the browser binding and CSRF token. */

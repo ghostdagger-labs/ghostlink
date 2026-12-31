@@ -1,5 +1,5 @@
 import type { AuthSession } from '@ghostdagger/ghostlink-core';
-import type { BrowserRecord, ChallengeRecord, GhostlinkStorage } from './storage.js';
+import type { BrowserRecord, ChallengeRecord, DesktopRequestRecord, GhostlinkStorage } from './storage.js';
 
 /** Structural subset shared by pg and @neondatabase/serverless Pool clients. */
 export interface PostgresConnection {
@@ -56,8 +56,7 @@ export async function migratePostgresStorage(pool: PostgresPool, options: Postgr
     await client.query(`CREATE TABLE IF NOT EXISTS ${ns}.schema_version (singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton), version INTEGER NOT NULL)`);
     const version = (await client.query(`SELECT version FROM ${ns}.schema_version WHERE singleton=TRUE`)).rows[0]?.version;
     if (version !== undefined && version !== 1) throw new Error('Unsupported Ghostlink Postgres storage schema.');
-    if (version === 1) return;
-    await client.query(`
+    if (version === undefined) await client.query(`
       CREATE TABLE ${ns}.browsers (hash TEXT PRIMARY KEY, csrf TEXT NOT NULL, expires BIGINT NOT NULL);
       CREATE INDEX ON ${ns}.browsers (expires);
       CREATE TABLE ${ns}.challenges (
@@ -74,6 +73,23 @@ export async function migratePostgresStorage(pool: PostgresPool, options: Postgr
       CREATE INDEX ON ${ns}.limits (expires);
       INSERT INTO ${ns}.schema_version (version) VALUES (1);
     `);
+    // Additive to v1. Existing browser-only deployments can keep serving traffic
+    // without these tables until they rerun migration to enable desktop support.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS ${ns}.desktop_requests (
+        hash TEXT PRIMARY KEY, client_id TEXT NOT NULL, redirect_uri TEXT NOT NULL, state TEXT NOT NULL,
+        network TEXT NOT NULL, code_challenge TEXT NOT NULL, expires BIGINT NOT NULL,
+        code_hash TEXT UNIQUE, session_hash TEXT REFERENCES ${ns}.sessions(hash) ON DELETE CASCADE,
+        CHECK ((code_hash IS NULL) = (session_hash IS NULL))
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS desktop_requests_state ON ${ns}.desktop_requests (state);
+      CREATE INDEX IF NOT EXISTS desktop_requests_session ON ${ns}.desktop_requests (session_hash);
+      CREATE INDEX IF NOT EXISTS desktop_requests_expires ON ${ns}.desktop_requests (expires);
+      CREATE TABLE IF NOT EXISTS ${ns}.desktop_sessions (
+        hash TEXT PRIMARY KEY, client_id TEXT NOT NULL, expires BIGINT NOT NULL, last_seen BIGINT NOT NULL, data JSONB NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS desktop_sessions_expires ON ${ns}.desktop_sessions (expires);
+    `);
   });
 }
 
@@ -86,6 +102,71 @@ export function createPostgresStorage(pool: PostgresPool, options: PostgresStora
   const lockBrowser = async (client: PostgresConnection, hash: string) =>
     (await client.query(`SELECT expires FROM ${ns}.browsers WHERE hash=$1 FOR UPDATE`, [hash])).rows[0];
   return {
+    desktop: {
+      async putRequest(r) {
+        const result = await query(`INSERT INTO ${ns}.desktop_requests (hash, client_id, redirect_uri, state, network, code_challenge, expires)
+          VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING hash`,
+          [r.hash, r.clientId, r.redirectUri, r.state, r.network, r.codeChallenge, r.expiresAt]);
+        return result.rows.length === 1;
+      },
+      async getRequest(hash, now) {
+        const row = (await query(`SELECT hash, client_id AS "clientId", redirect_uri AS "redirectUri", state, network,
+          code_challenge AS "codeChallenge", expires AS "expiresAt" FROM ${ns}.desktop_requests
+          WHERE hash=$1 AND expires>$2 AND code_hash IS NULL`, [hash, now])).rows[0];
+        return row ? { ...row, expiresAt: Number(row.expiresAt) } as DesktopRequestRecord : null;
+      },
+      async denyRequest(hash, now) {
+        return (await query(`DELETE FROM ${ns}.desktop_requests WHERE hash=$1 AND expires>$2 AND code_hash IS NULL RETURNING hash`, [hash, now])).rows.length === 1;
+      },
+      async approveRequest(hash, browserHash, sessionHash, codeHash, codeExpiresAt, now, idleMs) {
+        if (codeExpiresAt <= now) return false;
+        return transaction(pool, async client => {
+          const browser = await lockBrowser(client, browserHash);
+          if (!browser || Number(browser.expires) <= now) return false;
+          // The request becomes a single-use code tied to this exact login.
+          // ON DELETE CASCADE invalidates it on browser logout or rotation.
+          const approved = await client.query(`UPDATE ${ns}.desktop_requests r
+            SET code_hash=$4, session_hash=s.hash, expires=$5 FROM ${ns}.sessions s
+            WHERE r.hash=$1 AND r.expires>$6 AND r.code_hash IS NULL
+              AND s.browser=$2 AND s.hash=$3 AND s.expires>$6 AND s.last_seen>$6::bigint-$7::bigint
+              AND s.receipt->>'desktopRequestHash'=r.hash AND s.data->>'network'=r.network
+            RETURNING r.hash`, [hash, browserHash, sessionHash, codeHash, codeExpiresAt, now, idleMs]);
+          return approved.rows.length === 1;
+        });
+      },
+      async exchangeCode(codeHash, clientId, redirectUri, codeChallenge, accessHash, now, idleMs) {
+        return transaction(pool, async client => {
+          // Take the same browser lock as login/logout, then recheck the code
+          // and its session in a fresh snapshot. The new session is independent.
+          const browser = (await client.query(`SELECT b.hash FROM ${ns}.desktop_requests r
+            JOIN ${ns}.sessions s ON s.hash=r.session_hash JOIN ${ns}.browsers b ON b.hash=s.browser
+            WHERE r.code_hash=$1 AND b.expires>$2 FOR UPDATE OF b`, [codeHash, now])).rows[0];
+          if (!browser) return null;
+          const row = (await client.query(`DELETE FROM ${ns}.desktop_requests r USING ${ns}.sessions s
+            WHERE r.code_hash=$1 AND r.client_id=$2 AND r.redirect_uri=$3 AND r.code_challenge=$4
+              AND r.expires>$5 AND s.hash=r.session_hash AND s.browser=$6 AND s.expires>$5 AND s.last_seen>$5::bigint-$7::bigint
+            RETURNING s.data, s.expires`, [codeHash, clientId, redirectUri, codeChallenge, now, browser.hash, idleMs])).rows[0];
+          if (!row) return null;
+          const session = { ...row.data as AuthSession, idleExpiresAt: new Date(Math.min(Number(row.expires), now + idleMs)).toISOString() };
+          await client.query(`INSERT INTO ${ns}.desktop_sessions (hash, client_id, expires, last_seen, data)
+            VALUES ($1, $2, $3, $4, $5::jsonb)`, [accessHash, clientId, row.expires, now, JSON.stringify(session)]);
+          return session;
+        });
+      },
+      async getSession(accessHash, clientId, now, idleMs) {
+        const row = (await query(`UPDATE ${ns}.desktop_sessions SET last_seen=GREATEST(last_seen, $3)
+          WHERE hash=$1 AND client_id=$2 AND expires>$3 AND last_seen>$3::bigint-$4::bigint
+          RETURNING data, expires, last_seen`, [accessHash, clientId, now, idleMs])).rows[0];
+        return row ? { ...row.data as AuthSession, idleExpiresAt: new Date(Math.min(Number(row.expires), Number(row.last_seen) + idleMs)).toISOString() } : null;
+      },
+      async revokeSession(accessHash, clientId) {
+        await query(`DELETE FROM ${ns}.desktop_sessions WHERE hash=$1 AND client_id=$2`, [accessHash, clientId]);
+      },
+      async prune(now) {
+        await query(`DELETE FROM ${ns}.desktop_requests WHERE expires<=$1`, [now]);
+        await query(`DELETE FROM ${ns}.desktop_sessions WHERE expires<=$1`, [now]);
+      },
+    },
     async getBrowser(hash, now) {
       const row = (await query(`SELECT hash, csrf, expires FROM ${ns}.browsers WHERE hash=$1 AND expires>$2`, [hash, now])).rows[0];
       return row ? { hash: row.hash, csrf: row.csrf, expiresAt: Number(row.expires) } as BrowserRecord : null;

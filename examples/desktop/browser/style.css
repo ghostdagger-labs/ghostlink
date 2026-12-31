@@ -1,0 +1,49 @@
+:root { color-scheme: dark }
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 32px 16px;
+  background: radial-gradient(ellipse at 50% 5%, #1c1c2c, transparent 60%), var(--ghostlink-bg);
+}
+.gl-theme [hidden], #status:empty, #error:empty { display: none }
+main { width: min(100%, 466px); min-width: 0 }
+header, .brand, #meta { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+header { margin: 0 4px 18px; flex-wrap: wrap }
+.brand { gap: 6px; font: 600 18px var(--ghostlink-font-heading); letter-spacing: -.5px }
+#domain, #meta, #address, pre { font: 500 12px/1.6 var(--ghostlink-font-mono); overflow-wrap: anywhere }
+#domain, #meta, p, dt, pre { color: var(--ghostlink-text-secondary) }
+section {
+  border: 1px solid var(--ghostlink-line-strong);
+  border-radius: 22px;
+  background: var(--ghostlink-surface);
+  padding: clamp(20px, 5vw, 30px);
+  box-shadow: var(--ghostlink-modal-shadow);
+}
+#network { color: #c1b6ff; background: #8d7bff1a; font-size: 11px; padding: 6px 10px }
+h1 { font: 600 clamp(21px, 5.4vw, 24px)/1.35 var(--ghostlink-font-heading); letter-spacing: -.7px; margin: 18px 0 8px; overflow-wrap: anywhere; text-wrap: balance }
+.gl-theme h1:focus { outline: none }
+p { font-size: 15px; line-height: 1.5; margin: 0; overflow-wrap: anywhere }
+.gl-wallets, dl { margin: 22px 0 0; padding: 0 }
+.gl-wallet:not(:disabled):hover { border-color: var(--ghostlink-accent) !important }
+.gl-wallet-name { font-size: 15px }
+.gl-wallet-mark { width: 34px; height: 34px }
+.gl-wallet:disabled { opacity: 1 !important; cursor: default !important; color: var(--ghostlink-text-secondary) }
+.gl-wallet:disabled img { opacity: .6 }
+.gl-badge { font-size: 12px; color: var(--ghostlink-text-secondary) }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 12px; border-block: 1px solid var(--ghostlink-line); padding: 16px 0; font-size: 14px }
+dd { margin: 0; text-align: right; overflow-wrap: anywhere; font-weight: 600 }
+#address { text-align: left; grid-column: 1 / -1; margin-top: -4px }
+details { margin-top: 14px; font-size: 14px; font-weight: 600 }
+summary { cursor: pointer }
+pre { white-space: pre-wrap; padding: 12px; border-radius: 10px; background: var(--ghostlink-bg); max-height: 220px; overflow: auto }
+#warning, #help, #status, #error { margin-top: 16px; font-size: 14px }
+#status { color: #c1b6ff }
+#error { color: var(--ghostlink-danger) }
+.gl-actions { margin-top: 22px }
+@media (max-width: 360px) {
+  .gl-actions { flex-direction: column-reverse }
+  .gl-actions .gl-button { flex: none }
+  #meta { font-size: 11px }
+}

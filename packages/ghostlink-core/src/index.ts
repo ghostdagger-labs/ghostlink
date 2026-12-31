@@ -4,3 +4,4 @@ export * from './auth-client.js';
 export * from './adapters.js';
 export * from './controller.js';
 export * from './presentation.js';
+export * from './desktop.js';

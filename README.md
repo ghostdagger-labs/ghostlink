@@ -4,9 +4,9 @@ Kaspa wallet login for TypeScript applications, with native Vue and React UI and
 
 Mobile and hardware options are hidden from the default UI while their UX and security are evaluated. See the [deferred integration findings](docs/roadmap/wallet-integrations.md) for Kaspire, Ledger and KSPR. Kaspium manual signing remains an [explicit SDK opt-in](docs/integration/kaspium.md).
 
-**This branch prepares 0.1.0-beta.4 with Kasten payments; publication is not approved.** See [payment acceptance](docs/testing/kasten-payments.md).
+**Desktop sign-in is a source preview.** A native app can open your hosted HTTPS page, ask for a fresh wallet signature and let the user approve desktop access. The [Tauri example](examples/desktop/README.md) uses Testnet 10. Desktop access covers identity only. See the [protocol](docs/protocol/desktop-authorization-v1.md) and [five-phase roadmap](docs/roadmap/desktop.md).
 
-The current public **beta release is `0.1.0-beta.3`** under `@ghostdagger`. Install all four packages at matching versions using `@beta` or the exact version; npm’s `latest` tag remains at `0.1.0-beta.1`. This release adds native Kasten login and balances. Kasten requires extension 0.2.0 / provider API 1.1.0 and a top-level HTTPS page. Its submitted production ZIP is tested while Google review is pending; Store installation/update delivery remains an outstanding check. See [Kasten integration](docs/integration/kasten.md), [compatibility evidence](docs/testing/compatibility-v1.json), and [release setup](docs/releases/publishing.md).
+The [published web SDK release](docs/releases/0.1.0-beta.4-publication.md) is `0.1.0-beta.4` under `@ghostdagger`. Use matching versions of the web packages. See [Kasten integration](docs/integration/kasten.md), [payment acceptance](docs/testing/kasten-payments.md), [compatibility evidence](docs/testing/compatibility-v1.json), and [release setup](docs/releases/publishing.md).
 
 ## Integration guides
 
@@ -34,7 +34,7 @@ To serve the production build locally with the same Node process, use `pnpm --fi
 
 ## Minimal Vue setup
 
-Install `@ghostdagger/ghostlink-core@0.1.0-beta.3` and `@ghostdagger/ghostlink-vue@0.1.0-beta.3`, alongside Vue 3.5+. Set up the server below first.
+Install `@ghostdagger/ghostlink-core@0.1.0-beta.4` and `@ghostdagger/ghostlink-vue@0.1.0-beta.4`, alongside Vue 3.5+. Set up the server below first.
 
 ```ts
 import { createApp } from 'vue';
