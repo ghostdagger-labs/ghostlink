@@ -7,7 +7,8 @@
   -webkit-font-smoothing: antialiased;
 }
 * { box-sizing: border-box }
-[hidden], p:empty, #network:empty { display: none !important }
+[hidden], #network:empty { display: none !important }
+#notice:empty, #error:empty { margin: 0 }
 body {
   margin: 0;
   padding: 32px clamp(16px, 6vw, 36px);
@@ -23,7 +24,7 @@ header, .brand, #actions, button, footer, dl div {
   justify-content: space-between;
   gap: 10px;
 }
-header { margin: 0 4px 18px }
+header { margin: 0 4px 18px; flex-wrap: wrap }
 .brand { gap: 6px; font-weight: 660; font-size: 19px; letter-spacing: -.55px }
 #network, dd { font: 500 12px/1.6 ui-monospace, monospace; overflow-wrap: anywhere }
 #network {
@@ -61,19 +62,22 @@ dd { margin: 0; text-align: right }
 #actions { margin-top: 20px; flex-wrap: wrap }
 button {
   cursor: pointer;
-  flex: 1 0 auto;
+  flex: 1 1 auto;
+  max-width: 100%;
   justify-content: center;
-  height: 44px;
+  min-height: 44px;
   border-radius: 12px;
-  border: 1px solid #ffffff28;
+  border: 1px solid #707685;
   background: transparent;
   font: 650 14px system-ui, sans-serif;
-  padding: 0 14px;
+  color: inherit;
+  padding: 8px 14px;
 }
 button:hover { background: #ffffff0e }
-.primary { flex: 2 0 auto; color: #0c0d11; background: #f3f4f7 }
+.primary { flex: 2 1 auto; color: #0c0d11; background: #f3f4f7 }
 .primary:hover { background: #e1ddff }
-button:focus-visible { outline: 3px solid #b9aeff; outline-offset: 3px }
+:focus-visible { outline: 3px solid #b9aeff; outline-offset: 3px }
+h1:focus-visible { outline-width: 2px; border-radius: 4px }
 button:disabled { opacity: .5; cursor: wait }
 footer { margin: 18px 0 0; justify-content: center; color: #9ba2ad; font-size: 12px; gap: 7px }
 #checkout { margin-top: 16px }
@@ -84,11 +88,14 @@ footer { margin: 18px 0 0; justify-content: center; color: #9ba2ad; font-size: 1
   border-radius: 10px;
   padding: 12px;
   font: 14px ui-monospace, monospace;
-  border: 1px solid #ffffff29;
+  border: 1px solid #707685;
   background: #0c0d11;
   color: inherit;
 }
 #order:focus-visible { outline: 2px solid #b9aeff; outline-offset: 2px }
+#order[aria-invalid=true] { border-color: #f2a89f }
+#order::placeholder { color: #9ba2ad }
+#order-help { margin-top: 8px; font-size: 13px }
 #details { margin-top: 12px }
 #checkout .stack { display: block }
 #checkout .stack dd { margin-top: 5px; text-align: left; user-select: all }
@@ -113,7 +120,7 @@ footer { margin: 18px 0 0; justify-content: center; color: #9ba2ad; font-size: 1
 #verification #check-time { font-size: 12px }
 #verification #grant { color: #d7d9e0; border-top: 1px solid #ffffff1f; padding-top: 7px }
 #verification #grant-note { font-weight: 600 }
-#evidence summary { cursor: pointer; color: #c1b6ff }
+#evidence summary { cursor: pointer; color: #c1b6ff; padding-block: 5px }
 #evidence summary:focus-visible { outline: 2px solid #b9aeff; outline-offset: 3px }
 #evidence dl { margin-top: 8px; background: #14161b }
 footer { line-height: 1.5 }

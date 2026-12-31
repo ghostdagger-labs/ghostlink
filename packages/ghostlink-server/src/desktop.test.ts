@@ -23,10 +23,10 @@ function fixture(options: Partial<GhostlinkServerConfig> = {}) {
   const config = { storage, origin, loginUri: origin + '/login', desktop: { clients }, now: () => now, ...options };
   const server = createGhostlinkServer(config);
   const peer = createGhostlinkServer(config);
-  async function post(path: string, body: unknown, headers: Record<string, string> = {}, usePeer = false) {
+  async function post(path: string, body: unknown, headers: Record<string, string> = {}, usePeer = false, ip?: string) {
     return (usePeer ? peer : server).handle(new Request(origin + server.prefix + path, {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
-    }));
+    }), { ip });
   }
   async function request(overrides = {}) {
     const res = await post('/desktop/start', { ...start, ...overrides });
@@ -228,6 +228,36 @@ describe('desktop payment entitlements', () => {
   const recipient = keyAccount('2'.padStart(64, '0')).address;
   const other = keyAccount('3'.padStart(64, '0')).address;
   const empty = { network: account.network, blueScore: 100, transactions: [] };
+  it('shares the creation limit across sessions and peers before calling the resolver or indexer', async () => {
+    let lookups = 0, inspections = 0;
+    const f = await checkoutFixture(() => {
+      lookups++;
+      return { ...terms, toAddress: recipient };
+    }, {
+      requiredBlueScoreDepth: 10, source: { inspect: async () => {
+        if (++inspections > 1) throw new Error('temporary source outage');
+        return empty;
+      } },
+    });
+    const { payment } = await f.start();
+    const second = await f.login();
+    const results = await Promise.all(Array.from({ length: 16 }, (_, i) =>
+      f.post(checkout + 'start', { ...order, orderId: 'new-' + i }, i % 2 ? f.headers : second.headers,
+        i % 2 === 1, '192.0.2.' + (i + 1))));
+    expect(results.filter(r => r.status === 503)).toHaveLength(11);
+    expect(results.filter(r => r.status === 429)).toHaveLength(5);
+    expect([lookups, inspections]).toEqual([12, 12]);
+    // A repeated start returns the receipt only. Recovery, status and revocation
+    // must still work while this account cannot issue a new order.
+    expect(await (await second.native('start')).json()).toEqual({ payment });
+    expect(await (await f.native('status')).json()).toEqual({ payment });
+    expect((await f.post('/desktop/logout', { clientId }, second.headers)).status).toBe(200);
+    expect((await second.native('status')).status).toBe(401);
+    expect([lookups, inspections]).toEqual([12, 12]);
+    f.advance(60_000);
+    expect((await f.native('start', { ...order, orderId: 'retry' })).status).toBe(503);
+    expect([lookups, inspections]).toEqual([13, 13]);
+  });
   it('fails before issuing a link on source failure, self-payment or reused recipient', async () => {
     let unavailable = true;
     let toAddress = account.address;
@@ -419,6 +449,35 @@ describe('merchant-authorized guest checkout', () => {
   const guest = createDesktopGuestCredential();
   const headers = { Authorization: 'Ghostlink-Guest ' + guest.token };
   const recipient = keyAccount('2'.padStart(64, '0')).address;
+  it('limits guest lookups before resolving unknown credentials while reserving capacity for recovery', async () => {
+    let lookups = 0;
+    const f = fixture({ desktop: { clients, payments: {
+      resolveOrder: () => terms,
+      resolveGuestOrder: () => { lookups++; return null; },
+    } } });
+    const query = (action: string, i: number, ip = '192.0.2.1') => f.post(path + action, { ...request, orderId: 'id-' + i },
+      { Authorization: 'Ghostlink-Guest ' + i.toString(16).padStart(64, '0'), 'X-Forwarded-For': '192.0.2.' + i },
+      i % 2 === 1, ip);
+    const batch = async (action: string, count: number) =>
+      Promise.all(Array.from({ length: count }, (_, i) => query(action, i)));
+    const starts = await batch('start', 190);
+    expect(starts.filter(r => r.status === 401)).toHaveLength(30);
+    expect(starts.filter(r => r.status === 429)).toHaveLength(160);
+    expect(lookups).toBe(30);
+    const limited = await f.post(checkout + 'start', order, {}, false, '192.0.2.1');
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('retry-after')).toBe('60');
+    expect(limited.headers.get('cache-control')).toBe('no-store');
+    expect(await limited.json()).toEqual({ code: 'SERVER_ERROR', error: 'Too many requests. Wait a minute and try again.' });
+    const statuses = await batch('status', 61);
+    expect(statuses.filter(r => r.status === 401)).toHaveLength(60);
+    expect(statuses.filter(r => r.status === 429)).toHaveLength(1);
+    expect(lookups).toBe(90);
+    expect((await query('start', 0, '192.0.2.2')).status).toBe(401);
+    f.advance(60_000);
+    expect((await query('start', 0)).status).toBe(401);
+    expect(lookups).toBe(92);
+  });
   function setup() {
     let active = true;
     let tokenHash = guest.tokenHash;

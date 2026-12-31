@@ -13,8 +13,10 @@ pnpm install --frozen-lockfile
 pnpm build:desktop
 pnpm exec playwright install chromium
 pnpm test:desktop
-cargo check --locked --manifest-path examples/desktop/src-tauri/Cargo.toml
+cargo test --locked --manifest-path examples/desktop/src-tauri/Cargo.toml
 ```
+
+See [desktop acceptance](../../docs/testing/desktop-acceptance.md) for the isolated OS credential probe, preview bundles and release requirements. The Tauri tests check the compiled permission grants for the local main window and rejection of other windows and remote origins.
 
 The automated suite runs Rust unit tests and a native client against a temporary HTTPS server in Chromium. It exercises three simulated wallet providers, denial before and after signing, session restoration, a protected request and logout. A separate test runs the bundled desktop UI in Chromium with simulated Tauri commands, including browser launch failure, copy, cancel and retry. The suite uses in-memory credentials and trusts the temporary certificate only in test processes. It leaves system certificate trust and personal browser profiles alone.
 

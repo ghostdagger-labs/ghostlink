@@ -1,5 +1,22 @@
 'use strict';
 const { spawn } = require('node:child_process');
+const { createHash } = require('node:crypto');
+const { lstatSync, readFileSync } = require('node:fs');
+const { join } = require('node:path');
+
+const helperName = 'ghostlink-electron-host' + (process.platform === 'win32' ? '.exe' : '');
+
+// The expected hash travels inside app.asar. Never search PATH or fall back to
+// the development binary when the packaged helper is damaged or missing.
+function resolveHelper(resources, expected) {
+  if (arguments.length === 0) return join(__dirname, 'native/target/debug', helperName);
+  const binary = join(resources, helperName);
+  if (!lstatSync(binary).isFile() || !/^[0-9a-f]{64}$/.test(expected) ||
+      createHash('sha256').update(readFileSync(binary)).digest('hex') !== expected) {
+    throw new Error('Invalid desktop helper.');
+  }
+  return binary;
+}
 
 const actions = ['configuration', 'checkApi', 'session', 'login', 'cancel', 'copyLink', 'logout'];
 const payments = ['startPayment', 'paymentStatus', 'copyPaymentLink',
@@ -51,13 +68,26 @@ const errors = new Set([
   'The system credential store is unavailable. Unlock it and try again.',
   'Clipboard unavailable. Open the wallet in your default browser.',
   'Check the HTTPS service, certificate and network connection.',
+  'Too many requests. Wait before trying again.', 'Start a new sign-in request.',
   'Invalid payment order ID.', 'The payment service returned an invalid response.',
   'This payment link is unavailable. Check the order status.', 'Guest checkout is not configured.',
 ]);
 
 // Called by the trusted main process only. Never use renderer input to select a
 // binary, supply environment variables, choose a URL, or construct command lines.
-function startNative(executable, guestToken, env = process.env) {
+function helperEnvironment(env) {
+  // The helper may open the default browser. Do not pass it the app's secrets,
+  // development trust overrides, Node options or loader control variables.
+  const childEnv = {};
+  for (const [key, value] of Object.entries(env)) {
+    if (/^(HOME|USER|LOGNAME|USERPROFILE|APPDATA|LOCALAPPDATA|SYSTEMROOT|WINDIR|COMSPEC|PATH|TMP|TEMP|TMPDIR|LANG|LC_ALL|DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|DBUS_SESSION_BUS_ADDRESS|XDG_[A-Z_]+)$/i.test(key)) {
+      childEnv[key] = value;
+    }
+  }
+  return childEnv;
+}
+
+function startNative(executable, guestToken, env = helperEnvironment(process.env)) {
   if (guestToken != null && !/^[0-9a-f]{64}$/.test(guestToken)) throw new Error('Invalid guest configuration.');
   const childEnv = { ...env };
   delete childEnv.GHOSTLINK_GUEST_TOKEN;
@@ -153,4 +183,4 @@ function bindDesktop(ipcMain, contents, documentUrl, native) {
     native.close();
   };
 }
-module.exports = { startNative, bindDesktop };
+module.exports = { startNative, bindDesktop, resolveHelper, helperName, helperEnvironment };

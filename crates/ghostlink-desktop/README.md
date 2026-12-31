@@ -23,10 +23,11 @@ async fn sign_in(
 
 - At startup, call `client.session().await?`. Only `Ok(Some(session))` indicates a verified identity. Show a retry action if the session cannot be checked.
 - Start a new sign-in on explicit user action while signed out. The native client binds an ephemeral loopback port before requesting the hosted URL. It generates a fresh state and PKCE verifier and sends the S256 challenge. Only the authorization code and state return via the local socket.
-- Launch the validated URL in the system browser and immediately await `pending.finish()`. A copy-link fallback should copy only this URL on explicit request, directly from Rust. Do not log it. The URL is private and short-lived.
+- Launch the validated URL in the system browser and immediately await `pending.finish()`. For clipboard fallback, obtain `let link = pending.copy_link();` before calling `finish()`. On an explicit copy action use `link.authorization_url()` directly in Rust. It returns `None` after callback, expiry, cancellation or drop. Do not cache or log the URL. The URL is private and short-lived.
 - Keep a `pending.cancellation()` handle for a cancel button. Call `cancel()` on the handle and continue awaiting `finish()` so an exchange already in progress can be revoked. Dropping the pending request before exchange closes the listener. A desktop cancellation does not dismiss a wallet prompt or cancel the hosted browser session.
 - For protected data, call `client.get_authenticated::<ResponseType>("/api/private").await?` with an application-owned path. The helper expects same-origin HTTP 200 JSON up to 64 KiB and follows no redirects. Expose specific application actions to the WebView. Keep credential handling, URL selection and arbitrary HTTP access in native code.
-- Call `client.logout().await?` to revoke desktop access. An offline revocation leaves a pending record that blocks access. Retry with `logout()` or `session()` after reconnecting. A storage error means the requested credential change could not be verified.
+- Call `client.logout().await?` to revoke desktop access. A persisted pending record blocks restoration after offline logout. Retry with `logout()` or `session()` after reconnecting. If both the keyring write and server revocation fail, `Error::Storage` indicates unresolved sign-out. Only live clones of this client block access in that case. Unlock the store and retry before quitting.
+- On `Error::RateLimited`, wait a minute and check the original session or order. Avoid automatic retries of consent or payments.
 
 ## Request a payment
 
@@ -79,6 +80,6 @@ For protected content, have the backend enforce the current entitlement at reque
 
 The client uses macOS Keychain, Windows Credential Manager or Linux Secret Service. Linux builds require D-Bus development headers and a running Secret Service provider for credential access. The credential is scoped by client ID, origin and network. Run one application instance per credential. Cloned handles serialize operations within the native process.
 
-System certificate trust is the default. Debug builds can supply a local HTTPS trust root with `DesktopClient::with_local_ca` for localhost or literal loopback origins only. The optional `test-support` feature exposes a separate `for_testing` constructor that uses an in-memory credential store for the HTTPS integration harness.
+System certificate trust is the default. Debug builds can supply a local HTTPS trust root with `DesktopClient::with_local_ca` for localhost or literal loopback origins only. Debug credentials using a custom CA are now isolated by the PEM digest. Existing debug sessions in the old scope are not migrated. Revoke them on the service or let them expire. Builds without debug assertions reject `test-support`. In debug builds this feature exposes a separate `for_testing` constructor that uses an in-memory credential store for the HTTPS integration harness.
 
 Run `cargo test --locked` from this directory. The tests use temporary loopback sockets and an in-memory credential store. They require no wallet, funds or live account.

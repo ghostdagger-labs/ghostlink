@@ -126,11 +126,11 @@ impl<A: Actions> Host<'_, A> {
         self.links
             .retain(|(guest, _), link| *guest && link.url().is_some());
         let cancel = pending.cancellation();
-        let url = Zeroizing::new(pending.authorization_url().to_owned());
+        let link = pending.copy_link();
         if inbox.is_closed() {
             cancel.cancel();
         } else {
-            let opened = self.actions.open(&url);
+            let opened = self.actions.open(pending.authorization_url());
             if send(json!({ "id": id, "waiting": { "opened": opened, "expiresAt": pending.expires_at() }})).is_err() {
                 cancel.cancel();
             }
@@ -148,7 +148,10 @@ impl<A: Actions> Host<'_, A> {
                     };
                     let result = match request.op {
                         Method::Cancel => { cancel.cancel(); Ok(Value::Null) }
-                        Method::CopyLink if !cancel.is_cancelled() => self.copy(&url),
+                        Method::CopyLink => match link.authorization_url() {
+                            Some(url) => self.copy(url),
+                            None => Err("Start a new sign-in request.".into()),
+                        },
                         _ => Err(BUSY.into()),
                     };
                     if respond(request.id, result).is_err() {

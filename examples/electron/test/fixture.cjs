@@ -7,7 +7,7 @@ const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { createServer } = require('node:https');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
-const { startNative } = require('../bridge.cjs');
+const { helperEnvironment, startNative } = require('../bridge.cjs');
 
 const address = 'kaspatest:qpumuen7l8wthtz45p3ftn58pvrs9xlumvkuu2xet8egzkcklqtes5z8rkmpd';
 const accountId = 'kaspa:testnet-10:' + address.split(':')[1];
@@ -70,7 +70,8 @@ async function fixture(guestEnabled = true) {
   });
   await new Promise((resolve, reject) => server.on('error', reject).listen(0, '127.0.0.1', resolve));
   origin = 'https://127.0.0.1:' + server.address().port;
-  const native = startNative(executable, guestEnabled ? guest : undefined, { ...process.env, TEST_ORIGIN: origin, TEST_CA: cert });
+  const native = startNative(executable, guestEnabled ? guest : undefined,
+    { ...helperEnvironment(process.env), TEST_ORIGIN: origin, TEST_CA: cert });
   return {
     origin, native, accountId,
     async approve() {

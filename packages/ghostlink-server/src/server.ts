@@ -41,6 +41,8 @@ export interface GhostlinkServerConfig {
 }
 /** Request metadata supplied by a trusted server adapter. */
 export interface RequestContext { /** Supply only a trusted peer address; never an unvalidated forwarded header. */ ip?: string; }
+const rateWindowMs = 60_000;
+class RateLimited extends Error {}
 function cookies(request: Request): Record<string, string> {
   const result: Record<string, string> = Object.create(null);
   for (const part of (request.headers.get('cookie') ?? '').split(';')) {
@@ -75,9 +77,15 @@ export function createGhostlinkServer(config: GhostlinkServerConfig) {
   if (challengeTtl > 300_000 || !Number.isSafeInteger(skew) || skew < 0 || skew > 30_000) throw new Error('Challenge duration or clock skew exceeds the profile limit.');
   const networks = config.networks ?? NETWORKS;
   if (!networks.length || networks.some(n => !isNetwork(n))) throw new Error('Configure supported Kaspa networks.');
+  async function limit(key: string, time: number, maximum: number) {
+    if (!await store.consumeRateLimit(key, time, rateWindowMs, maximum)) throw new RateLimited();
+  }
   const desktop = config.desktop && createDesktopAuthorization(config.desktop, {
     origin, storage: store.desktop, paymentStorage: store.payments, guestStorage: store.guestPayments, verificationStorage: store.verification,
     idleMs: idleTtl, networks, now,
+    // Only verified identities reach this counter. Never key on a caller-supplied
+    // order ID or credential. New sessions for the same account share the quota.
+    limitNewPayment: (clientId, owner) => limit(`payment-create:${hash(JSON.stringify([origin.origin, clientId, owner]))}`, now(), 12),
   });
   const paymentsEnabled = !!config.desktop?.payments;
   // Only wallet reports can contain up to 10,000 transaction IDs.
@@ -138,7 +146,15 @@ export function createGhostlinkServer(config: GhostlinkServerConfig) {
       } else checkOrigin(request);
       if ((endpoint === '/session' && request.method !== 'GET') || (endpoint !== '/session' && request.method !== 'POST')) return response({ error: 'Method not allowed.' }, 405);
       const time = now();
-      if (!await store.consumeRateLimit(`peer:${hash(context.ip ?? 'shared')}`, time, 60_000, 180)) return response({ code: 'SERVER_ERROR', error: 'Too many requests. Wait a minute and try again.' }, 429);
+      const peer = hash(context.ip ?? 'shared');
+      // Bound merchant lookups even for invalid guest credentials. Reject excess
+      // requests before charging the general budget needed for recovery and logout.
+      if (endpoint === '/desktop/payments/start' || endpoint === '/desktop/guest-payments/start') {
+        await limit(`payment-start:${peer}`, time, 30);
+      } else if (endpoint === '/desktop/guest-payments/status') {
+        await limit(`guest-status:${peer}`, time, 60);
+      }
+      await limit(`peer:${peer}`, time, 180);
       await store.prune(time);
       if (route && desktop) {
         await desktop.prune(time);
@@ -165,7 +181,7 @@ export function createGhostlinkServer(config: GhostlinkServerConfig) {
       }
       const csrf = request.headers.get('x-ghostlink-csrf') ?? '';
       if (!browser || !hexToken(csrf) || !equal(csrf, browser.csrf)) return response({ code: 'UNAUTHENTICATED', error: 'Reload this application before signing in.' }, 403);
-      if (!await store.consumeRateLimit(`browser:${browser.hash}`, time, 60_000, 30)) return response({ code: 'SERVER_ERROR', error: 'Too many requests. Wait a minute and try again.' }, 429);
+      await limit(`browser:${browser.hash}`, time, 30);
       const body = await boundedJson(request, bodyLimit(path));
       if (route === 'browser' && desktop) {
         const value = cookies(request)[names.session];
@@ -198,6 +214,11 @@ export function createGhostlinkServer(config: GhostlinkServerConfig) {
       if (!committed) throw new GhostlinkError('EXPIRED', 'The challenge expired or was already used. Generate a new message.');
       return response(session, 200, [cookie(names.session, value, proof ? Math.min(sessionTtl, 300_000) : sessionTtl)]);
     } catch (error) {
+      if (error instanceof RateLimited) {
+        const result = response({ code: 'SERVER_ERROR', error: 'Too many requests. Wait a minute and try again.' }, 429);
+        result.headers.set('Retry-After', String(rateWindowMs / 1000));
+        return result;
+      }
       if (error instanceof GhostlinkError) return response({ code: error.code, error: error.message },
         error.code === 'INVALID_REQUEST' ? 400 : error.code === 'SERVER_ERROR' ? 503 : 401);
       return response({ code: 'SERVER_ERROR', error: 'The authentication service could not complete this request.' }, 500);

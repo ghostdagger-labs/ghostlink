@@ -22,6 +22,8 @@
     "dev:desktop:host": "node --import tsx examples/desktop/dev.ts",
     "dev:desktop": "cargo run --locked --manifest-path examples/desktop/src-tauri/Cargo.toml",
     "test:desktop": "cargo test --locked --manifest-path crates/ghostlink-desktop/Cargo.toml && cargo build --locked --manifest-path crates/ghostlink-desktop/Cargo.toml --features test-support --example hosted_test && node --import tsx --test tests/desktop/hosted.test.ts",
+    "audit:desktop": "npm --prefix examples/electron audit && node tools/audit-desktop.mjs",
+    "check:desktop:distribution": "pnpm build:desktop && node tools/desktop-preview.mjs",
     "dev:website": "pnpm --filter ghostlink-website dev",
     "dev:vercel": "pnpm --filter ghostlink-example-vercel-neon dev",
     "build:website": "pnpm --filter ghostlink-website build",
@@ -38,6 +40,7 @@
     "@axe-core/playwright": "^4.14.0",
     "@neondatabase/serverless": "^1.2.1",
     "@playwright/test": "^1.65.1",
+    "@tauri-apps/cli": "2.13.1",
     "@types/node": "^24.19.2",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.6",
@@ -53,6 +56,6 @@
     "vite": "^7.3.8",
     "vitest": "^4.1.12",
     "vue-tsc": "^3.3.14",
-    "ws": "^8.23.0"
+    "ws": "^8.23.4"
   }
 }

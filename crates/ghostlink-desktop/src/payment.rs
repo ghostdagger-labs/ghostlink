@@ -435,9 +435,10 @@ impl DesktopClient {
     ) -> Result<(AuthSession, T)> {
         validate_order_id(order_id)?;
         let _guard = self.exclusive()?;
-        let token = match self.store.load().await? {
+        let token = match self.credential().await? {
             Some(Credential::Active(token)) => token,
             Some(Credential::Revoking(_)) => return Err(Error::RevocationPending),
+            Some(Credential::Recovering(_)) => return Err(Error::Storage),
             None => return Err(Error::Unauthorized),
         };
         // Use the same credential for the verified session and the order request.

@@ -1,6 +1,6 @@
 import { formatKas, GhostlinkError, openDesktopGuestPayment, openDesktopPayment, remainingTime } from '@ghostdagger/ghostlink-core';
 import type { DesktopGuestPayment, DesktopPayment, DesktopPaymentAuthorization, WalletDescriptor } from '@ghostdagger/ghostlink-core';
-import { showWallets } from './chooser';
+import { showWallets, walletFailure } from './chooser';
 
 const element = (id: string) => document.getElementById(id)!;
 
@@ -51,23 +51,24 @@ export async function showPayment() {
     clearInterval(timer);
     timer = window.setInterval(tick, 1000);
     discover();
+    title.focus();
   }
   function recover(cause: unknown) {
     if (lifetime.signal.aborted || stage === 'closed') return;
     if (cause instanceof GhostlinkError && cause.code === 'EXPIRED') return tick();
     choose();
-    error.textContent = cause instanceof GhostlinkError ? cause.message : 'Reconnect the original account in your wallet.';
-    title.focus();
+    if (!lifetime.signal.aborted) error.textContent = walletFailure(cause, false);
   }
   async function connect(wallet: WalletDescriptor) {
     if (stage !== 'choose') return;
     stage = 'connecting';
     element('chooser').hidden = true;
     error.textContent = '';
+    title.focus();
     status.textContent = 'Waiting for ' + wallet.name + '…';
     try {
       const connected = await flow.connect(wallet.id);
-      if (lifetime.signal.aborted) return;
+      if (lifetime.signal.aborted || stage !== 'connecting') return;
       element('from-address').textContent = connected.address;
       stage = 'review';
       status.textContent = '';
@@ -115,6 +116,7 @@ export async function showPayment() {
     if (!flow || stage === 'closed' || stage === 'sending') return;
     stage = 'closed';
     hideActions();
+    title.focus();
     status.textContent = 'Declining this order…';
     try {
       await flow.deny();
@@ -143,6 +145,10 @@ export async function showPayment() {
     element('meta').hidden = element('payment').hidden = false;
     element('help').textContent = 'Use a browser with a wallet that supports this network and payment amount.';
     choose();
+    element('refresh').onclick = () => {
+      discover();
+      if (!lifetime.signal.aborted) status.textContent = element('refresh').hidden ? 'Wallet detected.' : 'No compatible wallet detected yet.';
+    };
     for (const event of ['focus', 'kasware#initialized', 'kasten#initialized', 'kastle#initialized']) {
       window.addEventListener(event, discover, { signal: lifetime.signal });
     }

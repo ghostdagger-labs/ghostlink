@@ -1,0 +1,87 @@
+name: Desktop preview
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .node-version
+      - run: npm --prefix examples/electron audit
+      - run: cargo install --locked cargo-audit --version 0.23.0
+      - run: node tools/audit-desktop.mjs
+
+  acceptance:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .node-version
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libdbus-1-dev pkg-config libssl-dev patchelf libxdo-dev xvfb xauth dbus-x11 gnome-keyring
+      - run: npm install --global pnpm@11.7.0
+      - run: pnpm install --frozen-lockfile
+      - run: npm --prefix examples/electron ci
+      - run: pnpm exec playwright install chromium
+      - run: pnpm build:desktop
+      - run: pnpm test:desktop
+      - run: cargo test --locked --manifest-path examples/desktop/src-tauri/Cargo.toml
+      - run: npm --prefix examples/electron run build
+      - run: npm --prefix examples/electron test
+      - name: Check Electron and build both preview bundles
+        if: runner.os != 'Linux'
+        run: |
+          npm --prefix examples/electron run smoke
+          node tools/desktop-preview.mjs
+        shell: bash
+      - name: Check Electron and build both preview bundles under X11
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a npm --prefix examples/electron run smoke
+          xvfb-run -a node tools/desktop-preview.mjs
+      - name: Check disposable credential lifecycle on hosted runner
+        timeout-minutes: 3
+        shell: bash
+        env:
+          GHOSTLINK_RUN_KEYRING_PROBE: '1'
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            dbus-run-session -- bash -eo pipefail -c '
+              openssl rand -hex 32 | tr -d "\n" | gnome-keyring-daemon --unlock --components=secrets
+              cargo test --locked --manifest-path crates/ghostlink-desktop/Cargo.toml disposable_os_credential_lifecycle -- --ignored
+            '
+          else
+            cargo test --locked --manifest-path crates/ghostlink-desktop/Cargo.toml disposable_os_credential_lifecycle -- --ignored
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: desktop-preview-${{ matrix.os }}
+          path: .data/desktop-preview/*/preview.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14

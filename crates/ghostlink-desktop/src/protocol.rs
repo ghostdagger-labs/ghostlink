@@ -112,7 +112,16 @@ impl StartResponse {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct TokenResponse {
     pub(crate) access_token: String,
-    pub(crate) session: AuthSession,
+    pub(crate) session: Option<ExchangedSession>,
+}
+
+// A malformed profile must still allow revocation of a well-formed token.
+// Keep strict AuthSession decoding, including duplicate/unknown field checks.
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub(crate) enum ExchangedSession {
+    Valid(AuthSession),
+    Invalid(serde::de::IgnoredAny),
 }
 
 #[derive(Deserialize)]
@@ -140,6 +149,7 @@ pub(crate) async fn request_bounded<T: DeserializeOwned>(
         200 => {}
         401 => return Err(Error::Unauthorized),
         403 => return Err(Error::Forbidden),
+        429 => return Err(Error::RateLimited),
         _ => return Err(Error::Rejected),
     }
     let mime = response

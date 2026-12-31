@@ -66,6 +66,18 @@ it('rejects private data in progress or action responses without passing it to c
   await expect(client.copyLink()).rejects.toThrow('Invalid response');
 });
 
+it('shows fixed recovery messages without leaking details or retrying a request', async () => {
+  const host = fixture();
+  const client = createGhostlinkDesktop(host);
+  host.login.mockRejectedValueOnce('Too many requests. Wait before trying again.');
+  await expect(client.login()).rejects.toThrow('Too many requests');
+  expect(host.login).toHaveBeenCalledOnce();
+  host.copyLink.mockRejectedValueOnce('Start a new sign-in request.');
+  await expect(client.copyLink()).rejects.toThrow('Start a new sign-in request.');
+  host.copyLink.mockRejectedValueOnce('Start a new sign-in request. #request=private');
+  await expect(client.copyLink()).rejects.toThrow('Could not complete the desktop sign-in request.');
+});
+
 it('uses the five fixed Tauri commands and ignores late channel notifications', async () => {
   class Channel { onmessage!: (value: unknown) => void; }
   let channel!: Channel;

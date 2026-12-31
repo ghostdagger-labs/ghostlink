@@ -22,9 +22,9 @@
       <section aria-labelledby="title">
         <div id="meta" hidden>
           <span id="network" class="gl-status"></span>
-          <span id="expires">Expires in <time id="time"></time></span>
+          <span id="expires">Expires in <span id="time" role="timer"></span></span>
         </div>
-        <h1 id="title" tabindex="-1">Desktop sign-in</h1>
+        <h1 id="title" tabindex="-1" aria-describedby="description">Desktop sign-in</h1>
         <p id="description">Checking the request…</p>
         <noscript>Enable JavaScript and start again from your desktop app.</noscript>
         <div id="payment" hidden>
@@ -37,13 +37,14 @@
             <dt>To</dt><dd id="to-address"></dd>
           </dl>
           <div id="receipt" hidden>
-            <h2>Transaction IDs</h2>
-            <ol id="transaction-ids"></ol>
+            <h2 id="receipt-heading">Transaction IDs</h2>
+            <ol id="transaction-ids" tabindex="0" aria-labelledby="receipt-heading"></ol>
           </div>
         </div>
         <div id="chooser" hidden>
-          <div class="gl-wallets" id="wallets"></div>
+          <div class="gl-wallets" id="wallets" role="group" aria-label="Browser wallets"></div>
           <p id="help" hidden>Open a new sign-in request in a browser with a supported Kaspa wallet installed.</p>
+          <button type="button" id="refresh" class="gl-button" hidden>Check for wallets again</button>
         </div>
         <div id="review" hidden>
           <dl>
@@ -52,18 +53,18 @@
             <dt>Account</dt><dd id="address"></dd>
           </dl>
           <details id="challenge">
-            <summary>View the exact login message</summary>
-            <pre id="message"></pre>
+            <summary id="message-heading">View the exact login message</summary>
+            <pre id="message" tabindex="0" role="region" aria-labelledby="message-heading"></pre>
           </details>
         </div>
         <p id="warning" hidden>Only continue if you started this sign-in on this computer. No payment or spending permission is requested.</p>
-        <p id="status" role="status"></p>
+        <p id="status" role="status" aria-atomic="true"></p>
         <p id="error" role="alert"></p>
         <div class="gl-actions" id="actions" hidden>
           <button type="button" id="deny" class="gl-button">Deny</button>
-          <button type="button" id="sign" class="gl-button gl-primary" hidden>Sign in with wallet</button>
-          <button type="button" id="approve" class="gl-button gl-primary" hidden>Approve sign-in</button>
-          <button type="button" id="pay" class="gl-button gl-primary" hidden>Continue in wallet</button>
+          <button type="button" id="sign" class="gl-button gl-primary" aria-describedby="network address warning" hidden>Sign in with wallet</button>
+          <button type="button" id="approve" class="gl-button gl-primary" aria-describedby="app network address warning" hidden>Approve sign-in</button>
+          <button type="button" id="pay" class="gl-button gl-primary" aria-describedby="network amount to-address warning" hidden>Continue in wallet</button>
         </div>
       </section>
     </main>

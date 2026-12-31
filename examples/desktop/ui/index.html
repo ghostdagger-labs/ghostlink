@@ -20,10 +20,8 @@
         <span id="network"></span>
       </header>
       <section aria-labelledby="title">
-        <div role="status">
-          <h1 id="title">Checking session…</h1>
-          <p id="description"></p>
-        </div>
+        <h1 id="title" tabindex="-1" aria-describedby="description">Checking session…</h1>
+        <p id="description"></p>
         <dl>
           <div>
             <dt>Sign-in site</dt>
@@ -31,7 +29,7 @@
           </div>
           <div id="countdown" hidden>
             <dt>Link expires in</dt>
-            <dd><time id="remaining"></time></dd>
+            <dd><span id="remaining" role="timer"></span></dd>
           </div>
           <div id="identity" hidden>
             <dt>Verified wallet address</dt>
@@ -40,10 +38,12 @@
         </dl>
         <div id="checkout" hidden>
           <label for="order">Order ID</label>
-          <input id="order" maxlength="96" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter your order ID">
+          <input id="order" maxlength="96" autocomplete="off" autocapitalize="off" spellcheck="false"
+            aria-describedby="order-help error" placeholder="Enter your order ID">
+          <p id="order-help">Use up to 96 letters, digits, underscores or hyphens. Enter checks status without opening a payment.</p>
           <div id="verification" role="group" aria-labelledby="network-heading" hidden>
             <h2 id="network-heading">Network verification</h2>
-            <div id="verification-summary" role="status">
+            <div id="verification-summary" role="status" aria-atomic="true">
               <strong id="verification-status"></strong>
               <span id="depth"></span>
             </div>
@@ -62,10 +62,10 @@
             <div><dt>Amount</dt><dd id="total"></dd></div>
             <div class="stack"><dt>From</dt><dd id="payer"></dd></div>
             <div class="stack"><dt>To</dt><dd id="recipient"></dd></div>
-            <div id="receipt" class="stack" hidden><dt>Reported transaction IDs</dt><dd id="ids"></dd></div>
+            <div id="receipt" class="stack" hidden><dt>Reported transaction IDs</dt><dd id="ids" tabindex="0"></dd></div>
           </dl>
         </div>
-        <p id="notice" role="status"></p>
+        <p id="notice" role="status" aria-atomic="true"></p>
         <p id="error" role="alert"></p>
         <div id="actions">
           <button id="login" class="primary" hidden>

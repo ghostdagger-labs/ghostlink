@@ -93,3 +93,30 @@ test('guest operations fail closed without a provisioned secret', async t => {
   assert.equal((await f.native.run('configuration', [])).guestCheckout, false);
   await assert.rejects(f.native.run('startGuestPayment', ['example']));
 });
+
+test('the installed helper must match the digest in the archive and may not be missing or replaced', t => {
+  const { createHash } = require('node:crypto');
+  const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
+  const { join } = require('node:path');
+  const { tmpdir } = require('node:os');
+  const { helperName, resolveHelper } = require('../bridge.cjs');
+  const root = mkdtempSync(join(tmpdir(), 'ghostlink-resources-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const expected = createHash('sha256').update('original').digest('hex');
+  const binary = join(root, helperName);
+  assert.throws(() => resolveHelper(root, expected));
+  writeFileSync(binary, 'original');
+  assert.throws(() => resolveHelper(root));
+  assert.equal(resolveHelper(root, expected), binary);
+  writeFileSync(binary, 'changed');
+  assert.throws(() => resolveHelper(root, expected));
+});
+
+test('child process inherits only required desktop environment variables', () => {
+  const { helperEnvironment } = require('../bridge.cjs');
+  const desktop = { Path: 'system', HOME: 'home', DISPLAY: ':0', XDG_RUNTIME_DIR: 'session', SystemRoot: 'os' };
+  assert.deepEqual(helperEnvironment({
+    ...desktop, GHOSTLINK_GUEST_TOKEN: 'private', GHOSTLINK_DEV_CA: 'local', DATABASE_URL: 'private',
+    NODE_OPTIONS: 'ignored', LD_PRELOAD: 'ignored', TEST_CA: 'ignored', DYLD_INSERT_LIBRARIES: 'ignored',
+  }), desktop);
+});

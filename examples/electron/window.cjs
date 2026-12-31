@@ -16,7 +16,7 @@ app.enableSandbox();
 protocol.registerSchemesAsPrivileged([{ scheme, privileges: { standard: true, secure: true } }]);
 
 function localSession() {
-  const root = join(__dirname, '../desktop/dist');
+  const root = join(__dirname, app.isPackaged ? 'ui' : '../desktop/dist');
   const files = new Map();
   function add(name, type) {
     files.set(base + name, { body: readFileSync(join(root, name)), type });

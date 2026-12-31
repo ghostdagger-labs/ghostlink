@@ -58,9 +58,28 @@ function browser(href = origin + '/desktop#request=' + requestId, base = '/auth/
   return { page, replaceState, fetch, kasware, history, responses, session, request, message };
 }
 
-afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('hosted desktop authorization', () => {
+  it('bounds each request independently and never retries a timed-out desktop consent', async () => {
+    const f = browser();
+    const timers = vi.spyOn(AbortSignal, 'timeout');
+    const flow = await openDesktopAuthorization();
+    await flow.connect('kasware');
+    await flow.authenticate();
+    f.fetch.mockImplementationOnce(async (_, init) => {
+      expect(init.signal).toBeInstanceOf(AbortSignal);
+      throw new DOMException('Timed out', 'TimeoutError');
+    });
+    await expect(flow.approve()).rejects.toMatchObject({ name: 'TimeoutError' });
+    await expect(flow.approve()).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(f.fetch).toHaveBeenCalledTimes(5);
+    const signals = f.fetch.mock.calls.map(([, init]) => init.signal);
+    expect(new Set(signals).size).toBe(5);
+    expect(signals).toEqual(timers.mock.results.map(result => result.value));
+    expect(timers.mock.calls).toEqual(Array(5).fill([15_000]));
+  });
+
   it('refuses partial providers and unverified KCC-12 routes before asking for account access', async () => {
     const f = browser();
     Reflect.deleteProperty(f.kasware, 'signMessage');

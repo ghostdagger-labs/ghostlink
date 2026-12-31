@@ -25,6 +25,7 @@ interface Policy {
   networks: readonly Network[];
   idleMs: number;
   now: () => number;
+  limitNewPayment(clientId: string, owner: string): Promise<void>;
 }
 function invalid(): never {
   throw new GhostlinkError('INVALID_REQUEST', 'Invalid desktop authorization request.');
@@ -64,7 +65,7 @@ export function createDesktopAuthorization(config: DesktopConfig, policy: Policy
   if (!clients.size) throw new Error('Register at least one desktop client.');
   const payments = config.payments && createDesktopPayments(config.payments, {
     origin, page, clients, networks, now, idleMs, storage: policy.paymentStorage, guestStorage: policy.guestStorage,
-    verificationStorage: policy.verificationStorage,
+    verificationStorage: policy.verificationStorage, limitNewPayment: policy.limitNewPayment,
   });
   // Separate token namespaces, including the issuer even if a store is misconfigured.
   const digest = (kind: 'request' | 'code' | 'access', value: string) => hash(`${origin.origin}|${kind}|${value}`);

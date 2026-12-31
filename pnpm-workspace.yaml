@@ -7,9 +7,6 @@ packages:
 allowBuilds:
   esbuild: true
 
-minimumReleaseAgeExclude:
-  - tar@8.1.0
-
 # Archiver 8 still requests readdir-glob 3 with vulnerable minimatch 10.
 # Version 4 only changes minimatch and raises the Node minimum to 20; we use 24.
 # Remove when archiver adopts readdir-glob 4 (GHSA-g3hv-75wg-m249).
@@ -18,12 +15,16 @@ overrides:
 
   # Compatible fixes for GHSA-ghv9-86vm-4v8m, GHSA-w73w-hhm4-q25p,
   # and GHSA-6jpm-p5cq-9q44. Remove when upstream ranges resolve these versions.
-  'cross-spawn@7': 7.1.0
-  'node-forge@1': 1.4.4
+  'cross-spawn@7': 7.1.2
+  'node-forge@1': 1.7.0
   'terser@5': 5.51.3
+  # nft requests glob 14. The directory matching fixes require glob >=15.0.14.
+  '@vercel/nft>glob': 15.0.20
+  'minimatch@11': 11.0.31
+  'ws@8': 8.23.4
   # The checked-in node-pre-gyp patch adapts its installer/packager to tar 8.
   # Remove together when upstream adopts the fixed API. See dependencies-beta.4.md.
-  '@mapbox/node-pre-gyp@2.0.3>tar': 8.1.0
+  '@mapbox/node-pre-gyp@2.0.3>tar': 8.2.3
 
 patchedDependencies:
   '@mapbox/node-pre-gyp@2.0.3': patches/@mapbox__node-pre-gyp@2.0.3.patch

@@ -1,11 +1,74 @@
 import { expect } from 'vitest';
+import { createDesktopGuestCredential, createGhostlinkServer } from '../../packages/ghostlink-server/src/server';
 import type { GhostlinkStorage } from '../../packages/ghostlink-server/src/storage';
+import { account, keyAccount } from '../fixtures/keys';
 import { idle, login, now, order } from './payment-contract';
 import { confirmed, initial } from './verification-contract';
 
 const owner = 'guest:' + 'a'.repeat(64);
 const other = 'guest:' + 'b'.repeat(64);
 export const guestOrder = (orderId: string) => ({ ...order(orderId), accountId: owner, fromAddress: '' });
+
+/** Exercise the actual native route against two independent storage connections. */
+export async function checkGuestPaymentLimits(store: GhostlinkStorage, peer: GhostlinkStorage) {
+  const origin = 'https://checkout.example';
+  const orderId = 'merchant-order';
+  const first = createDesktopGuestCredential(), second = createDesktopGuestCredential();
+  const otherAddress = keyAccount('2'.padStart(64, '0')).address;
+  let time = now, inspections = 0;
+  let outage = true;
+  const counters = new Set<string>();
+  const servers = [store, peer].map(storage => createGhostlinkServer({
+    origin, loginUri: origin + '/login', now: () => time,
+    storage: { ...storage, consumeRateLimit(key, at, window, max) {
+      if (key.startsWith('payment-create:')) counters.add(key);
+      return storage.consumeRateLimit(key, at, window, max);
+    } },
+    desktop: { clients: [{ clientId: 'app', name: 'Example' }], payments: {
+      resolveGuestOrder: input => ({
+        network: account.network, amountSompi: 100n,
+        toAddress: input.orderId === orderId ? account.address : otherAddress,
+        tokenHash: input.orderId === orderId ? first.tokenHash : second.tokenHash,
+        tokenExpiresAt: now + 120_000,
+      }),
+      verification: { requiredBlueScoreDepth: 10, source: { inspect: async () => {
+        inspections++;
+        if (outage) throw new Error('offline');
+        return { network: account.network, blueScore: 100, transactions: [] };
+      } } },
+    } },
+  }));
+  function post(i: number, action = 'start', id = orderId, credential = first) {
+    const server = servers[i % 2]!;
+    return server.handle(new Request(origin + server.prefix + '/desktop/guest-payments/' + action, {
+      method: 'POST', headers: { Authorization: 'Ghostlink-Guest ' + credential.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clientId: 'app', orderId: id, network: account.network }),
+    }), { ip: '192.0.2.' + (i + 1) });
+  }
+  // A failed proof must never spend the genuine holder's creation budget.
+  expect((await post(0, 'start', orderId, second)).status).toBe(401);
+  expect(counters.size).toBe(0);
+  const results = await Promise.all(Array.from({ length: 16 }, (_, i) => post(i)));
+  expect(results.filter(r => r.status === 503)).toHaveLength(12);
+  expect(results.filter(r => r.status === 429)).toHaveLength(4);
+  expect(inspections).toBe(12);
+  expect(counters.size).toBe(1);
+  const [key] = counters;
+  expect(key).toMatch(/^payment-create:[a-f0-9]{64}$/);
+  expect(key).not.toContain(first.token);
+  expect(key).not.toContain(first.tokenHash);
+  outage = false;
+  expect((await post(0, 'start', 'other', second)).status).toBe(200);
+  expect(counters.size).toBe(2);
+  expect(await (await post(1, 'status')).json()).toEqual({ payment: null });
+  time += 59_999;
+  expect((await post(1)).status).toBe(429);
+  time += 1;
+  const issued = await (await post(0)).json();
+  expect(issued.authorizationUrl).toBeDefined();
+  expect(await (await post(1)).json()).toEqual({ payment: issued.payment });
+  expect(inspections).toBe(14);
+}
 
 export async function checkGuestPaymentStorage(store: GhostlinkStorage, peer: GhostlinkStorage) {
   const a = store.guestPayments!, b = peer.guestPayments!;

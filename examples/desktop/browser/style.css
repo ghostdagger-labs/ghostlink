@@ -7,7 +7,8 @@ body {
   padding: 32px 16px;
   background: radial-gradient(ellipse at 50% 5%, #1c1c2c, transparent 60%), var(--ghostlink-bg);
 }
-.gl-theme [hidden], #status:empty, #error:empty { display: none }
+.gl-theme [hidden] { display: none }
+#status:empty, #error:empty { margin: 0 }
 main { width: min(100%, 466px); min-width: 0 }
 header, .brand, #meta { display: flex; align-items: center; justify-content: space-between; gap: 12px }
 header { margin: 0 4px 18px; flex-wrap: wrap }
@@ -23,15 +24,21 @@ section {
 }
 #network { color: #c1b6ff; background: #8d7bff1a; font-size: 11px; padding: 6px 10px }
 h1 { font: 600 clamp(21px, 5.4vw, 24px)/1.35 var(--ghostlink-font-heading); letter-spacing: -.7px; margin: 18px 0 8px; overflow-wrap: anywhere; text-wrap: balance }
-.gl-theme h1:focus { outline: none }
+.gl-theme :focus-visible { outline: 3px solid #c1b6ff; outline-offset: 3px }
+.gl-theme h1:focus-visible { outline: 2px solid #c1b6ff; border-radius: 4px }
 p { font-size: 15px; line-height: 1.5; margin: 0; overflow-wrap: anywhere }
 .gl-wallets, dl { margin: 22px 0 0; padding: 0 }
+.gl-wallets { max-height: none; overflow: visible }
+.wallet-choice { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center }
+.wallet-choice .gl-wallet { grid-area: 1 / 1; padding-right: 45% !important }
+.wallet-choice .gl-badge { grid-area: 1 / 1; justify-self: end; margin-right: 10px; max-width: 41%; pointer-events: none; text-align: center }
 .gl-wallet:not(:disabled):hover { border-color: var(--ghostlink-accent) !important }
-.gl-wallet-name { font-size: 15px }
+.gl-wallet-name { font-size: 15px; white-space: normal; overflow-wrap: anywhere }
 .gl-wallet-mark { width: 34px; height: 34px }
 .gl-wallet:disabled { opacity: 1 !important; cursor: default !important; color: var(--ghostlink-text-secondary) }
 .gl-wallet:disabled img { opacity: .6 }
-.gl-badge { font-size: 12px; color: var(--ghostlink-text-secondary) }
+.gl-badge { font-size: 12px; color: var(--ghostlink-text-secondary); white-space: normal; overflow-wrap: anywhere }
+.gl-theme #refresh { margin-top: 12px; width: 100% }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 12px; border-block: 1px solid var(--ghostlink-line); padding: 16px 0; font-size: 14px }
 dd { margin: 0; text-align: right; overflow-wrap: anywhere; font-weight: 600 }
 #address, #from-address, #to-address { text-align: left; grid-column: 1 / -1; margin-top: -4px }
@@ -45,14 +52,15 @@ main:has(#payment:not([hidden])) { width: min(100%, 520px) }
 #transaction-ids li { margin-bottom: 8px }
 #payment:not([hidden]) ~ #warning { background: var(--ghostlink-warning-soft); color: var(--ghostlink-warning); padding: 12px; border-radius: 12px }
 details { margin-top: 14px; font-size: 14px; font-weight: 600 }
-summary { cursor: pointer }
+summary { cursor: pointer; padding-block: 5px }
 pre { white-space: pre-wrap; padding: 12px; border-radius: 10px; background: var(--ghostlink-bg); max-height: 220px; overflow: auto }
 #warning, #help, #status, #error { margin-top: 16px; font-size: 14px }
 #status { color: #c1b6ff }
 #error { color: var(--ghostlink-danger) }
 .gl-actions { margin-top: 22px }
 @media (max-width: 360px) {
-  .gl-actions { flex-direction: column-reverse }
+  .gl-actions { flex-direction: column }
   .gl-actions .gl-button { flex: none }
-  #meta { font-size: 11px }
+  #meta { font-size: 11px; flex-wrap: wrap }
+  .gl-wallet { gap: 8px; padding-inline: 8px !important }
 }

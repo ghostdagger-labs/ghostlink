@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { after, before, test } from 'node:test';
-import { chromium, expect, type Browser } from '@playwright/test';
+import { chromium, expect, type Browser, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { startHost } from '../../examples/desktop/server.js';
 import { createDesktopGuestCredential } from '../../packages/ghostlink-server/dist/index.js';
 import type { DesktopVerificationConfig, KaspaPaymentSnapshot } from '../../packages/ghostlink-server/dist/index.js';
@@ -20,6 +21,14 @@ let host: Awaited<ReturnType<typeof startHost>>;
 const account = keyAccount(undefined, 'testnet-10');
 const recipient = keyAccount('2'.padStart(64, '0'), 'testnet-10').address;
 const ids = ['a'.repeat(64), 'b'.repeat(64)];
+
+async function audit(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  // Keep addresses, link fragments and message contents out of test diagnostics.
+  assert.deepEqual(violations.map(({ id, nodes }) => [id, nodes.map(n => n.target)]), []);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+}
+
 async function testService(name: string, verification?: DesktopVerificationConfig, guestHash?: string,
   network: typeof account.network = 'testnet-10') {
   const recipient = keyAccount('2'.padStart(64, '0'), network).address;
@@ -60,9 +69,10 @@ after(async () => {
   if (directory) await rm(directory, { recursive: true, force: true });
 });
 
-test('bundled Tauri UI handles fallback, cancellation, session checks and logout via simulated IPC', { timeout: 20_000 }, async t => {
-  const page = await browser.newPage({ viewport: { width: 370, height: 540 } });
-  t.after(() => page.close());
+test('bundled Tauri UI handles fallback, cancellation, session checks and logout via simulated IPC', { timeout: 30_000 }, async t => {
+  const context = await browser.newContext({ viewport: { width: 370, height: 540 } });
+  t.after(() => context.close());
+  const page = await context.newPage();
   page.setDefaultTimeout(4000);
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.name));
@@ -81,6 +91,8 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
     let signedIn = false;
     let cancel: () => void;
     let first = true;
+    let configuration = 0;
+    let apiCalls = 0;
     let checks = 0;
     const issued = Date.now();
     const identity = {
@@ -97,7 +109,9 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
       Channel: class {},
       async invoke(command: string, args: any) {
         switch (command) {
-          case 'configuration': return { origin: 'https://login.example', network: identity.network, guestCheckout: true };
+          case 'configuration':
+            if (++configuration === 1) throw new Error('sensitive native exception');
+            return { origin: 'https://login.example', network: identity.network, guestCheckout: true };
           case 'session':
             (window as any).__readSession = true;
             return signedIn ? identity : null;
@@ -110,6 +124,7 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
             signedIn = true;
             return identity;
           case 'copy_link': return null;
+          case 'guest_payment_status': return { payment: null };
           case 'start_guest_payment': {
             if (args.orderId !== 'example' || signedIn) throw new Error();
             const { accountId: _account, fromAddress: _from, ...receipt } = payment;
@@ -119,15 +134,21 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
             if (args.orderId !== payment.orderId) throw new Error();
             return { payment, opened: false };
           case 'copy_payment_link': return null;
-          case 'payment_status': return { payment: {
+          case 'payment_status':
+            checks++;
+            if (checks === 3) throw new Error('sensitive native exception');
+            if (checks === 4) return { payment: null };
+            return { payment: {
             ...payment, status: 'submitted', walletId: 'kasten', transactionIds: ['1'.repeat(64)],
-            ...(++checks === 1 ? {} : { verification: {
+            ...(checks === 1 ? {} : { verification: {
               status: 'confirmed', transactionId: '2'.repeat(64), acceptingBlockHash: '3'.repeat(64),
               blueScoreDepth: 10, requiredBlueScoreDepth: 10, grantedAt: identity.issuedAt, checkedAt: identity.issuedAt,
             } }),
           } };
           case 'cancel_login': cancel(); return null;
-          case 'check_api': return signedIn ? accountId : null;
+          case 'check_api':
+            if (++apiCalls === 1) throw new Error('sensitive native exception');
+            return signedIn ? accountId : null;
           case 'logout': signedIn = false; return null;
           default: throw new Error('Unexpected command');
         }
@@ -136,8 +157,29 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
   }, { address: account.address, accountId });
   await page.goto('https://desktop.invalid/');
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
-  await click('Guest checkout');
+  await expect(page.locator('#title')).toHaveText('Desktop connection unavailable');
+  await expect(page.locator('body')).not.toContainText('sensitive native exception');
+  await expect(page.locator('#logout')).toBeHidden();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#retry')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#title')).toHaveText('Sign in with Kaspa');
+  await audit(page);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#guest')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Order ID')).toBeFocused();
+  await page.getByLabel('Order ID').fill('invalid id');
+  await click('Review in browser');
+  await expect(page.getByLabel('Order ID')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByLabel('Order ID')).toBeFocused();
+  await expect(page.getByRole('alert')).toContainText('Enter an order ID');
+  await audit(page);
   await page.getByLabel('Order ID').fill('example');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#notice')).toContainText('No payment found');
+  await expect(page.locator('#error')).toBeEmpty();
   await click('Review in browser');
   await expect(page.locator('#payer')).toContainText('Guest wallet');
   await expect(page.locator('#identity')).toBeHidden();
@@ -145,12 +187,17 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
   assert.equal(await page.evaluate(() => (window as any).__readSession), undefined);
   await click('Continue in browser');
   await expect(page.locator('#title')).toHaveText('Open the sign-in link');
+  await audit(page);
   await click('Copy sign-in link');
   await expect(page.locator('#notice')).toContainText('Link copied');
   await click('Cancel');
   await expect(page.getByRole('alert')).toHaveText('Sign-in cancelled.');
   await click('Continue in browser');
   await expect(page.locator('#address')).toHaveText(account.address);
+  await click('Test protected API');
+  await expect(page.getByRole('alert')).toContainText('Could not verify access');
+  await expect(page.locator('body')).not.toContainText('sensitive native exception');
+  await click('Retry');
   await click('Test protected API');
   await expect(page.locator('#notice')).toContainText('verified your desktop session');
   await click('Payment orders');
@@ -167,7 +214,21 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
   await expect(page.locator('#verification-status')).toHaveText('Confirmed at last check');
   await expect(page.locator('#chain-transaction')).toHaveText('2'.repeat(64));
   await expect(page.locator('#ids')).toHaveText('1'.repeat(64));
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.locator('#evidence summary').press('Enter');
+  await expect(page.locator('#chain-transaction')).toBeVisible();
+  await audit(page);
+  await click('Check status');
+  await expect(page.locator('#title')).toHaveText('Check this order');
+  await expect(page.locator('#verification')).toBeHidden();
+  await expect(page.locator('#details')).toBeHidden();
+  await expect(page.locator('#ids')).toBeEmpty();
+  await expect(page.locator('#review')).toBeHidden();
+  await expect(page.locator('body')).not.toContainText('sensitive native exception');
+  await click('Check status');
+  await expect(page.getByRole('alert')).toContainText('No current receipt');
+  await expect(page.locator('#review')).toBeHidden();
+  await click('Check status');
+  await expect(page.locator('#verification-status')).toHaveText('Confirmed at last check');
   await click('Back to account');
   await click('Sign out');
   await expect(page.locator('#address')).toBeEmpty();
@@ -175,12 +236,55 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
   assert.deepEqual(errors, []);
 });
 
+test('hosted recovery handles delayed discovery, wallet failure, expiry and stale links with a keyboard', { timeout: 20_000 }, async t => {
+  const context = await browser.newContext({ viewport: { width: 320, height: 580 }, reducedMotion: 'reduce' });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(4000);
+  await page.clock.install();
+  await page.addInitScript('window.__name = fn => fn');
+  await page.route('**/auth/ghostlink/session', route => route.fulfill({ json: { csrfToken: 'a'.repeat(64), session: null } }));
+  await page.route('**/auth/ghostlink/desktop/inspect', route => route.fulfill({ json: {
+    clientId: 'ghostlink-desktop', clientName: 'Desktop', network: 'testnet-10', expiresAt: new Date(Date.now() + 180_000).toISOString(),
+  } }));
+  await page.goto(host.origin + '/desktop#request=' + 'b'.repeat(64));
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toHaveText('Sign in to Desktop');
+  await expect(heading).toBeFocused();
+  await audit(page);
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#refresh')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('status')).toHaveText('No compatible wallet detected yet.');
+  await page.evaluate(() => {
+    (window as any).kasware = {
+      requestAccounts: async () => { throw { code: 4001 }; }, getAccounts() {}, getNetwork() {}, getPublicKey() {}, signMessage() {},
+    };
+  });
+  await page.keyboard.press('Enter');
+  const wallet = page.getByRole('button', { name: 'KasWare', exact: true });
+  await expect(wallet).toBeFocused();
+  await page.evaluate(() => window.dispatchEvent(new Event('kasware#initialized')));
+  await expect(wallet).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('declined');
+  await expect(heading).toBeFocused();
+  await page.clock.fastForward(185_000);
+  await expect(heading).toHaveText('Request expired');
+  await expect(page.getByRole('button')).toHaveCount(0);
+  await page.reload();
+  await expect(heading).toHaveText('Sign-in unavailable');
+  await expect(page.getByRole('button')).toHaveCount(0);
+  await audit(page);
+});
+
 const cases = ['kasten', 'kasware', 'kastle', 'deny', 'deny-after-signature'] as const;
 for (const scenario of cases) {
   test('Rust → hosted browser → loopback → protected API: ' + scenario, { timeout: 30_000 }, async t => {
     const wallet = scenario === 'deny' || scenario === 'deny-after-signature' ? 'kasten' : scenario;
     const denied = scenario === 'deny' || scenario === 'deny-after-signature';
-    const page = await browser.newPage({ viewport: { width: scenario === 'kastle' ? 385 : 1040, height: 850 } });
+    const context = await browser.newContext({ viewport: { width: scenario === 'kastle' ? 385 : 1040, height: 850 } });
+    const page = await context.newPage();
     page.setDefaultTimeout(4000);
     const child = spawn(native, [host.origin, join(directory, 'cert.pem'), denied ? 'deny' : accountId],
       { stdio: ['ignore', 'pipe', 'inherit'], timeout: 25_000 });
@@ -188,7 +292,7 @@ for (const scenario of cases) {
       child.on('exit', ok);
       child.on('error', fail);
     });
-    t.after(async () => { if (child.exitCode === null) child.kill(); await page.close(); });
+    t.after(async () => { if (child.exitCode === null) child.kill(); await context.close(); });
     const lines = createInterface({ input: child.stdout });
     const launch = await Promise.race([
       lines[Symbol.asyncIterator]().next().then(line => line.value as string),
@@ -211,8 +315,21 @@ for (const scenario of cases) {
     } else {
       await button({ kasware: 'KasWare', kastle: 'Kastle', kasten: 'Kasten' }[wallet]).click();
       await expect(page.locator('#address')).toHaveText(account.address);
+      if (scenario === 'kasten') {
+        await expect(page.locator('#title')).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(page.locator('summary')).toBeFocused();
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Tab');
+        await expect(page.locator('#message')).toBeFocused();
+        await audit(page);
+      }
       await button('Sign in with wallet').click();
       await expect(button('Approve sign-in')).toBeVisible();
+      if (scenario === 'kasten') {
+        await expect(page.locator('#title')).toBeFocused();
+        await audit(page);
+      }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       const calls: string[] = await page.evaluate(() => (window as any).__walletCalls);
       assert.deepEqual(calls, wallet === 'kasten' ? ['requestAccounts', 'signIn'] : ['signMessage']);
@@ -294,12 +411,14 @@ for (const { wallet, outcome, network, guest } of scenarios) {
       requiredBlueScoreDepth: 10, source: { inspect: async () => evidence },
     } : undefined, credential?.tokenHash, network);
     t.after(() => host.close());
-    const page = await browser.newPage({ viewport: { width: 375, height: 850 } });
+    const scan = guest && wallet === 'kasten' && network === 'testnet-10' && outcome === 'report-lost';
+    const context = await browser.newContext({ viewport: { width: scan ? 320 : 375, height: 850 } });
+    const page = await context.newPage();
     page.setDefaultTimeout(4000);
     const child = spawn(native, [host.origin, join(directory, 'cert.pem'), guest ? 'guest' : accountId, orderId, ...(verify ? ['recheck'] : [])],
       { stdio: ['pipe', 'pipe', 'inherit'], timeout: 20_000, env: { ...process.env, GHOSTLINK_TEST_NETWORK: network } });
     const done = new Promise<number | null>((ok, fail) => { child.on('exit', ok); child.on('error', fail); });
-    t.after(async () => { if (child.exitCode === null) child.kill(); await page.close(); });
+    t.after(async () => { if (child.exitCode === null) child.kill(); await context.close(); });
     const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
     if (credential) child.stdin.write(credential.token + '\n');
     const requests: string[] = [];
@@ -349,10 +468,20 @@ for (const { wallet, outcome, network, guest } of scenarios) {
       await expect(page.locator('#title')).toHaveText('Payment denied');
       assert.deepEqual(await sends(), []);
     } else {
+      if (scan) {
+        await audit(page);
+        await page.evaluate(() => sessionStorage.setItem('ghostlink:fixture:account-lookup', 'empty'));
+        await click(name);
+        await expect(page.getByRole('alert')).toContainText('Unlock');
+        await expect(page.locator('#title')).toBeFocused();
+        assert.deepEqual(await sends(), []);
+        await page.evaluate(() => sessionStorage.removeItem('ghostlink:fixture:account-lookup'));
+      }
       await click(name);
       await expect(page.locator('#title')).toHaveText('Confirm payment');
       await expect(page.locator('#from-address')).toHaveText(account.address);
       assert.deepEqual(await sends(), []);
+      if (scan) await audit(page);
       await click('Continue in wallet');
       await expect(page.locator('#title')).toHaveText(outcome === 'submitted' ? 'Payment submitted'
         : outcome === 'rejected' ? 'Payment declined' : 'Payment status unknown');
@@ -361,6 +490,13 @@ for (const { wallet, outcome, network, guest } of scenarios) {
         : [recipient, 123456789, { priorityFee: 0 }]]);
       if (outcome === 'submitted' || outcome === 'report-lost') {
         await expect(page.locator('#transaction-ids li')).toHaveText(wallet === 'kasten' ? ids : ids.slice(0, 1));
+        if (scan) {
+          await expect(page.locator('#title')).toBeFocused();
+          await page.keyboard.press('Tab');
+          await expect(page.locator('#transaction-ids')).toBeFocused();
+          await expect(page.getByRole('button')).toHaveCount(0);
+          await audit(page);
+        }
       }
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

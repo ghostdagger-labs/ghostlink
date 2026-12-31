@@ -3,7 +3,7 @@ import type { DesktopAuthorization, WalletDescriptor } from '@ghostdagger/ghostl
 import '@ghostdagger/ghostlink-core/fonts.css';
 import '@ghostdagger/ghostlink-core/styles.css';
 import './style.css';
-import { showWallets } from './chooser';
+import { showWallets, walletFailure } from './chooser';
 import { showPayment } from './payment';
 
 const element = (id: string) => document.getElementById(id)!;
@@ -41,16 +41,17 @@ function choose() {
   description.textContent = 'Choose a wallet to verify your Kaspa account for the desktop app.';
   element('chooser').hidden = false;
   element('review').hidden = button('sign').hidden = button('approve').hidden = true;
-  status.textContent = '';
+  (element('challenge') as HTMLDetailsElement).open = false;
+  status.textContent = element('message').textContent = element('address').textContent = '';
   discover();
+  title.focus();
 }
 
 function recover(cause: unknown) {
   if (stage === 'returning' || stage === 'closed') return;
   if (cause instanceof GhostlinkError && cause.code === 'EXPIRED') return expired();
   choose();
-  error.textContent = cause instanceof GhostlinkError ? cause.message : 'Could not verify this account. Choose a wallet to try again.';
-  title.focus();
+  if (!lifetime.signal.aborted) error.textContent = walletFailure(cause, true);
 }
 
 async function connect(wallet: WalletDescriptor) {
@@ -58,9 +59,11 @@ async function connect(wallet: WalletDescriptor) {
   stage = 'busy';
   element('chooser').hidden = true;
   error.textContent = '';
+  title.focus();
   status.textContent = 'Waiting for ' + wallet.name + '…';
   try {
     const challenge = await flow.connect(wallet.id);
+    if (lifetime.signal.aborted || stage !== 'busy') return;
     stage = 'sign';
     title.textContent = 'Review your account';
     description.textContent = 'Check the site and message in your wallet. You’ll approve the desktop app separately.';
@@ -77,9 +80,11 @@ button('sign').onclick = async () => {
   if (stage !== 'sign') return;
   stage = 'busy';
   button('sign').hidden = true;
+  title.focus();
   status.textContent = 'Waiting for your wallet signature…';
   try {
     const session = await flow.authenticate();
+    if (lifetime.signal.aborted || stage !== 'busy') return;
     stage = 'approve';
     title.textContent = 'Approve desktop sign-in?';
     description.textContent = 'Allow ' + flow.request.clientName + ' to sign in with this Kaspa account. This won’t change your website sign-in.';
@@ -96,6 +101,7 @@ async function decide(approve: boolean) {
   stage = 'returning';
   clearInterval(timer);
   element('actions').hidden = element('chooser').hidden = true;
+  title.focus();
   status.textContent = 'Returning to the desktop app…';
   try {
     const redirect = approve ? await flow.approve() : await flow.deny();
@@ -123,6 +129,10 @@ async function start() {
   element('network').textContent = network === 'mainnet' ? 'Kaspa Mainnet' : 'Kaspa Testnet ' + network.slice(8);
   element('meta').hidden = element('warning').hidden = element('actions').hidden = false;
   choose();
+  button('refresh').onclick = () => {
+    discover();
+    if (!lifetime.signal.aborted) status.textContent = button('refresh').hidden ? 'Wallet detected.' : 'No compatible wallet detected yet.';
+  };
   timer = window.setInterval(tick, 1000);
   tick();
   for (const event of ['focus', 'kasware#initialized', 'kasten#initialized', 'kastle#initialized']) {

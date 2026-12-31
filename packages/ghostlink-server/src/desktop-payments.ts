@@ -34,6 +34,7 @@ interface Policy {
   networks: readonly Network[];
   now(): number;
   idleMs: number;
+  limitNewPayment(clientId: string, owner: string): Promise<void>;
 }
 type Body = Record<string, unknown>;
 function invalid(): never {
@@ -99,6 +100,9 @@ export function createDesktopPayments(config: DesktopPaymentConfig, policy: Poli
     const existing = await read();
     // Once issued, even a second start request is only a status lookup. Never reissue a link.
     if (existing || endpoint.endsWith('/status')) return { payment: existing ? await currentReceipt(existing) : null };
+    // Charge attempts before resolving account orders or doing an indexer
+    // preflight, including concurrent requests and failed upstream checks.
+    await policy.limitNewPayment(clientId, owner);
     const order = grant ? grant.order :
       await resolveOrder!(Object.freeze({ clientId, orderId, session: Object.freeze({ ...session! }) }));
     if (!order) inactive();

@@ -12,7 +12,7 @@ import { startNeonProxy } from './neon-proxy';
 import { checkDesktopStorage } from './desktop-contract';
 import { checkPaymentStorage, idle, login, now as paymentTime, order } from './payment-contract';
 import { checkVerificationStorage, initial } from './verification-contract';
-import { checkGuestPaymentStorage } from './guest-payment-contract';
+import { checkGuestPaymentLimits, checkGuestPaymentStorage } from './guest-payment-contract';
 
 const connectionString = process.env.GHOSTLINK_TEST_DATABASE_URL!;
 interface TestPool extends PostgresPool {
@@ -76,6 +76,9 @@ describe.each(['pg', 'neon'] as const)('%s Postgres storage', driver => {
   });
   it('isolates guest orders and preserves shared address and transaction protections', async () => {
     await checkGuestPaymentStorage(store, peer);
+  });
+  it('limits guest preflight attempts across payment servers', async () => {
+    await checkGuestPaymentLimits(store, peer);
   });
   it('arbitrates grants, recipients and stale reconciliation across independent clients', async () => {
     await checkVerificationStorage(store, peer);

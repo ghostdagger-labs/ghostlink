@@ -85,6 +85,7 @@ const messages = new Set([
   'The system credential store is unavailable. Unlock it and try again.',
   'Clipboard unavailable. Open the wallet in your default browser.',
   'Check the HTTPS service, certificate and network connection.',
+  'Too many requests. Wait before trying again.', 'Start a new sign-in request.',
   'Another operation is already in progress.',
   'Invalid payment order ID.', 'The payment service returned an invalid response.',
   'This payment link is unavailable. Check the order status.',

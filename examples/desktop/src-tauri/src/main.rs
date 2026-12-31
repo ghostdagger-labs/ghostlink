@@ -2,7 +2,8 @@
 
 use arboard::Clipboard;
 use ghostlink_desktop::{
-    AuthSession, DesktopClient, DesktopPayment, GuestPayment, GuestPaymentStart, PaymentStart,
+    AuthSession, DesktopClient, DesktopPayment, GuestPayment, GuestPaymentStart, LoginLink,
+    PaymentStart,
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Mutex};
@@ -62,7 +63,7 @@ fn client(config: &Configuration) -> ghostlink_desktop::Result<DesktopClient> {
 
 #[derive(Default)]
 struct Handoff {
-    pending: Option<(String, CancellationToken)>,
+    pending: Option<(LoginLink, CancellationToken)>,
     // Never persisted or returned over IPC. Only pending, unexpired links are usable.
     payments: HashMap<String, PaymentStart>,
     guest_payments: HashMap<String, GuestPaymentStart>,
@@ -85,9 +86,8 @@ async fn login(
 ) -> Result<AuthSession, String> {
     let pending = client.start().await.map_err(|e| e.to_string())?;
     handoff.lock().unwrap().payments.clear();
-    let url = pending.authorization_url().to_owned();
-    let opened = open::that_detached(&url).is_ok();
-    handoff.lock().unwrap().pending = Some((url, pending.cancellation()));
+    let opened = open::that_detached(pending.authorization_url()).is_ok();
+    handoff.lock().unwrap().pending = Some((pending.copy_link(), pending.cancellation()));
     let waiting = Waiting {
         opened,
         expires_at: pending.expires_at().to_owned(),
@@ -114,7 +114,10 @@ fn copy_link(handoff: State<'_, Mutex<Handoff>>) -> Result<(), &'static str> {
     let Handoff {
         pending, clipboard, ..
     } = &mut *handoff;
-    let (url, _) = pending.as_ref().ok_or("Start a new sign-in request.")?;
+    let url = pending
+        .as_ref()
+        .and_then(|(link, _)| link.authorization_url())
+        .ok_or("Start a new sign-in request.")?;
     copy_to_clipboard(clipboard, url)
 }
 
@@ -151,7 +154,7 @@ async fn session(
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Account {
     account_id: String,
 }
@@ -381,6 +384,65 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::GuestCheckout;
+
+    #[test]
+    fn compiled_acl_only_grants_wallet_actions_to_the_local_main_window() {
+        use tauri::ipc::Origin;
+        let mut context: tauri::Context<tauri::Wry> = tauri::generate_context!();
+        let authority = context.runtime_authority_mut();
+        let remote = Origin::Remote {
+            url: "https://wallet.example/desktop".parse().unwrap(),
+        };
+        for command in [
+            "configuration",
+            "login",
+            "cancel_login",
+            "copy_link",
+            "session",
+            "check_api",
+            "logout",
+            "start_payment",
+            "payment_status",
+            "copy_payment_link",
+            "start_guest_payment",
+            "guest_payment_status",
+            "copy_guest_payment_link",
+        ] {
+            assert!(
+                authority
+                    .resolve_access(command, "main", "main", &Origin::Local)
+                    .is_some(),
+                "{command}"
+            );
+            assert!(
+                authority
+                    .resolve_access(command, "main", "main", &remote)
+                    .is_none(),
+                "{command}"
+            );
+            assert!(
+                authority
+                    .resolve_access(command, "other", "other", &Origin::Local)
+                    .is_none(),
+                "{command}"
+            );
+        }
+        for command in [
+            "get_authenticated",
+            "get_guest",
+            "plugin:shell|open",
+            "plugin:opener|open_url",
+            "plugin:clipboard-manager|read_text",
+            "plugin:clipboard-manager|write_text",
+        ] {
+            assert!(
+                authority
+                    .resolve_access(command, "main", "main", &Origin::Local)
+                    .is_none(),
+                "{command}"
+            );
+        }
+    }
 
     #[test]
     fn guest_checkout_requires_a_canonical_runtime_capability() {

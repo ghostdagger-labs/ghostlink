@@ -1,17 +1,16 @@
 import { createElectronDesktopClient, createTauriDesktopClient } from '@ghostdagger/ghostlink-desktop';
-import { formatKas } from '@ghostdagger/ghostlink-core';
+import { formatKas, isNetwork } from '@ghostdagger/ghostlink-core';
 
-const electron = window.ghostlinkDesktop;
-const desktop = electron ? createElectronDesktopClient() : createTauriDesktopClient();
-const configuration = () => electron ? electron.configuration() : window.__TAURI__.core.invoke('configuration');
-const checkApi = () => electron ? electron.checkApi() : window.__TAURI__.core.invoke('check_api');
+let desktop, checkApi;
 let allowGuest = false, guest = false, configuredNetwork;
 const element = id => document.getElementById(id);
 let phase;
 let timer;
 let account;
+let view = 0;
 
 function render(next, title, description, actions = []) {
+  view++;
   clearInterval(timer);
   phase = next;
   element('title').textContent = title;
@@ -20,6 +19,8 @@ function render(next, title, description, actions = []) {
   element('countdown').hidden = next !== 'waiting';
   element('identity').hidden = next !== 'signedIn';
   element('checkout').hidden = next !== 'payment';
+  element('order').removeAttribute('aria-invalid');
+  element('order-help').hidden = element('order').readOnly;
   // A refresh or failure must never leave a prior confirmation visible as current.
   element('verification').hidden = true;
   delete element('verification').dataset.status;
@@ -27,19 +28,22 @@ function render(next, title, description, actions = []) {
   for (const id of ['verification-status', 'verification-detail', 'depth', 'checked-at', 'granted-at',
     'grant-note', 'chain-transaction', 'accepting-block']) element(id).textContent = '';
   element('checked-at').dateTime = element('granted-at').dateTime = '';
-  if (next !== 'payment') {
-    element('order').value = '';
-    element('details').hidden = true;
-    for (const id of ['total', 'payer', 'recipient', 'ids']) element(id).textContent = '';
-  }
+  if (next !== 'payment') element('order').value = '';
+  element('details').hidden = true;
+  for (const id of ['total', 'payer', 'recipient', 'ids']) element(id).textContent = '';
   element('address').textContent = next === 'signedIn' ? account.address : '';
   for (const button of document.querySelectorAll('button')) {
     button.disabled = false;
     button.hidden = !actions.includes(button.id);
   }
+  element('title').focus();
 }
 
 function showSession(session) {
+  if (session && session.network !== configuredNetwork) {
+    recover('The session network does not match this app. Sign out and reconnect.');
+    return;
+  }
   account = session;
   guest = false;
   if (!session) {
@@ -61,9 +65,14 @@ function recover(error) {
   element('error').textContent = error instanceof Error ? error.message : String(error);
 }
 
-async function restore() {
+async function restore(preserveFocus = false) {
+  const previous = preserveFocus === true && document.activeElement;
+  const previousId = account?.accountId;
   render('busy', 'Checking session…', '');
-  try { showSession(await desktop.restoreSession()); }
+  try {
+    showSession(await desktop.restoreSession());
+    if (previous && previousId === account?.accountId && !previous.hidden) previous.focus();
+  }
   catch (error) { recover(error); }
 }
 
@@ -84,9 +93,13 @@ element('login').onclick = async () => {
       const seconds = Math.max(0, Math.ceil((Date.parse(expiresAt) - Date.now()) / 1000));
       element('remaining').textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
       element('copy').disabled = seconds === 0;
+      if (!seconds) {
+        clearInterval(timer);
+        element('notice').textContent = 'The link expired. Cancel this request before starting a new sign-in.';
+      }
     };
-    tick();
     timer = setInterval(tick, 1000);
+    tick();
   };
   try { showSession(await desktop.login(onWaiting)); }
   catch (error) {
@@ -96,18 +109,24 @@ element('login').onclick = async () => {
 };
 
 element('copy').onclick = async () => {
+  const current = view;
+  element('error').textContent = element('notice').textContent = '';
   try {
     await desktop.copyLink();
-    if (phase === 'waiting') element('notice').textContent = 'Link copied. Paste it into your browser’s address bar.';
+    if (view === current && !element('copy').disabled) element('notice').textContent = 'Link copied. Paste it into your browser’s address bar.';
   } catch (error) {
-    if (phase === 'waiting') element('error').textContent = error.message;
+    if (view === current) element('error').textContent = error.message;
   }
 };
 
 element('cancel').onclick = async () => {
   render('busy', 'Cancelling sign-in…', '');
+  const current = view;
   try { await desktop.cancel(); }
-  catch (error) { recover(error); }
+  catch {
+    // The original login promise remains authoritative, even if cancellation fails.
+    if (view === current) element('error').textContent = 'Could not confirm cancellation. Wait for the current sign-in to finish or expire.';
+  }
 };
 
 element('check').onclick = async () => {
@@ -122,7 +141,7 @@ element('check').onclick = async () => {
       return;
     }
     element('notice').textContent = 'The protected API verified your desktop session.';
-  } catch (error) { recover(error); }
+  } catch { recover('Could not verify access. Check your connection and retry the session check.'); }
 };
 
 element('logout').onclick = async () => {
@@ -132,7 +151,7 @@ element('logout').onclick = async () => {
   catch (error) { recover(error); }
 };
 
-element('retry').onclick = restore;
+element('retry').onclick = () => phase === 'configuration' ? initialize() : restore();
 const order = element('order');
 const outcomes = {
   pending: ['Awaiting approval', 'Review the recipient, amount and final fee in your wallet. Check status when you return.'],
@@ -189,19 +208,23 @@ function showVerification(snapshot) {
 
 function checkout() {
   element('back').textContent = guest ? 'Back to sign-in' : 'Back to account';
+  order.readOnly = false;
   render('payment', guest ? 'Guest checkout' : 'Payment orders', guest
     ? 'Enter your guest order ID. You can pay in your browser without signing in.'
     : 'Enter the order ID from your payment service. The service sets the recipient and amount.', ['back', 'lookup', 'review']);
-  order.readOnly = false;
-  element('details').hidden = true;
   order.focus();
 }
 let checking = false;
-async function updateOrder(start) {
+async function updateOrder(start, preserveFocus = false) {
   if (checking || phase !== 'payment') return;
+  const previous = preserveFocus && document.activeElement;
+  const existing = order.readOnly;
+  if (start && existing) return;
   const id = order.value;
   if (!/^[A-Za-z0-9_-]{1,96}$/.test(id)) {
+    order.setAttribute('aria-invalid', 'true');
     element('error').textContent = 'Enter an order ID using letters, numbers, underscores or hyphens.';
+    order.focus();
     return;
   }
   checking = true;
@@ -213,6 +236,7 @@ async function updateOrder(start) {
     const result = start ? await begin(id) : { payment: await lookup(id) };
     const { payment } = result;
     if (!payment) {
+      if (existing) throw new Error('No current receipt is available. Check the original order before paying again.');
       checkout();
       element('notice').textContent = guest ? 'No payment found for this guest order.' : 'No payment found for this account and order.';
       return;
@@ -243,11 +267,22 @@ async function updateOrder(start) {
     element('recipient').textContent = payment.toAddress;
     element('receipt').hidden = !payment.transactionIds.length;
     element('ids').textContent = payment.transactionIds.join('\n');
+    if (previous && !previous.hidden && previous.getClientRects().length) previous.focus();
   } catch (error) {
     render('payment', 'Check this order', 'Check the order ID and try checking its status again. No automatic retry will occur.', ['back', 'lookup']);
     element('error').textContent = error.message;
   } finally { checking = false; }
 }
+order.oninput = () => {
+  order.removeAttribute('aria-invalid');
+  element('error').textContent = element('notice').textContent = '';
+};
+order.onkeydown = event => {
+  if (event.key === 'Enter' && !event.isComposing && !event.repeat) {
+    event.preventDefault();
+    void updateOrder(false);
+  }
+};
 element('payments').onclick = () => { guest = false; checkout(); };
 element('guest').onclick = () => {
   if (phase !== 'ready' || !allowGuest) return;
@@ -260,24 +295,41 @@ element('lookup').onclick = () => updateOrder(false);
 element('copy-payment').onclick = async () => {
   if (checking || phase !== 'payment') return;
   checking = true;
+  const current = view;
   const id = order.value;
+  element('error').textContent = element('notice').textContent = '';
   try {
     await (guest ? desktop.copyGuestPaymentLink(id) : desktop.copyPaymentLink(id));
-    if (phase === 'payment' && id === order.value) element('notice').textContent = 'Private link copied. Open it on this computer.';
+    if (view === current) element('notice').textContent = 'Private link copied. Open it on this computer.';
   } catch (error) {
-    if (phase === 'payment' && id === order.value) element('error').textContent = error.message;
+    if (view === current) element('error').textContent = error.message;
   } finally { checking = false; }
 };
 window.addEventListener('focus', () => {
-  if (phase === 'signedIn') void restore();
-  else if (phase === 'payment' && order.readOnly) void updateOrder(false);
+  if (phase === 'signedIn') void restore(true);
+  else if (phase === 'payment' && order.readOnly) void updateOrder(false, true);
 });
 
-configuration().then(({ origin, network, guestCheckout }) => {
-  configuredNetwork = network;
-  allowGuest = guestCheckout === true;
-  element('origin').textContent = origin;
-  element('network').textContent = network === 'mainnet' ? 'Kaspa Mainnet' : 'Kaspa Testnet ' + network.slice(8);
-  if (allowGuest) return showSession(null);
-  return restore();
-}).catch(recover);
+async function initialize() {
+  render('busy', 'Checking configuration…', '');
+  try {
+    const electron = window.ghostlinkDesktop;
+    desktop = electron ? createElectronDesktopClient() : createTauriDesktopClient();
+    checkApi = () => electron ? electron.checkApi() : window.__TAURI__.core.invoke('check_api');
+    const { origin, network, guestCheckout } = await (electron ? electron.configuration() : window.__TAURI__.core.invoke('configuration'));
+    const site = new URL(origin);
+    if (site.protocol !== 'https:' || site.origin !== origin || !isNetwork(network) || typeof guestCheckout !== 'boolean') {
+      throw new Error('Invalid configuration.');
+    }
+    configuredNetwork = network;
+    allowGuest = guestCheckout;
+    element('origin').textContent = origin;
+    element('network').textContent = network === 'mainnet' ? 'Kaspa Mainnet' : 'Kaspa Testnet ' + network.slice(8);
+    if (allowGuest) return showSession(null);
+    return restore();
+  } catch {
+    // Never display raw bridge exceptions or offer session commands before validating configuration.
+    render('configuration', 'Desktop connection unavailable', 'Check the app installation and retry. No wallet request was opened.', ['retry']);
+  }
+}
+void initialize();

@@ -19,13 +19,7 @@ jobs:
       - run: pnpm test
       - run: pnpm test:release
       - run: pnpm exec playwright install chromium
-      - run: pnpm build:desktop
-      - run: pnpm test:desktop
-      - run: cargo check --locked --manifest-path examples/desktop/src-tauri/Cargo.toml
-      - run: npm --prefix examples/electron ci
-      - run: npm --prefix examples/electron run build
-      - run: npm --prefix examples/electron test
-      - run: npm --prefix examples/electron run smoke
+      # Desktop preview runs both hosts separately on macOS, Windows and Linux.
       - run: pnpm test:browser
       - run: pnpm test:website
       - run: pnpm check:package --manager both

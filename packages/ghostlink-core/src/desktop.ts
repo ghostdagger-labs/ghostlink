@@ -73,7 +73,9 @@ export async function openDesktopAuthorization(options: {
       const headers = new Headers(init?.headers);
       headers.set('X-Ghostlink-Desktop', requestId);
       if (url === base + '/verify') verificationStarted = true;
-      const response = await fetch(url, { ...init, headers, mode: 'same-origin', redirect: 'error' });
+      const timeout = AbortSignal.timeout(15_000);
+      const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+      const response = await fetch(url, { ...init, headers, mode: 'same-origin', redirect: 'error', signal });
       if (url === base + '/session') {
         const { csrfToken } = await readResponse(response.clone());
         if (typeof csrfToken !== 'string' || !/^[0-9a-f]{64}$/.test(csrfToken)) throw unavailable();
@@ -87,6 +89,7 @@ export async function openDesktopAuthorization(options: {
   const post = async (action: 'inspect' | 'approve' | 'deny', accountId?: string) => {
     const response = await fetch(base + '/desktop/' + action, {
       method: 'POST', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
       headers: { 'Content-Type': 'application/json', 'X-Ghostlink-CSRF': csrf },
       body: JSON.stringify({ requestId, accountId }),
     });
