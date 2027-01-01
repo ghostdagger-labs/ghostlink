@@ -1,5 +1,6 @@
 import { parseDesktopPaymentVerification, type DesktopPaymentVerification } from '@ghostdagger/ghostlink-core';
 import { insertPayment, paymentRecord, type DesktopPaymentRecord, type QueryOne } from './payment-storage.js';
+import type { DesktopConfirmationWindow } from './settlement.js';
 import { hexToken } from './tokens.js';
 
 /** Trusted server snapshot. A reorganization can change the observation but never replaces a previous grant. */
@@ -10,6 +11,10 @@ export interface StoredVerification {
   grantedTransactionId: string | null;
   /** Network observation immediately before issuance. Never sent to the browser. */
   startBlueScore: number;
+  /** Present only for an uninterrupted run of confirmations under an opt-in settlement policy. */
+  confirmation?: DesktopConfirmationWindow;
+  /** Only on an exclusively claimed row. An abandoned lease becomes due again automatically. */
+  leaseUntil?: number;
 }
 
 /** Durable verification and entitlement storage. Use a single writable primary across all clients. */
@@ -21,6 +26,14 @@ export interface DesktopVerificationStorage {
   load(clientId: string, orderId: string): Promise<StoredVerification | null>;
   /** Save one observation against an unchanged version. A first grant and its transaction attribution commit together. */
   save(current: StoredVerification, next: DesktopPaymentVerification, nextCheckAt: number): Promise<'saved' | 'stale' | 'duplicate'>;
+  /** Optional extension required for tiered checks. Implement both operations atomically. */
+  scheduling?: {
+    /** Reserve one due order through leaseUntil without holding a transaction open during network I/O. */
+    claimDue(through: number, leaseUntil: number): Promise<StoredVerification | null>;
+    /** Persist the trusted window with the observation. Reject superseded leases and preserve grant uniqueness. */
+    save(current: StoredVerification, next: DesktopPaymentVerification, nextCheckAt: number,
+      confirmation: DesktopConfirmationWindow | null): Promise<'saved' | 'stale' | 'duplicate'>;
+  };
   /** Orders due for checking, including previously confirmed payments. Concurrent workers may see the same keys. */
   due(now: number, limit: number): Promise<{ clientId: string; orderId: string }[]>;
 }
@@ -29,6 +42,7 @@ export interface DesktopVerificationStorage {
 // schedule and immutable entitlement with one unique transaction constraint.
 export const verificationColumns = {
   verification_state: 'TEXT',
+  verification_window: 'TEXT',
   verification_version: 'BIGINT NOT NULL DEFAULT 0',
   start_blue_score: 'BIGINT',
   required_blue_score_depth: 'BIGINT',
@@ -67,6 +81,88 @@ function observation(input: unknown, initial: boolean) {
 
 export function verificationStorage(one: QueryOne, all: QueryAll, schema?: string): DesktopVerificationStorage {
   const table = (schema ? schema + '.' : '') + 'desktop_payments';
+  function readWindow(value: DesktopConfirmationWindow, state: DesktopPaymentVerification): DesktopConfirmationWindow {
+    const { phase, since, validUntil } = value;
+    const checked = Date.parse(state.checkedAt ?? '');
+    if (!['recent', 'extended', 'settled'].includes(phase) || state.status !== 'confirmed' ||
+        !state.grantedAt || !nonnegative(since) || since < Date.parse(state.grantedAt) || since > checked ||
+        !nonnegative(validUntil) || validUntil <= checked || !Number.isFinite(new Date(validUntil).valueOf())) {
+      throw new Error('Invalid desktop confirmation window.');
+    }
+    return { phase, since, validUntil };
+  }
+  function decode(row: Record<string, unknown>): StoredVerification {
+    const startBlueScore = integer(row.start_blue_score), version = integer(row.verification_version);
+    const state = observation(JSON.parse(row.verification_state as string), version === 0);
+    const createdAt = integer(row.created_at), expiresAt = integer(row.expires_at);
+    const updatedAt = integer(row.updated_at), due = integer(row.next_check_at);
+    if (!state || state.requiredBlueScoreDepth !== integer(row.required_blue_score_depth) ||
+        expiresAt <= createdAt || updatedAt < createdAt || due < createdAt ||
+        !Number.isFinite(new Date(Math.max(expiresAt, updatedAt, due)).valueOf()) ||
+        (state.checkedAt !== null && Date.parse(state.checkedAt) < createdAt) ||
+        (version > 0 && !['unknown', 'rejected', 'submitted'].includes(row.status as string)) ||
+        state.grantedAt !== row.granted_at || (row.granted_transaction_id === null) !== (row.granted_at === null) ||
+        (state.grantedAt !== null && (!hexToken(row.granted_transaction_id) || Date.parse(state.grantedAt) < createdAt ||
+          (state.transactionId !== null && state.transactionId !== row.granted_transaction_id)))) {
+      throw new Error('Inconsistent desktop verification record.');
+    }
+    // Older workers only update verification_version. Never reuse metadata across versions.
+    let confirmation: DesktopConfirmationWindow | undefined;
+    if (row.verification_window != null) {
+      const saved = JSON.parse(row.verification_window as string);
+      if (!saved || !nonnegative(saved.version) || saved.version < 1 || saved.version > version) {
+        throw new Error('Invalid observation version.');
+      }
+      if (saved.version === version) confirmation = readWindow(saved, state);
+    }
+    return {
+      ...(confirmation && { confirmation }),
+      payment: paymentRecord(row), state, startBlueScore, version,
+      grantedTransactionId: row.granted_transaction_id as string | null,
+    };
+  }
+  async function save(current: StoredVerification, input: DesktopPaymentVerification, nextCheckAt: number,
+    confirmation?: DesktopConfirmationWindow | null): Promise<'saved' | 'stale' | 'duplicate'> {
+    const { payment, grantedTransactionId, state, version, startBlueScore } = current;
+    const next = observation(input, false);
+    if (!next || !next.checkedAt || next.requiredBlueScoreDepth !== state.requiredBlueScoreDepth) return 'stale';
+    const confirmed = next.status === 'confirmed';
+    if (!nonnegative(nextCheckAt) || !Number.isFinite(new Date(nextCheckAt).valueOf()) || nextCheckAt < payment.createdAt ||
+        Date.parse(next.checkedAt) < (state.checkedAt ? Date.parse(state.checkedAt) : payment.createdAt) ||
+        next.grantedAt !== (state.grantedAt ?? (confirmed ? next.checkedAt : null))) return 'stale';
+    if (grantedTransactionId && next.transactionId && grantedTransactionId !== next.transactionId) return 'duplicate';
+    const tracked = confirmation !== undefined;
+    const extra: (string | number | null)[] = [];
+    if (tracked) {
+      if (confirmed !== !!confirmation || (confirmation && nextCheckAt >= confirmation.validUntil)) return 'stale';
+      extra.push(confirmation ? JSON.stringify({ version: version + 1, ...readWindow(confirmation, next) }) : null);
+      if (current.leaseUntil !== undefined) {
+        if (Date.parse(next.checkedAt) >= current.leaseUntil) return 'stale';
+        extra.push(current.leaseUntil);
+      }
+    }
+    try {
+      const row = await one(`UPDATE ${table} SET verification_version=verification_version+1,
+          verification_state=$4, next_check_at=$5, granted_transaction_id=COALESCE(granted_transaction_id,$6),
+          granted_at=COALESCE(granted_at,$7)${tracked ? ', verification_window=$13' : ''}
+        WHERE client_id=$1 AND order_id=$2 AND verification_version=$3 AND verification_state IS NOT NULL
+          AND ${claimed} AND status=$8 AND start_blue_score=$9
+          AND granted_transaction_id IS NOT DISTINCT FROM $10 AND granted_at IS NOT DISTINCT FROM $11
+          AND required_blue_score_depth=$12${tracked && current.leaseUntil !== undefined ? ' AND next_check_at=$14' : ''}
+        RETURNING verification_version`,
+      [payment.clientId, payment.orderId, version, JSON.stringify(next), nextCheckAt,
+        confirmed ? next.transactionId : null, next.grantedAt, payment.status, startBlueScore,
+        grantedTransactionId, state.grantedAt, next.requiredBlueScoreDepth, ...extra]);
+      return row ? 'saved' : 'stale';
+    } catch (cause) {
+      // Map only this unique constraint. Other failures (including an
+      // uncertain commit) must reach the caller without automatic retries.
+      const err = cause as { code?: string; constraint?: string; errcode?: number; message?: string };
+      if ((err?.code === '23505' && err.constraint === grantIndex) ||
+          (err?.errcode === 2067 && err.message?.includes('desktop_payments.granted_transaction_id'))) return 'duplicate';
+      throw cause;
+    }
+  }
   return {
     async create(r, sessionHash, requestHash, now, idleMs, initial, startBlueScore) {
       return insertPayment(one, schema, r, requestHash, now, { sessionHash, idleMs }, { initial, startBlueScore });
@@ -74,55 +170,24 @@ export function verificationStorage(one: QueryOne, all: QueryAll, schema?: strin
     async load(clientId, orderId) {
       const row = await one(`SELECT * FROM ${table} WHERE client_id=$1 AND order_id=$2 AND verification_state IS NOT NULL`, [clientId, orderId]);
       if (!row) return null;
-      const startBlueScore = integer(row.start_blue_score), version = integer(row.verification_version);
-      const state = observation(JSON.parse(row.verification_state as string), version === 0);
-      const createdAt = integer(row.created_at), expiresAt = integer(row.expires_at);
-      const updatedAt = integer(row.updated_at), due = integer(row.next_check_at);
-      if (!state || state.requiredBlueScoreDepth !== integer(row.required_blue_score_depth) ||
-          expiresAt <= createdAt || updatedAt < createdAt || due < createdAt ||
-          !Number.isFinite(new Date(Math.max(expiresAt, updatedAt, due)).valueOf()) ||
-          (state.checkedAt !== null && Date.parse(state.checkedAt) < createdAt) ||
-          (version > 0 && !['unknown', 'rejected', 'submitted'].includes(row.status as string)) ||
-          state.grantedAt !== row.granted_at || (row.granted_transaction_id === null) !== (row.granted_at === null) ||
-          (state.grantedAt !== null && (!hexToken(row.granted_transaction_id) || Date.parse(state.grantedAt) < createdAt ||
-            (state.transactionId !== null && state.transactionId !== row.granted_transaction_id)))) {
-        throw new Error('Inconsistent desktop verification record.');
-      }
-      return {
-        payment: paymentRecord(row), state, startBlueScore, version,
-        grantedTransactionId: row.granted_transaction_id as string | null,
-      };
+      return decode(row);
     },
-    async save(current, input, nextCheckAt) {
-      const { payment, grantedTransactionId, state, version, startBlueScore } = current;
-      const next = observation(input, false);
-      if (!next || !next.checkedAt || next.requiredBlueScoreDepth !== state.requiredBlueScoreDepth) return 'stale';
-      const confirmed = next.status === 'confirmed';
-      if (!nonnegative(nextCheckAt) || !Number.isFinite(new Date(nextCheckAt).valueOf()) || nextCheckAt < payment.createdAt ||
-          Date.parse(next.checkedAt) < (state.checkedAt ? Date.parse(state.checkedAt) : payment.createdAt) ||
-          next.grantedAt !== (state.grantedAt ?? (confirmed ? next.checkedAt : null))) return 'stale';
-      if (grantedTransactionId && next.transactionId && grantedTransactionId !== next.transactionId) return 'duplicate';
-      try {
-        const row = await one(`UPDATE ${table} SET verification_version=verification_version+1,
-            verification_state=$4, next_check_at=$5, granted_transaction_id=COALESCE(granted_transaction_id,$6),
-            granted_at=COALESCE(granted_at,$7)
-          WHERE client_id=$1 AND order_id=$2 AND verification_version=$3 AND verification_state IS NOT NULL
-            AND ${claimed} AND status=$8 AND start_blue_score=$9
-            AND granted_transaction_id IS NOT DISTINCT FROM $10 AND granted_at IS NOT DISTINCT FROM $11
-            AND required_blue_score_depth=$12
-          RETURNING verification_version`,
-        [payment.clientId, payment.orderId, version, JSON.stringify(next), nextCheckAt,
-          confirmed ? next.transactionId : null, next.grantedAt, payment.status, startBlueScore,
-          grantedTransactionId, state.grantedAt, next.requiredBlueScoreDepth]);
-        return row ? 'saved' : 'stale';
-      } catch (cause) {
-        // Map only this unique constraint. Other failures (including an
-        // uncertain commit) must reach the caller without automatic retries.
-        const err = cause as { code?: string; constraint?: string; errcode?: number; message?: string };
-        if ((err?.code === '23505' && err.constraint === grantIndex) ||
-            (err?.errcode === 2067 && err.message?.includes('desktop_payments.granted_transaction_id'))) return 'duplicate';
-        throw cause;
-      }
+    save,
+    scheduling: {
+      save,
+      async claimDue(through, leaseUntil) {
+        if (!nonnegative(through) || !nonnegative(leaseUntil) || leaseUntil <= through ||
+            !Number.isFinite(new Date(leaseUntil).valueOf())) throw new Error('Invalid verification lease.');
+        // SQLite serializes this write. Postgres workers skip rows another worker is claiming.
+        // Reference the scheduling column before leasing any work on a pre-migration database.
+        const row = await one(`UPDATE ${table} SET next_check_at=$2
+          WHERE (client_id, order_id) = (
+            SELECT client_id, order_id FROM ${table}
+            WHERE verification_state IS NOT NULL AND ${claimed} AND next_check_at <= $1
+            ORDER BY next_check_at, client_id, order_id LIMIT 1${schema ? ' FOR UPDATE SKIP LOCKED' : ''}
+          ) AND next_check_at <= $1 RETURNING *, verification_window AS scheduled_window`, [through, leaseUntil]);
+        return row ? { ...decode(row), leaseUntil } : null;
+      },
     },
     async due(now, limit) {
       if (!Number.isSafeInteger(limit) || limit < 1) return [];

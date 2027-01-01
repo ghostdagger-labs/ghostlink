@@ -83,10 +83,24 @@ describe.each(['pg', 'neon'] as const)('%s Postgres storage', driver => {
   it('arbitrates grants, recipients and stale reconciliation across independent clients', async () => {
     await checkVerificationStorage(store, peer);
   });
+  it('keeps the beta.5 verifier usable and leaves work unclaimed until the scheduling migration', async () => {
+    await pool.query(`ALTER TABLE "${schema}".desktop_payments DROP COLUMN verification_window`);
+    await login(store);
+    const db = store.verification!;
+    expect(await db.create(order('old'), 'access', 'old', paymentTime, idle, initial, 100)).toBe(true);
+    expect(await store.payments!.claim('old', 'kasten', 'report', paymentTime, idle)).toBe(true);
+    const pending = (await db.load('app', 'old'))!;
+    const checkedAt = new Date(paymentTime).toISOString();
+    expect(await db.save(pending, { ...initial, checkedAt }, paymentTime + 1)).toBe('saved');
+    await expect(db.scheduling!.claimDue(paymentTime + 1, paymentTime + 100)).rejects.toMatchObject({ code: '42703' });
+    expect(await db.due(paymentTime + 1, 1)).toEqual([{ clientId: 'app', orderId: 'old' }]);
+    await migratePostgresStorage(pool, { schema });
+    expect(await db.scheduling!.claimDue(paymentTime + 1, paymentTime + 100)).toMatchObject({ version: 1 });
+  });
   it('migrates legacy payment addresses and preserves disabled verification compatibility', async () => {
     await pool.query(`DROP TRIGGER desktop_payments_reserve ON "${schema}".desktop_payments;
       DROP TABLE "${schema}".desktop_payment_recipients;
-      ALTER TABLE "${schema}".desktop_payments DROP COLUMN verification_state, DROP COLUMN next_check_at,
+      ALTER TABLE "${schema}".desktop_payments DROP COLUMN verification_state, DROP COLUMN verification_window, DROP COLUMN next_check_at,
         DROP COLUMN verification_version, DROP COLUMN granted_transaction_id, DROP COLUMN granted_at,
         DROP COLUMN start_blue_score, DROP COLUMN required_blue_score_depth;`);
     await login(store);

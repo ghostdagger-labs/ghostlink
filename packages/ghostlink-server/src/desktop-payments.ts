@@ -92,14 +92,23 @@ export function createDesktopPayments(config: DesktopPaymentConfig, policy: Poli
     const session = guest ? undefined : auth.session;
     const requested = session?.network ?? body.network;
     if (!isNetwork(requested) || !networks.includes(requested)) invalid();
-    const grant = guest ? await authorizeGuest?.(clientId, orderId, requested, { token: auth.guestToken }) : null;
+    const guestAccess = () => guest ? authorizeGuest?.(clientId, orderId, requested, { token: auth.guestToken }) : null;
+    const grant = await guestAccess();
     if (guest && !grant) guestDenied();
     const owner = grant?.owner ?? session!.accountId;
     const read = () => guest ? guestStore!.read(clientId, orderId, owner, now())
       : store.read(clientId, orderId, owner, now(), idleMs);
+    async function existingReceipt(record: DesktopPaymentRecord) {
+      const payment = await currentReceipt(record);
+      if (guest && !(await guestAccess())?.canRead(record)) guestDenied();
+      return { payment };
+    }
     const existing = await read();
     // Once issued, even a second start request is only a status lookup. Never reissue a link.
-    if (existing || endpoint.endsWith('/status')) return { payment: existing ? await currentReceipt(existing) : null };
+    if (existing) return existingReceipt(existing);
+    // Recovery can never allocate a new order, even when the original record is missing.
+    if (grant?.recovery) guestDenied();
+    if (endpoint.endsWith('/status')) return { payment: null };
     // Charge attempts before resolving account orders or doing an indexer
     // preflight, including concurrent requests and failed upstream checks.
     await policy.limitNewPayment(clientId, owner);
@@ -113,8 +122,16 @@ export function createDesktopPayments(config: DesktopPaymentConfig, policy: Poli
     if (verification && toAddress === session?.address) invalid();
     if (deadline !== undefined && deadline <= now()) inactive();
     const baseline = await verification?.prepare(network, toAddress);
+    // A merchant can revoke or rotate the credential during an indexer preflight.
+    // Never extend the original deadline or substitute revised terms on this request.
+    let validUntil: number;
+    if (grant) {
+      const current = await authorizeGuest?.(clientId, orderId, network, { owner });
+      if (!current || current.order.toAddress !== toAddress || current.order.amountSompi !== amountSompi ||
+          (current.order.expiresAt !== undefined && !Number.isSafeInteger(current.order.expiresAt))) guestDenied();
+      validUntil = Math.min(grant.tokenExpiresAt, current.tokenExpiresAt, current.order.expiresAt ?? Infinity);
+    } else validUntil = Math.min(Date.parse(session!.expiresAt), Date.parse(session!.idleExpiresAt));
     const time = now();
-    const validUntil = grant ? grant.tokenExpiresAt : Math.min(Date.parse(session!.expiresAt), Date.parse(session!.idleExpiresAt));
     const expiresAt = Math.min(time + 300_000, deadline ?? Infinity, validUntil);
     if (time >= expiresAt) inactive();
     const record: DesktopPaymentRecord = {
@@ -136,7 +153,7 @@ export function createDesktopPayments(config: DesktopPaymentConfig, policy: Poli
     // Another process may have won the insert, or the session may have been revoked.
     const winner = await read();
     if (!winner) inactive();
-    return { payment: await currentReceipt(winner) };
+    return existingReceipt(winner);
   }
 
   async function browser(endpoint: string, body: Body, browserHash: string) {
@@ -161,7 +178,8 @@ export function createDesktopPayments(config: DesktopPaymentConfig, policy: Poli
     const key = handle(guest, body.requestId);
     const record = guest ? await guestStore!.inspect(key, now()) : await store.inspect(key, now(), idleMs);
     if (!record || !networks.includes(record.network) || !clients.has(record.clientId)) inactive();
-    if (guest && !await authorizeGuest?.(record.clientId, record.orderId, record.network, { owner: record.accountId })) guestDenied();
+    const guestActive = () => authorizeGuest?.(record.clientId, record.orderId, record.network, { owner: record.accountId });
+    if (guest && !await guestActive()) guestDenied();
     if (endpoint.endsWith('/inspect')) return { clientName: clients.get(record.clientId), payment: receipt(record) };
     if (!claim) {
       if (!(guest ? await guestStore!.deny(key, now()) : await store.deny(key, now(), idleMs))) inactive();
@@ -178,6 +196,9 @@ export function createDesktopPayments(config: DesktopPaymentConfig, policy: Poli
     const claimed = guest ? await guestStore!.claim(key, walletId, reportHash, now())
       : await store.claim(key, walletId, reportHash, now(), idleMs);
     if (!claimed) inactive();
+    // Guest authority is merchant-owned and can change while the claim commits.
+    // Withhold the handoff on revocation. As with a lost response, keep it unknown.
+    if (guest && !await guestActive()) guestDenied();
     return { reportToken };
   }
   return {

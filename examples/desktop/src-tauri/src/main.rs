@@ -44,13 +44,29 @@ struct Account {
     account_id: String,
 }
 
+// Return only the ID from the validated desktop session. A response for another
+// account or a malformed server value must never be passed on to the webview.
+impl Account {
+    fn verify(self, expected: String) -> Result<String, &'static str> {
+        if self.account_id != expected {
+            return Err(ghostlink_desktop::Error::InvalidResponse.code());
+        }
+        Ok(expected)
+    }
+}
+
 #[tauri::command]
 async fn check_api(client: State<'_, DesktopClient>) -> Result<String, &'static str> {
+    let session = client
+        .session()
+        .await
+        .map_err(|e| e.code())?
+        .ok_or_else(|| ghostlink_desktop::Error::Unauthorized.code())?;
     client
         .get_authenticated::<Account>("/api/private")
         .await
-        .map(|account| account.account_id)
-        .map_err(|e| e.code())
+        .map_err(|e| e.code())?
+        .verify(session.account_id)
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

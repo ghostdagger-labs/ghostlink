@@ -7,12 +7,13 @@ interface Frame {
   readonly origin: string;
   send(channel: string, value: unknown): void;
 }
+type WindowEvent = 'destroyed' | 'render-process-gone' | 'did-navigate';
 interface Contents {
   readonly mainFrame: Frame;
   getURL(): string;
   isDestroyed(): boolean;
-  once(event: 'destroyed' | 'render-process-gone', listener: () => void): unknown;
-  removeListener(event: 'destroyed' | 'render-process-gone', listener: () => void): unknown;
+  once(event: WindowEvent, listener: () => void): unknown;
+  removeListener(event: WindowEvent, listener: () => void): unknown;
 }
 interface InvokeEvent {
   readonly sender: Contents;

@@ -147,10 +147,14 @@ const coreTypes = readFileSync(join(consumer, 'node_modules/@ghostdagger/ghostli
 if (!/^0\.1\.0-beta\.[1-5]$/.test(version) || coreTypes.includes('DesktopController')) {
   contracts.push('desktop-framework-contract.ts');
 }
+const serverTypes = readFileSync(join(consumer, 'node_modules/@ghostdagger/ghostlink-server/dist/index.d.ts'), 'utf8');
+const settlement = !/^0\.1\.0-beta\.[1-5]$/.test(version) || serverTypes.includes('DesktopSettlementPolicy');
+if (settlement) contracts.push('settlement-contract.ts');
 for (const file of contracts) writeFileSync(join(consumer, file), readFileSync(join(root, 'tests/consumer', file)));
 run(['exec', 'tsc', '--noEmit', '--strict', '--target', 'ES2022', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--skipLibCheck', 'false', 'verify.ts', ...contracts]);
 execFileSync(process.execPath, ['web-contract.ts'], { cwd: consumer, stdio: 'inherit' });
 if (desktop) execFileSync(process.execPath, ['desktop-contract.ts'], { cwd: consumer, stdio: 'inherit' });
+if (settlement) execFileSync(process.execPath, ['settlement-contract.ts'], { cwd: consumer, stdio: 'inherit' });
 writeFileSync(join(consumer, 'public-api-docs.mjs'), readFileSync(join(root, 'tests/consumer/public-api-docs.mjs')));
 execFileSync(process.execPath, ['public-api-docs.mjs'], { cwd: consumer, stdio: 'inherit' });
 console.log(`${manager} clean consumer passed: ${consumer}`);

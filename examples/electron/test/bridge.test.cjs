@@ -106,6 +106,56 @@ test('default host omits the account probe and removes owned handlers on crash, 
   }
 });
 
+test('reloading the same document cancels an unfinished login and withholds old progress and results', async () => {
+  for (const reloadBeforeProgress of [false, true]) {
+    const { handlers, contents, options, event, frame } = windowFixture();
+    const pending = Promise.withResolvers();
+    const sent = [];
+    frame.send = (...args) => sent.push(args);
+    let notify;
+    const calls = [];
+    const dispose = bindDesktop(options, {
+      async run(op, args, progress) {
+        calls.push(op);
+        if (op === 'login') {
+          notify = progress;
+          return pending.promise;
+        }
+        return null;
+      },
+      close() {},
+    });
+    const flight = handlers.get('ghostlink:login')(event);
+    const waiting = { opened: false, expiresAt: new Date().toISOString() };
+    if (!reloadBeforeProgress) notify(waiting);
+    // Same URL, frame identity and origin, but a new local document.
+    contents.emit('did-navigate');
+    if (reloadBeforeProgress) notify(waiting);
+    assert.deepEqual(sent, reloadBeforeProgress ? [] : [['ghostlink:waiting', waiting]]);
+    assert.deepEqual(calls, ['login', 'cancel']);
+    pending.resolve('old-identity');
+    assert.deepEqual(await flight, { error: 'UNAVAILABLE' });
+    assert.deepEqual(await handlers.get('ghostlink:session')(event), { value: null });
+    assert.equal(contents.listenerCount('did-navigate'), 0);
+    dispose();
+  }
+});
+
+test('a detached frame receives neither the result nor a specific failure from a previous request', async () => {
+  for (const failure of [false, true]) {
+    const { handlers, contents, options, event, frame } = windowFixture();
+    const pending = Promise.withResolvers();
+    const dispose = bindDesktop(options, { run: () => pending.promise, close() {} });
+    const flight = handlers.get('ghostlink:session')(event);
+    Object.defineProperty(frame, 'url', { get() { throw new Error('Frame detached'); } });
+    if (failure) pending.reject('REVOCATION_PENDING');
+    else pending.resolve('old identity');
+    assert.deepEqual(await flight, { error: 'UNAVAILABLE' });
+    assert.equal(contents.listenerCount('did-navigate'), 0);
+    dispose();
+  }
+});
+
 test('rejects nonlocal or ambiguous documents and rolls back partial IPC registration', () => {
   const { handlers, options } = windowFixture();
   let closed = 0;
@@ -212,5 +262,6 @@ test('child process inherits only required desktop environment variables', () =>
   assert.deepEqual(helperEnvironment({
     ...desktop, GHOSTLINK_GUEST_TOKEN: 'private', GHOSTLINK_DEV_CA: 'local', DATABASE_URL: 'private',
     NODE_OPTIONS: 'ignored', LD_PRELOAD: 'ignored', TEST_CA: 'ignored', DYLD_INSERT_LIBRARIES: 'ignored',
+    XDG_PRIVATE_TOKEN: 'ignored', XDG_API_KEY: 'ignored',
   }), desktop);
 });

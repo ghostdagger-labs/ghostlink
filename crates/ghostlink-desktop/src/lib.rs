@@ -33,13 +33,15 @@ use std::{
     sync::{Arc, Weak},
     time::Duration,
 };
-use store::{Credential, Store};
+use store::{Credential, Recovery, Store};
 use tokio::{
     sync::{Mutex, OwnedMutexGuard},
     time::{Instant, timeout_at},
 };
 use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
+
+type Access = OwnedMutexGuard<Recovery>;
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -140,10 +142,7 @@ pub struct DesktopClient {
     network: String,
     client_id: String,
     store: Arc<Store>,
-    lock: Arc<Mutex<()>>,
-    // A failed keyring write must not make a cancelled or signed-out credential
-    // usable again by another clone. Only revocation may use this fallback.
-    recovery: Arc<std::sync::Mutex<Option<Zeroizing<String>>>>,
+    lock: Arc<Mutex<Recovery>>,
 }
 
 impl DesktopClient {
@@ -175,6 +174,7 @@ impl DesktopClient {
     ) -> Result<Self> {
         let mut client = Self::build(origin, client_id, network, Some(ca_pem))?;
         client.store = Arc::new(Store::memory());
+        client.lock = client.store.operation_lock();
         Ok(client)
     }
 
@@ -201,14 +201,14 @@ impl DesktopClient {
             let cert = reqwest::Certificate::from_pem(pem).map_err(|_| Error::Configuration)?;
             http = http.tls_certs_only([cert]);
         }
+        let store = Arc::new(Store::keyring(origin, client_id, network, ca));
         Ok(Self {
             http: http.build().map_err(|_| Error::Configuration)?,
             origin: origin.to_owned(),
             client_id: client_id.to_owned(),
             network: network.to_owned(),
-            store: Arc::new(Store::keyring(origin, client_id, network, ca)),
-            lock: Arc::new(Mutex::new(())),
-            recovery: Arc::new(std::sync::Mutex::new(None)),
+            lock: store.operation_lock(),
+            store,
         })
     }
 
@@ -223,13 +223,13 @@ impl DesktopClient {
             .json(&json!({ "clientId": self.client_id }))
     }
 
-    fn exclusive(&self) -> Result<OwnedMutexGuard<()>> {
+    fn exclusive(&self) -> Result<Access> {
         self.lock.clone().try_lock_owned().map_err(|_| Error::Busy)
     }
 
-    async fn credential(&self) -> Result<Option<Credential>> {
-        if let Some(token) = self.recovery.lock().map_err(|_| Error::Storage)?.as_ref() {
-            return Ok(Some(Credential::Recovering(token.clone())));
+    async fn credential(&self, guard: &Recovery) -> Result<Option<Credential>> {
+        if !matches!(guard, Recovery::Ready) {
+            return Err(Error::Storage);
         }
         self.store.load().await
     }
@@ -237,10 +237,9 @@ impl DesktopClient {
     /// Bind the ephemeral redirect socket and create one PKCE-protected request.
     pub async fn start(&self) -> Result<PendingLogin> {
         let guard = self.exclusive()?;
-        match self.credential().await? {
+        match self.credential(&guard).await? {
             Some(Credential::Active(_)) => return Err(Error::AlreadySignedIn),
             Some(Credential::Revoking(_)) => return Err(Error::RevocationPending),
-            Some(Credential::Recovering(_)) => return Err(Error::Storage),
             None => {}
         }
         let callback = Callback::bind().await?;
@@ -271,30 +270,37 @@ impl DesktopClient {
 
     /// Always ask the backend. A failed network request never returns a cached identity.
     pub async fn session(&self) -> Result<Option<AuthSession>> {
-        let _guard = self.exclusive()?;
-        let token = match self.credential().await? {
-            None => return Ok(None),
-            Some(Credential::Active(token)) => token,
+        let guard = self.exclusive()?;
+        if !matches!(*guard, Recovery::Ready) {
+            self.resume_logout(guard).await?;
+            return Ok(None);
+        }
+        match self.store.load().await? {
+            None => Ok(None),
             Some(Credential::Revoking(token)) => {
-                self.finish_logout(&token, true).await?;
-                return Ok(None);
+                self.resume_revocation(guard, token).await?;
+                Ok(None)
             }
-            Some(Credential::Recovering(token)) => {
-                self.finish_logout(&token, false).await?;
-                return Ok(None);
-            }
-        };
-        self.lookup_session(&token).await
+            Some(Credential::Active(token)) => Ok(self
+                .lookup_session(&token, guard)
+                .await?
+                .map(|(session, _guard)| session)),
+        }
     }
 
-    async fn lookup_session(&self, token: &str) -> Result<Option<AuthSession>> {
+    async fn lookup_session(
+        &self,
+        token: &str,
+        mut guard: Access,
+    ) -> Result<Option<(AuthSession, Access)>> {
         match request::<SessionResponse>(self.authenticated_post("session", token)).await {
             Ok(result) => {
                 result.session.validate(&self.network)?;
-                Ok(Some(result.session))
+                Ok(Some((result.session, guard)))
             }
             Err(Error::Unauthorized) => {
-                self.store.save(None).await?;
+                *guard = Recovery::Clear;
+                self.resume_logout(guard).await?;
                 Ok(None)
             }
             Err(error) => Err(error),
@@ -317,13 +323,12 @@ impl DesktopClient {
     /// Do not expose a general-purpose HTTP command to the WebView.
     pub async fn get_authenticated<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
         let url = self.application_url(path)?;
-        let _guard = self.exclusive()?;
-        match self.credential().await? {
+        let guard = self.exclusive()?;
+        match self.credential(&guard).await? {
             Some(Credential::Active(token)) => {
                 request(self.http.get(url).bearer_auth(token.as_str())).await
             }
             Some(Credential::Revoking(_)) => Err(Error::RevocationPending),
-            Some(Credential::Recovering(_)) => Err(Error::Storage),
             None => Err(Error::Unauthorized),
         }
     }
@@ -331,48 +336,79 @@ impl DesktopClient {
     /// Mark the credential unusable before attempting server revocation. On transport
     /// failure, session() and logout() can retry revocation without restoring access.
     pub async fn logout(&self) -> Result<()> {
-        let _guard = self.exclusive()?;
-        match self.credential().await? {
-            None => Ok(()),
-            Some(Credential::Active(token) | Credential::Recovering(token)) => {
-                self.finish_logout(&token, false).await
-            }
-            Some(Credential::Revoking(token)) => self.finish_logout(&token, true).await,
+        let mut guard = self.exclusive()?;
+        if matches!(*guard, Recovery::Ready) {
+            *guard = Recovery::LogoutRequested;
         }
+        self.resume_logout(guard).await
     }
 
-    async fn finish_logout(&self, token: &str, mut persisted: bool) -> Result<()> {
-        if !persisted {
-            *self.recovery.lock().map_err(|_| Error::Storage)? =
-                Some(Zeroizing::new(token.to_owned()));
-            if self
-                .store
-                .save(Some(Zeroizing::new(format!("revoking:{token}"))))
-                .await
-                .is_ok()
-            {
-                *self.recovery.lock().map_err(|_| Error::Storage)? = None;
-                persisted = true;
-            }
+    // A dropped UI task must not release the operation lock early. In particular,
+    // spawn_blocking keyring writes may continue after their caller disappears.
+    async fn resume_logout(&self, guard: Access) -> Result<()> {
+        tokio::spawn(self.clone().finish_logout(guard))
+            .await
+            .map_err(|_| Error::Storage)?
+    }
+
+    async fn resume_revocation(&self, mut guard: Access, token: Zeroizing<String>) -> Result<()> {
+        let client = self.clone();
+        tokio::spawn(async move { client.revoke(&mut guard, &token, true).await })
+            .await
+            .map_err(|_| Error::Storage)?
+    }
+
+    async fn finish_logout(self, mut guard: Access) -> Result<()> {
+        let token = match &*guard {
+            Recovery::Clear => return self.clear(&mut guard).await,
+            Recovery::Revoke(token) => token.clone(),
+            Recovery::LogoutRequested => match self.store.load().await? {
+                None => {
+                    *guard = Recovery::Ready;
+                    return Ok(());
+                }
+                Some(Credential::Revoking(token)) => {
+                    return self.revoke(&mut guard, &token, true).await;
+                }
+                Some(Credential::Active(token)) => token,
+            },
+            Recovery::Ready => return Err(Error::Storage),
+        };
+        *guard = Recovery::Revoke(token.clone());
+        let persisted = self
+            .store
+            .save(Some(Zeroizing::new(format!("revoking:{}", token.as_str()))))
+            .await
+            .is_ok();
+        self.revoke(&mut guard, &token, persisted).await
+    }
+
+    async fn revoke(&self, guard: &mut Recovery, token: &str, persisted: bool) -> Result<()> {
+        if persisted {
+            // The durable marker now blocks access, including after restart.
+            *guard = Recovery::Ready;
         }
         // Even a locked or read-only keyring must not prevent server revocation.
         match request::<LogoutResponse>(self.authenticated_post("logout", token)).await {
-            Ok(LogoutResponse { ok: true }) => {
-                self.store.save(None).await?;
-                *self.recovery.lock().map_err(|_| Error::Storage)? = None;
-                Ok(())
-            }
+            Ok(LogoutResponse { ok: true }) => self.clear(guard).await,
             _ if persisted => Err(Error::RevocationPending),
-            // Only an in-memory block is active. Never claim durable sign-out.
             _ => Err(Error::Storage),
         }
     }
 
+    async fn clear(&self, guard: &mut Recovery) -> Result<()> {
+        *guard = Recovery::Clear;
+        self.store.save(None).await?;
+        *guard = Recovery::Ready;
+        Ok(())
+    }
+
     async fn exchange(
-        &self,
+        self,
         post: RequestBuilder,
         cancel: CancellationToken,
-    ) -> Result<AuthSession> {
+        mut guard: Access,
+    ) -> Result<(AuthSession, LoginCommit)> {
         if cancel.is_cancelled() {
             return Err(Error::Cancelled);
         }
@@ -381,7 +417,11 @@ impl DesktopClient {
         if !is_hex_token(&token) {
             return Err(Error::InvalidResponse);
         }
+        *guard = Recovery::Revoke(token.clone());
         let result = async {
+            if !response.unexpected.is_empty() {
+                return Err(Error::InvalidResponse);
+            }
             let Some(protocol::ExchangedSession::Valid(session)) = response.session else {
                 return Err(Error::InvalidResponse);
             };
@@ -396,10 +436,36 @@ impl DesktopClient {
             Ok(session)
         }
         .await;
-        if result.is_err() {
-            self.finish_logout(&token, false).await?;
+        match result {
+            Err(error) => {
+                self.finish_logout(guard).await?;
+                Err(error)
+            }
+            Ok(session) => Ok((
+                session,
+                LoginCommit {
+                    runtime: tokio::runtime::Handle::current(),
+                    client: self,
+                    guard: Some(guard),
+                },
+            )),
         }
-        result
+    }
+}
+
+// An exchange can complete before its caller next polls finish(). The lock
+// travels with the result so a dropped response can only trigger revocation.
+struct LoginCommit {
+    runtime: tokio::runtime::Handle,
+    client: DesktopClient,
+    guard: Option<Access>,
+}
+
+impl Drop for LoginCommit {
+    fn drop(&mut self) {
+        if let Some(guard) = self.guard.take() {
+            self.runtime.spawn(self.client.clone().finish_logout(guard));
+        }
     }
 }
 
@@ -407,7 +473,7 @@ impl DesktopClient {
 #[must_use]
 pub struct PendingLogin {
     client: DesktopClient,
-    _guard: OwnedMutexGuard<()>,
+    _guard: Access,
     callback: Callback,
     state: String,
     verifier: Zeroizing<String>,
@@ -495,14 +561,25 @@ impl PendingLogin {
         // A host operation may be dropped during an ongoing exchange or blocking
         // keyring write. Keep the lock and finish cleanup while Tokio is running.
         let on_drop = self.cancel.clone().drop_guard();
-        let result = tokio::spawn(async move {
-            let _guard = self._guard;
-            self.client.exchange(post, self.cancel).await
-        })
-        .await
-        .map_err(|_| Error::Storage)?;
+        let (session, mut commit) =
+            tokio::spawn(self.client.exchange(post, self.cancel.clone(), self._guard))
+                .await
+                .map_err(|_| Error::Storage)??;
+        let mut guard = commit.guard.take().ok_or(Error::Storage)?;
+        // The OS credential prompt can outlive a short server session. Check
+        // the deadline again before handing any account data to the caller.
+        let accepted = if self.cancel.is_cancelled() {
+            Err(Error::Cancelled)
+        } else {
+            session.validate(&commit.client.network)
+        };
+        if let Err(error) = accepted {
+            commit.client.resume_logout(guard).await?;
+            return Err(error);
+        }
+        *guard = Recovery::Ready;
         on_drop.disarm();
-        result
+        Ok(session)
     }
 }
 

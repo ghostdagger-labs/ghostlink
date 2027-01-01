@@ -60,7 +60,9 @@ async function loadMusicWindow(win, helperSha256, guestToken) {
 
 The main process registers one set of fixed channels. Bind one trusted window at a time. Use the exact canonical URL without credentials, port, query or fragment. A browser history change that alters this URL blocks subsequent calls. The host checks the window, current main frame, origin and URL on requests, progress and results. The returned cleanup function is idempotent. Closing the window or losing its renderer also removes the handlers and closes the helper pipe, which cancels an unfinished sign-in. An established session survives window cleanup. Use `disconnect()` to revoke it.
 
-The optional `guestToken` must come privately from the merchant service to the trusted main process. Supply a 64-character lowercase hex credential once when binding. Omit it for account-only use. The helper receives it over a private pipe and keeps it in memory. Re-provision through the trusted host on restart. Never pass it through renderer state, URLs, logs, command arguments or preload arguments.
+When the renderer reloads, the main process discards replies destined for the prior document and requests cancellation of its pending login. The replacement UI should recheck the session and original orders. If the host is still completing cancellation, wait for the pending work to finish before retrying a read. Closing the helper pipe also suppresses new browser or clipboard actions once the helper observes disconnection. A closure cannot recall a copied URL or reverse a wallet transaction.
+
+The optional `guestToken` must come privately from the merchant service to the trusted main process. Supply a 64-character lowercase hex credential once when binding. Omit it for account-only use. The helper receives it over a private pipe and keeps it in memory. On restart, provide the original, still-valid credential through the trusted host and query the original order ID. A lost or revoked guest credential needs merchant-assisted recovery. Never pass it through renderer state, URLs, logs, command arguments or preload arguments.
 
 ## Use the renderer
 

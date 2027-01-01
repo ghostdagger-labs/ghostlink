@@ -50,6 +50,19 @@ struct Request {
     order_id: Option<String>,
 }
 
+// The reader drops the only sender on EOF. A pending network operation must
+// settle, but its result must not initiate a browser or clipboard action after
+// the main process has closed the pipe.
+fn while_connected<T>(
+    inbox: &mpsc::Receiver<Request>,
+    action: impl FnOnce() -> T,
+) -> Result<T, &'static str> {
+    if inbox.is_closed() {
+        return Err(Error::Cancelled.code());
+    }
+    Ok(action())
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Account {
@@ -142,7 +155,7 @@ impl<A: Actions> Host<'_, A> {
                 biased;
                 result = &mut finish => break result,
                 next = inbox.recv() => {
-                    let Some(request) = next else {
+                    let Some(request) = next.filter(|_| !inbox.is_closed()) else {
                         cancel.cancel();
                         break finish.await;
                     };
@@ -164,7 +177,7 @@ impl<A: Actions> Host<'_, A> {
         outcome.map(|session| json!(session)).map_err(|e| e.code())
     }
 
-    async fn dispatch(&mut self, request: Request) -> Reply {
+    async fn dispatch(&mut self, request: Request, inbox: &mpsc::Receiver<Request>) -> Reply {
         use Method::*;
         match request.op {
             Configuration => Ok(json!({
@@ -239,7 +252,7 @@ impl<A: Actions> Host<'_, A> {
                     if let Some(url) = start.url()
                         && !self.links.contains_key(&key)
                     {
-                        opened = self.actions.open(url);
+                        opened = while_connected(inbox, || self.actions.open(url))?;
                         self.links.insert(key, start);
                     }
                     return Ok(json!({ "opened": opened, "payment": payment }));
@@ -273,7 +286,7 @@ impl<A: Actions> Host<'_, A> {
                         .get(&key)
                         .and_then(Link::url)
                         .ok_or("PAYMENT_LINK_UNAVAILABLE")?;
-                    if !self.actions.copy(url) {
+                    if !while_connected(inbox, || self.actions.copy(url))? {
                         return Err("CLIPBOARD_UNAVAILABLE");
                     }
                     return Ok(Value::Null);
@@ -320,14 +333,41 @@ pub async fn serve(
         links: HashMap::new(),
     };
     while let Some(request) = inbox.recv().await {
+        // Honor explicit revocation even if the trusted host closed just after
+        // writing it. Drop queued UI actions after disconnect.
+        if inbox.is_closed() && request.op != Method::Logout {
+            continue;
+        }
         let id = request.id;
         let result = if request.op == Method::Login {
             host.login(id, &mut inbox).await
         } else {
-            host.dispatch(request).await
+            host.dispatch(request, &inbox).await
         };
         if respond(id, result).is_err() {
             break;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_late_order_response_cannot_open_or_copy_after_eof_even_with_queued_input() {
+        let (sender, inbox) = mpsc::channel(1);
+        let mut calls = 0;
+        while_connected(&inbox, || calls += 1).unwrap();
+        sender
+            .try_send(Request {
+                id: 2,
+                op: Method::CopyLink,
+                order_id: None,
+            })
+            .unwrap();
+        drop(sender);
+        assert_eq!(while_connected(&inbox, || calls += 1), Err("CANCELLED"));
+        assert_eq!(calls, 1);
     }
 }

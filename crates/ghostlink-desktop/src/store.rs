@@ -7,7 +7,11 @@ use keyring::secret_service as platform;
 use keyring::windows as platform;
 use keyring::{Entry, Error as KeyringError};
 use sha2::{Digest, Sha256};
-use std::sync::Arc;
+use std::{
+    collections::HashMap,
+    sync::{Arc, LazyLock, Weak},
+};
+use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
@@ -17,8 +21,20 @@ compile_error!("Ghostlink desktop requires a supported OS credential store.");
 pub(crate) enum Credential {
     Active(Zeroizing<String>),
     Revoking(Zeroizing<String>),
-    // A retry held by the client after a failed write, never loaded from disk.
-    Recovering(Zeroizing<String>),
+}
+
+// In-process state is held under the operation lock. Only Ready permits
+// restoration or API access. The two existing keyring formats stay unchanged.
+#[derive(Default)]
+pub(crate) enum Recovery {
+    #[default]
+    Ready,
+    // A user requested logout but the keyring may still be locked.
+    LogoutRequested,
+    // Attempt to persist the revocation marker before revoking this credential.
+    Revoke(Zeroizing<String>),
+    // Revocation succeeded or the service rejected the credential with a 401.
+    Clear,
 }
 
 pub(crate) enum Store {
@@ -58,6 +74,26 @@ impl Store {
             #[cfg(test)]
             fail_writes: std::sync::atomic::AtomicBool::new(false),
         }
+    }
+
+    // Distinct handles for the same OS entry must share recovery and serialize
+    // writes. The registry holds no credentials and never keeps a client alive.
+    pub(crate) fn operation_lock(&self) -> Arc<Mutex<Recovery>> {
+        type Registry = HashMap<(String, String), Weak<Mutex<Recovery>>>;
+        static LOCKS: LazyLock<std::sync::Mutex<Registry>> = LazyLock::new(Default::default);
+        let key = match self {
+            Self::Keyring { service, account } => (service.clone(), account.clone()),
+            #[cfg(any(test, feature = "test-support"))]
+            Self::Memory { .. } => return Arc::default(),
+        };
+        let mut locks = LOCKS.lock().unwrap_or_else(|poison| poison.into_inner());
+        if let Some(lock) = locks.get(&key).and_then(Weak::upgrade) {
+            return lock;
+        }
+        locks.retain(|_, lock| lock.strong_count() != 0);
+        let lock = Arc::default();
+        locks.insert(key, Arc::downgrade(&lock));
+        lock
     }
 
     fn entry(&self) -> Result<Entry> {

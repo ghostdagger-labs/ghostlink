@@ -81,14 +81,19 @@ const errors = new Set([
 
 // Called by the trusted main process only. Never use renderer input to select a
 // binary, supply environment variables, choose a URL, or construct command lines.
+const helperKeys = new Set([
+  'HOME', 'USER', 'LOGNAME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'SYSTEMROOT', 'WINDIR', 'COMSPEC',
+  'PATH', 'TMP', 'TEMP', 'TMPDIR', 'LANG', 'LC_ALL', 'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY',
+  'DBUS_SESSION_BUS_ADDRESS', 'XDG_RUNTIME_DIR', 'XDG_CURRENT_DESKTOP', 'XDG_SESSION_TYPE', 'XDG_SESSION_DESKTOP',
+  'XDG_CONFIG_HOME', 'XDG_CONFIG_DIRS', 'XDG_DATA_HOME', 'XDG_DATA_DIRS', 'XDG_STATE_HOME', 'XDG_CACHE_HOME',
+]);
+
 function helperEnvironment(env) {
   // The helper may open the default browser. Do not pass it the app's secrets,
   // development trust overrides, Node options or loader control variables.
   const childEnv = {};
   for (const [key, value] of Object.entries(env)) {
-    if (/^(HOME|USER|LOGNAME|USERPROFILE|APPDATA|LOCALAPPDATA|SYSTEMROOT|WINDIR|COMSPEC|PATH|TMP|TEMP|TMPDIR|LANG|LC_ALL|DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|DBUS_SESSION_BUS_ADDRESS|XDG_[A-Z_]+)$/i.test(key)) {
-      childEnv[key] = value;
-    }
+    if (helperKeys.has(key.toUpperCase())) childEnv[key] = value;
   }
   return childEnv;
 }
@@ -199,18 +204,40 @@ function bindDesktop({ ipcMain, webContents: contents, documentUrl, enableAccoun
       if (op === 'checkApi' && enableAccountCheck !== true) continue;
       const channel = 'ghostlink:' + op;
       ipcMain.handle(channel, async (event, ...args) => {
+        let retired = false;
+        let waiting = false;
+        let frame;
+        // A reload can keep the same URL and WebFrameMain. Never deliver an old
+        // request to the new document, even when both are local and trusted.
+        const retire = () => {
+          retired = true;
+          if (!disposed && waiting) {
+            waiting = false;
+            void native.run('cancel', []).catch(() => {});
+          }
+        };
+        const trusted = () => {
+          try {
+            return !disposed && !retired && event.sender === contents && !contents.isDestroyed() &&
+              frame && frame === contents.mainFrame && frame.origin === origin &&
+              frame.url === documentUrl && contents.getURL() === documentUrl;
+          } catch { return false; } // A frame can detach while native work settles.
+        };
         try {
-          const frame = event.senderFrame;
-          const trusted = () => !disposed && event.sender === contents && !contents.isDestroyed() &&
-            frame && frame === contents.mainFrame && frame.origin === origin &&
-            frame.url === documentUrl && contents.getURL() === documentUrl;
+          frame = event.senderFrame;
           if (!trusted()) return { error: unavailable };
+          contents.once('did-navigate', retire);
           const value = await native.run(op, args, progress => {
-            if (!trusted()) throw new Error();
+            waiting = true;
+            if (!trusted()) return retire();
             frame.send('ghostlink:waiting', progress);
           });
           return trusted() ? { value } : { error: unavailable };
-        } catch (error) { return { error: errors.has(error) ? error : unavailable }; }
+        } catch (error) {
+          return { error: trusted() && errors.has(error) ? error : unavailable };
+        } finally {
+          contents.removeListener('did-navigate', retire);
+        }
       });
       // Never remove another instance's handler when registration fails.
       channels.push(channel);

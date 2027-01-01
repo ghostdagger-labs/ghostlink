@@ -1,6 +1,7 @@
 import { GhostlinkError } from '@ghostdagger/ghostlink-core';
 import type { DesktopPaymentVerification, Network } from '@ghostdagger/ghostlink-core';
 import type { DesktopPaymentRecord, DesktopVerificationStorage, StoredVerification } from './storage.js';
+import { acceptanceGraceMs, createSettlement, type DesktopSettlementPolicy, type DesktopVerificationSchedule } from './settlement.js';
 import { hash, hexToken } from './tokens.js';
 
 /** Complete, current address history from a trusted Kaspa indexer, independent of the wallet. */
@@ -35,6 +36,8 @@ export interface DesktopVerificationConfig {
   maxAgeMs?: number;
   /** Total budget per source snapshot, default 10 seconds. */
   timeoutMs?: number;
+  /** Opt into staged freshness, durable worker leases and bounded batch parallelism. Omit for beta.5 behavior. */
+  settlement?: DesktopSettlementPolicy;
 }
 
 /** Authoritative, repeatable access to a single durable grant. Use idempotencyKey for downstream effects. */
@@ -56,6 +59,8 @@ export interface ReconciliationResult {
   readonly verification: DesktopPaymentVerification;
   /** Only the worker that committed the first durable grant can observe true. */
   readonly newlyGranted: boolean;
+  /** Only returned when this worker commits a check under a settlement policy. */
+  readonly schedule?: DesktopVerificationSchedule;
 }
 
 /** Run on a trusted server or scheduled worker. Never expose these operations as public HTTP routes. */
@@ -116,7 +121,7 @@ function evaluate(row: StoredVerification, snapshot: KaspaPaymentSnapshot, time:
     for (const output of tx.outputs) if (output.address === payment.toAddress) received += output.amountSompi;
     if (!received) continue;
     if (match || received !== BigInt(payment.amountSompi) || tx.acceptingBlockBlueScore! <= startBlueScore ||
-        tx.acceptingBlockTime! < payment.createdAt || tx.acceptingBlockTime! > payment.expiresAt + 30 * 60_000 ||
+        tx.acceptingBlockTime! < payment.createdAt || tx.acceptingBlockTime! > payment.expiresAt + acceptanceGraceMs ||
         (grantedTransactionId && tx.transactionId !== grantedTransactionId)) return missing('conflict');
     assertSource(tx.acceptingBlockTime! <= time);
     match = tx;
@@ -150,6 +155,13 @@ export function createDesktopVerification(config: DesktopVerificationConfig, pol
       !validScore(recheckMs) || recheckMs < 1000 || !validScore(maxAgeMs) || maxAgeMs <= recheckMs || maxAgeMs > 86_400_000) {
     throw new Error('Configure a trusted source, positive blue score depth and bounded verification intervals.');
   }
+  const settlement = config.settlement === undefined ? undefined :
+    createSettlement(config.settlement, { recheckMs, maxAgeMs }, requiredBlueScoreDepth);
+  const scheduling = store.scheduling;
+  if (settlement && (typeof scheduling?.claimDue !== 'function' || typeof scheduling.save !== 'function')) {
+    throw new Error('Settlement requires storage with atomic scheduling support.');
+  }
+
   async function inspect(network: Network, address: string) {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -178,15 +190,23 @@ export function createDesktopVerification(config: DesktopVerificationConfig, pol
   function project(row: StoredVerification): DesktopPaymentVerification {
     const { state } = row;
     if (state.status !== 'confirmed' && state.status !== 'confirming') return state;
-    const age = now() - Date.parse(state.checkedAt ?? '');
-    if (!Number.isFinite(age) || age < 0 || age >= maxAgeMs) return absent(state, 'unavailable', state.checkedAt);
+    const checked = Date.parse(state.checkedAt ?? '');
+    const time = now();
+    const expires = settlement?.validUntil(row) ??
+      Math.min(checked + maxAgeMs, row.confirmation?.validUntil ?? Infinity);
+    if (!(time >= checked && time < expires)) return absent(state, 'unavailable', state.checkedAt);
     return state;
   }
 
   async function reconcile(clientId: string, orderId: string): Promise<ReconciliationResult | null> {
     const current = await store.load(clientId, orderId);
     if (!current || !attempted(current.payment)) return null;
+    return observe(current);
+  }
+
+  async function observe(current: StoredVerification): Promise<ReconciliationResult | null> {
     const { payment, state } = current;
+    const { clientId, orderId } = payment;
     let next: DesktopPaymentVerification;
     try {
       assertSource(clients.has(clientId) && networks.includes(payment.network));
@@ -195,26 +215,51 @@ export function createDesktopVerification(config: DesktopVerificationConfig, pol
     } catch {
       next = absent(state, 'unavailable', iso(now()));
     }
-    const due = now() + recheckMs;
-    let outcome = await store.save(current, next, due);
+    let plan = settlement?.schedule(current, next);
+    const save = () => plan
+      ? scheduling!.save(current, next, plan.result.nextCheckAt, plan.confirmation)
+      : store.save(current, next, now() + recheckMs);
+    let outcome = await save();
     if (outcome === 'duplicate') {
       next = absent(state, 'conflict', iso(now()));
-      outcome = await store.save(current, next, due);
+      plan = settlement?.schedule(current, next);
+      outcome = await save();
       if (outcome === 'duplicate') throw new Error('Payment verification storage rejected conflict state.');
     }
     if (outcome === 'stale') {
       const latest = await store.load(clientId, orderId);
       return latest && { clientId, orderId, verification: project(latest), newlyGranted: false };
     }
-    return { clientId, orderId, verification: next, newlyGranted: !state.grantedAt && !!next.grantedAt };
+    return { clientId, orderId, verification: next, newlyGranted: !state.grantedAt && !!next.grantedAt,
+      ...(plan && { schedule: plan.result }) };
   }
 
   const worker: DesktopVerificationWorker = {
     reconcile,
     async reconcileDue(limit = 20) {
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error('Use a batch size from 1 to 100.');
-      const orders = await store.due(now(), limit);
       const results: ReconciliationResult[] = [];
+      const through = now();
+      if (settlement && scheduling) {
+        // Only lease work that can start immediately. Never hold database locks across source I/O.
+        // Wait for all in-flight writes before reporting a storage error. Do not retry ambiguous commits.
+        for (let offset = 0; offset < limit; offset += settlement.concurrency) {
+          const count = Math.min(limit - offset, settlement.concurrency);
+          const batch = await Promise.allSettled(Array.from({ length: count }, async () => {
+            const current = await scheduling.claimDue(through, now() + timeoutMs + 5_000);
+            return current && observe(current);
+          }));
+          let drained = false;
+          for (const item of batch) {
+            if (item.status === 'rejected') throw item.reason;
+            if (item.value) results.push(item.value);
+            else drained = true;
+          }
+          if (drained) break;
+        }
+        return results;
+      }
+      const orders = await store.due(through, limit);
       for (const { clientId, orderId } of orders) {
         const result = await reconcile(clientId, orderId);
         if (result) results.push(result);
@@ -223,9 +268,19 @@ export function createDesktopVerification(config: DesktopVerificationConfig, pol
     },
   };
 
-  async function entitlement(clientId: string, orderId: string, accountId: string): Promise<DesktopPaymentEntitlement | null> {
+  async function entitlement(clientId: string, orderId: string, accountId: string,
+    authorizeUntil?: (payment: DesktopPaymentRecord) => Promise<number | null>): Promise<DesktopPaymentEntitlement | null> {
     const row = await store.load(clientId, orderId);
-    if (!row || !clients.has(clientId) || row.payment.accountId !== accountId || !networks.includes(row.payment.network)) return null;
+    if (!row || !clients.has(clientId) || row.payment.accountId !== accountId || !networks.includes(row.payment.network) ||
+        row.payment.clientId !== clientId || row.payment.orderId !== orderId || row.state.status !== 'confirmed') return null;
+    if (authorizeUntil) {
+      const deadline = await authorizeUntil(row.payment);
+      if (deadline === null) return null;
+      // Session and merchant checks can wait on external services. Deny if a concurrent
+      // worker changed the evidence or the credential expired during the final read.
+      const latest = await store.load(clientId, orderId);
+      if (latest?.version !== row.version || !(now() < deadline)) return null;
+    }
     const { grantedAt, transactionId, status } = project(row);
     if (status !== 'confirmed' || !grantedAt || !transactionId || transactionId !== row.grantedTransactionId) return null;
     const { network, toAddress, amountSompi } = row.payment;

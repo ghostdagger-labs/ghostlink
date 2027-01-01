@@ -434,17 +434,16 @@ impl DesktopClient {
         order_id: &str,
     ) -> Result<(AuthSession, T)> {
         validate_order_id(order_id)?;
-        let _guard = self.exclusive()?;
-        let token = match self.credential().await? {
+        let guard = self.exclusive()?;
+        let token = match self.credential(&guard).await? {
             Some(Credential::Active(token)) => token,
             Some(Credential::Revoking(_)) => return Err(Error::RevocationPending),
-            Some(Credential::Recovering(_)) => return Err(Error::Storage),
             None => return Err(Error::Unauthorized),
         };
         // Use the same credential for the verified session and the order request.
         // Neither the WebView nor a cached receipt can supply the paying identity.
-        let session = self
-            .lookup_session(&token)
+        let (session, _guard) = self
+            .lookup_session(&token, guard)
             .await?
             .ok_or(Error::Unauthorized)?;
         let post = self

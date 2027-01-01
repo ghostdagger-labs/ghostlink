@@ -26,8 +26,18 @@ async fn sign_in(
 - Launch the validated URL in the system browser and immediately await `pending.finish()`. For clipboard fallback, obtain `let link = pending.copy_link();` before calling `finish()`. On an explicit copy action use `link.authorization_url()` directly in Rust. It returns `None` after callback, expiry, cancellation or drop. Do not cache or log the URL. The URL is private and short-lived.
 - Keep a `pending.cancellation()` handle for a cancel button. Call `cancel()` on the handle and continue awaiting `finish()` so an exchange already in progress can be revoked. Dropping the pending request before exchange closes the listener. A desktop cancellation does not dismiss a wallet prompt or cancel the hosted browser session.
 - For protected data, call `client.get_authenticated::<ResponseType>("/api/private").await?` with an application-owned path. The helper expects same-origin HTTP 200 JSON up to 64 KiB and follows no redirects. Expose specific application actions to the WebView. Keep credential handling, URL selection and arbitrary HTTP access in native code.
-- Call `client.logout().await?` to revoke desktop access. A persisted pending record blocks restoration after offline logout. Retry with `logout()` or `session()` after reconnecting. If both the keyring write and server revocation fail, `Error::Storage` indicates unresolved sign-out. Only live clones of this client block access in that case. Unlock the store and retry before quitting.
+- Call `client.logout().await?` to revoke desktop access. A persisted pending record blocks restoration after offline logout. Retry with `logout()` or `session()` after reconnecting. Keep the UI signed out during recovery.
 - On `Error::RateLimited`, wait a minute and check the original session or order. Avoid automatic retries of consent or payments.
+
+## Recover a session safely
+
+Keep the native client and Tokio runtime alive until sign-in, sign-out and any cleanup finish. Handles for the same credential in this process share an operation lock and recovery state. If an in-flight operation returns `Error::Busy` to a second caller, let the first operation finish before checking the session again.
+
+- **Interrupted exchange.** If the caller drops the result before receiving it, the client attempts to revoke the returned credential. A malformed response with one usable credential and an invalid session or unexpected envelope fields also triggers revocation. If the exchange reply never arrives, the client has no credential to revoke. Leave access closed and rely on server revocation or expiry. Never replay the callback code.
+- **Locked or unreadable keyring.** A logout request blocks account access in memory even if reading or writing the keyring fails. On `Error::Storage`, unlock the store and retry `logout()` or `session()` before quitting. If server revocation succeeded or a session check returned HTTP 401, a failed local deletion can be retried offline. Resolve malformed stored data through a trusted support process and revoke the corresponding session on the server.
+- **Lost logout reply.** A durable revocation record survives restart. `Error::RevocationPending` means a later session check or logout must complete server revocation. If both persistence and revocation fail, the in-memory block ends when the last client for that credential goes away. A process crash can interrupt cleanup. Keep the server's idle and absolute expiry policies in force.
+
+The original active and pending keyring entries remain readable. Run one application instance per credential. The operation lock cannot coordinate separate processes.
 
 ## Connect a renderer
 
@@ -82,7 +92,7 @@ For protected content, have the backend enforce the current entitlement at reque
 
 ## Runtime and testing
 
-The client uses macOS Keychain, Windows Credential Manager or Linux Secret Service. Linux builds require D-Bus development headers and a running Secret Service provider for credential access. The credential is scoped by client ID, origin and network. Run one application instance per credential. Cloned handles serialize operations within the native process.
+The client uses macOS Keychain, Windows Credential Manager or Linux Secret Service. Linux builds require D-Bus development headers and a running Secret Service provider for credential access. The credential is scoped by client ID, origin and network.
 
 System certificate trust is the default. Debug builds can supply a local HTTPS trust root with `DesktopClient::with_local_ca` for localhost or literal loopback origins only. Debug credentials using a custom CA are now isolated by the PEM digest. Existing debug sessions in the old scope are not migrated. Revoke them on the service or let them expire. Builds without debug assertions reject `test-support`. In debug builds this feature exposes a separate `for_testing` constructor that uses an in-memory credential store for the HTTPS integration harness.
 

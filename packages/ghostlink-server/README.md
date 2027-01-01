@@ -6,6 +6,8 @@ Node 24 authentication verification, Web handlers, Node HTTP adapter and durable
 
 [Desktop verification](https://www.ghostlinksdk.com/docs/desktop-verification) adds opt-in reconciliation against an independent Kaspa source. Configure `desktop.payments.verification`, schedule `auth.paymentVerification.reconcileDue()` on the server and protect purchased resources with `auth.getDesktopPaymentEntitlement(request, clientId, orderId)`. Use a dedicated receiving address per order and migrate storage before enabling verification.
 
+In this source checkout, the optional [settlement policy](../../docs/protocol/desktop-verification-v1.md#staged-verification-in-newer-source-checkouts) assigns longer rechecks to continuously confirmed purchases, limits parallel source inspections and leases due work across workers. Keep the fixed schedule by omitting `settlement`. Migrate the database before enabling it. Review the maximum reversal detection delay and always check current entitlement on the server.
+
 For [guest checkout](https://www.ghostlinksdk.com/docs/desktop-guest), issue a credential with `createDesktopGuestCredential()`, persist its digest and deadline per order, and configure `desktop.payments.resolveGuestOrder`. Authorize guest resources with `auth.getDesktopGuestPaymentEntitlement(request, clientId, orderId, network)`. Guest credentials cannot create account sessions.
 
 ```ts

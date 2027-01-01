@@ -15,6 +15,24 @@ const LOCAL: &str = if cfg!(windows) {
 const REMOTE: &str = "https://wallet.example/desktop";
 
 #[test]
+fn protected_probe_returns_only_the_validated_account() {
+    let expected = "fixture-account".to_owned();
+    let account = |id: &str| Account {
+        account_id: id.to_owned(),
+    };
+    assert_eq!(
+        account(&expected).verify(expected.clone()),
+        Ok(expected.clone())
+    );
+    for other in ["different-account", "private diagnostic", ""] {
+        assert_eq!(
+            account(other).verify(expected.clone()),
+            Err("INVALID_RESPONSE")
+        );
+    }
+}
+
+#[test]
 fn compiled_acl_only_grants_wallet_actions_to_the_local_main_webview() {
     let mut context: tauri::Context<tauri::Wry> = tauri::generate_context!();
     let authority = context.runtime_authority_mut();

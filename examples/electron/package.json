@@ -10,7 +10,7 @@
     "build": "cargo build --locked --manifest-path native/Cargo.toml --target-dir native/target",
     "start": "npm run build && electron .",
     "fixture": "cargo build --locked --manifest-path native/Cargo.toml --target-dir native/target --features fixtures --example fixture",
-    "test": "npm run fixture && node --test test/*.test.cjs",
+    "test": "cargo test --locked --manifest-path native/Cargo.toml --target-dir native/target && npm run fixture && node --test test/*.test.cjs",
     "smoke": "npm run fixture && node test/run-smoke.cjs"
   },
   "overrides": {

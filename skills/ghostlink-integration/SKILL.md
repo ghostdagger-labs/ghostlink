@@ -53,6 +53,14 @@ The Electron example loads one demo credential at startup. Implement private pro
 - For fulfillment follow `docs/protocol/desktop-verification-v1.md`. Before issuing orders, reserve a fresh merchant address per invoice, configure an independent trusted history source and a positive confirmation depth, and run `paymentVerification.reconcileDue()` on a supervised server worker. Status reads do not reconcile. Orders created without verification cannot gain grants later.
 - Bind each protected resource to its server-side order. Check `getDesktopPaymentEntitlement(request, clientId, orderId)` or `getDesktopGuestPaymentEntitlement(request, clientId, orderId, network)` on every access. Deny missing, stale, conflicted or unavailable evidence. Deduplicate external delivery durably with the grant's idempotency key. Keep secrets, full handoff URLs and headers out of diagnostics.
 
+### Newer server checkouts
+
+Inspect the installed declarations first. Published beta.5 and the pinned walkthrough use fixed polling and the original guest credential. In newer checkouts:
+
+- If `DesktopSettlementPolicy` exists, keep fixed polling unless the merchant has chosen the risk windows and depths. Follow `docs/protocol/desktop-verification-v1.md` for the storage migration, supervised batches and rollback. Check server entitlement even for settled orders. Never increase freshness to hide an outage.
+- If `DesktopGuestOrder.originalTokenHash` exists, use it only for a merchant-authorized read-only replacement after an independent ownership check. Store the first digest and the new credential digest separately. Follow `docs/protocol/desktop-guest-v1.md`. Recovery cannot initiate another payment.
+- Keep the Rust runtime alive during cleanup. Retry unresolved logout after unlocking the credential store. Verify interruption, conflicting observations, missed reports, revoked guest credentials and duplicate fulfillment with fixtures.
+
 ## Verify changes
 
 Run the target app's typecheck and tests. In the source checkout use `pnpm exec playwright install chromium` then `pnpm test:desktop` after the desktop build. For Electron run `npm --prefix examples/electron ci`, `npm --prefix examples/electron test` and `npm --prefix examples/electron run smoke` with a display. Exercise denial, cancellation, restart, credential isolation, lost reports, stale observations and duplicate delivery with fixtures. Identify mocked checks separately from real wallet, signed install and independent security acceptance. Report outstanding release gates from `docs/testing/desktop-acceptance.md`.

@@ -1,6 +1,6 @@
 ---
 description: "Bind a browser wallet signature to a native app using a one-time loopback code, S256 PKCE and a revocable desktop session."
-updated: '2026-12-31'
+updated: '2027-01-01'
 ---
 # Hosted desktop authorization v1
 
@@ -57,6 +57,8 @@ Native requests omit cookies, Origin, Fetch Metadata and browser-only Ghostlink 
 The server stores hashes of request handles, codes and access tokens. It retains the callback, state, PKCE challenge and login receipt as needed for verification. Protect the database and backups. The native client keeps the bearer credential in the OS credential store and exposes public session metadata to the WebView. The default absolute expiry is 24 hours from verification. Successful session reads refresh the 30-minute idle window up to that deadline. There is no refresh token.
 
 Use `getDesktopSession(request, expectedClientId)` for native routes and `getSession(request)` for browser cookie routes. Enforce application permissions for each operation. A desktop credential remains independent after exchange. Website logout and wallet disconnection do not revoke it. The Rust client attempts to persist pending revocation before logout. A network failure with a persisted marker blocks restoration until a later session check or logout completes revocation. If both storage and revocation fail, the live client blocks access in memory and reports a storage error. That block cannot survive process exit. The server credential can remain valid until revocation or expiry.
+
+In the newer Rust source preview, handles in one process share a lock for the same credential scope. A locked keyring during logout blocks account use in memory. Keep a handle and the Tokio runtime alive, unlock the store and retry `logout()` or `session()`. The client can retry deleting a revoked credential offline. It also attempts revocation if a sign-in result is dropped before delivery. Abrupt termination can interrupt these steps. Use one process per credential and keep an independent server-side revocation procedure.
 
 ## Operational boundaries
 

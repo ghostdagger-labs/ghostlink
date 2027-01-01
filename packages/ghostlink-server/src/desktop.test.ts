@@ -81,7 +81,17 @@ function fixture(options: Partial<GhostlinkServerConfig> = {}) {
     expect([...url.searchParams.keys()]).toEqual(['code', 'state']);
     return { b, requestId, accountId, exchange: { code: url.searchParams.get('code'), clientId, codeVerifier, redirectUri } };
   }
-  return { server, post, request, browser, grant, advance: (ms: number) => { now += ms; } };
+  function duringNextVerificationRead(change: () => unknown) {
+    const verification = config.storage.verification!;
+    const load = verification.load;
+    verification.load = async (...args) => {
+      verification.load = load;
+      const row = await load(...args);
+      await change();
+      return row;
+    };
+  }
+  return { server, post, request, browser, grant, storage: config.storage, duringNextVerificationRead, advance: (ms: number) => { now += ms; } };
 }
 
 describe('hosted desktop authorization', () => {
@@ -112,7 +122,7 @@ describe('hosted desktop authorization', () => {
       { codeChallengeMethod: undefined }, { state: '123' }, { network: 'testnet-10' }, { codeChallenge: 'z'.repeat(43) }]) {
       expect((await f.post('/desktop/start', { ...start, ...extra })).status).toBe(400);
     }
-    for (const header of ['Origin', 'Sec-Fetch-Site', 'Cookie', 'Authorization']) {
+    for (const header of ['Origin', 'Sec-Fetch-Site', 'Sec-Fetch-Mode', 'Sec-Fetch-Dest', 'Sec-Fetch-User', 'Cookie', 'Authorization']) {
       expect((await f.post('/desktop/start', start, { [header]: origin })).status).toBe(400);
     }
     expect((await f.post('/desktop/start?evil=1', start)).status).toBe(400);
@@ -311,6 +321,12 @@ describe('desktop payment entitlements', () => {
     expect(await grant({ Authorization: 'Bearer invalid' })).toBeNull();
     expect(await grant(f.headers, 'other')).toBeNull();
     expect(await grant(f.headers, clientId, second.orderId)).toBeNull();
+    // A second session for this account is revoked after the account check,
+    // while its entitlement read is waiting on storage.
+    const another = await f.login();
+    f.duringNextVerificationRead(() => f.post('/desktop/logout', { clientId }, another.headers, true));
+    expect(await grant(another.headers)).toBeNull();
+    expect(await grant()).toMatchObject({ ...order, accountId: f.accountId });
     f.advance(60_000);
     expect(await grant()).toBeNull();
     expect(await (await f.native('status')).json()).toMatchObject({ payment: { verification: { status: 'unavailable' } } });
@@ -481,6 +497,9 @@ describe('merchant-authorized guest checkout', () => {
   function setup() {
     let active = true;
     let tokenHash = guest.tokenHash;
+    let originalTokenHash: string | undefined;
+    let amountSompi = terms.amountSompi;
+    let duringInspection: (() => void) | undefined;
     const tokenExpiresAt = Date.now() + 120_000;
     let snapshot: KaspaPaymentSnapshot = { network: request.network, blueScore: 100, transactions: [] };
     const f = fixture({ desktop: { clients, payments: {
@@ -488,9 +507,9 @@ describe('merchant-authorized guest checkout', () => {
       resolveGuestOrder: input => {
         expect(Object.keys(input).sort()).toEqual(['clientId', 'network', 'orderId']);
         return active && input.orderId === order.orderId && input.clientId === clientId
-          ? { ...terms, toAddress: recipient, tokenHash, tokenExpiresAt } : null;
+          ? { ...terms, toAddress: recipient, amountSompi, tokenHash, tokenExpiresAt, originalTokenHash } : null;
       },
-      verification: { source: { inspect: async () => snapshot }, requiredBlueScoreDepth: 10 },
+      verification: { source: { inspect: async () => { duringInspection?.(); return snapshot; } }, requiredBlueScoreDepth: 10 },
     } } });
     const native = (action: string, data: unknown = request, auth: Record<string, string> = headers, peer = false) =>
       f.post(path + action, data, auth, peer);
@@ -507,6 +526,14 @@ describe('merchant-authorized guest checkout', () => {
     }
     return { ...f, native, launch, guestGrant: grant, disable: () => { active = false; },
       replace: () => { tokenHash = createDesktopGuestCredential().tokenHash; },
+      recover(original = guest.tokenHash) {
+        const next = createDesktopGuestCredential();
+        tokenHash = next.tokenHash;
+        originalTokenHash = original;
+        return { Authorization: 'Ghostlink-Guest ' + next.token };
+      },
+      reviseAmount() { amountSompi++; },
+      onInspect(change: () => void) { duringInspection = change; },
       settle(at: string) {
         snapshot = { network: request.network, blueScore: 120, transactions: [{
           transactionId: 'e'.repeat(64), acceptingBlockHash: 'd'.repeat(64), acceptingBlockBlueScore: 110,
@@ -530,7 +557,7 @@ describe('merchant-authorized guest checkout', () => {
       'Ghostlink-Guest ' + guest.tokenHash, 'Ghostlink-Guest ' + 'f'.repeat(64)]) {
       expect((await f.native('start', request, { Authorization })).status).toBe(401);
     }
-    for (const key of ['Origin', 'Cookie', 'Sec-Fetch-Site', 'X-Ghostlink-CSRF']) {
+    for (const key of ['Origin', 'Cookie', 'Sec-Fetch-Site', 'Sec-Fetch-Dest', 'X-Ghostlink-CSRF']) {
       expect((await f.native('start', request, { ...headers, [key]: origin })).status).toBe(400);
     }
     for (const change of [{ clientId: 'other' }, { orderId: 'invoice-43' }, { network: 'testnet-10' },
@@ -587,6 +614,106 @@ describe('merchant-authorized guest checkout', () => {
     f.disable();
     expect(await f.guestGrant()).toBeNull();
     expect((await f.native('status')).status).toBe(401);
+  });
+
+  it('recovers a claimed receipt and the same verified grant with a merchant-issued replacement credential', async () => {
+    const f = setup(), b = await f.browser();
+    const { claim, payment } = await f.launch();
+    const { reportToken } = await (await b.call(path + 'claim', claim)).json();
+    const replacement = f.recover();
+    expect((await f.native('status')).status).toBe(401);
+    expect(await f.guestGrant(replacement)).toBeNull();
+    // Lost reports stay unknown. Recovery can only read the original order.
+    const unknown = { payment: { ...payment, status: 'unknown', walletId: 'kasware' } };
+    expect(await (await f.native('start', request, replacement, true)).json()).toEqual(unknown);
+    expect(await (await f.native('status', request, replacement)).json()).toEqual(unknown);
+    // Rotation cannot undo a wallet prompt. The original reporting browser can
+    // finish its single report, and independent verification still decides access.
+    expect((await b.call(path + 'report', { reportToken, status: 'submitted', transactionIds: ['e'.repeat(64)] })).status).toBe(200);
+    expect(await f.guestGrant(replacement)).toBeNull();
+    f.settle(payment.createdAt);
+    await f.server.paymentVerification!.reconcileDue();
+    const grant = await f.guestGrant(replacement);
+    expect(grant).toMatchObject({ kind: 'guest', transactionId: 'e'.repeat(64), ...request });
+    expect(await f.guestGrant()).toBeNull();
+    expect(JSON.stringify(grant)).not.toMatch(/guest:|token/i);
+    const next = f.recover();
+    expect(await f.guestGrant(replacement)).toBeNull();
+    expect(await f.guestGrant(next)).toEqual(grant);
+    const read = await (await f.native('start', request, next)).json();
+    expect(Object.keys(read)).toEqual(['payment']);
+    expect(read.payment).toMatchObject({ status: 'submitted', verification: { status: 'confirmed' } });
+    expect(JSON.stringify(read)).not.toMatch(/guest:|token/i);
+    f.reviseAmount();
+    expect(await f.guestGrant(next)).toBeNull();
+    expect((await f.native('status', request, next)).status).toBe(401);
+  });
+
+  it('does not issue an order or reopen a pending browser authorization with a recovery credential', async () => {
+    const fresh = setup();
+    expect((await fresh.native('start', request, fresh.recover())).status).toBe(401);
+    const f = setup(), b = await f.browser();
+    const { requestId, claim } = await f.launch();
+    const replacement = f.recover();
+    expect((await f.native('start', request, replacement)).status).toBe(401);
+    expect((await f.native('status', request, replacement)).status).toBe(401);
+    expect((await b.call(path + 'inspect', { requestId })).status).toBe(401);
+    expect((await b.call(path + 'claim', claim)).status).toBe(401);
+    expect((await b.call(path + 'deny', { requestId })).status).toBe(401);
+    expect(await f.server.paymentVerification!.reconcileDue()).toEqual([]);
+  });
+
+  it('rejects an untrusted or mismatched recovery binding and allows a correctly bound terminal receipt', async () => {
+    const f = setup(), b = await f.browser();
+    const { requestId } = await f.launch();
+    expect((await b.call(path + 'deny', { requestId })).status).toBe(200);
+    expect((await f.native('status', { ...request, originalTokenHash: guest.tokenHash })).status).toBe(400);
+    for (const digest of ['invalid', 'f'.repeat(64)]) {
+      const replacement = f.recover(digest);
+      expect((await f.native('status', request, replacement)).status).toBe(401);
+      expect((await f.native('start', request, replacement)).status).toBe(401);
+    }
+    const replacement = f.recover();
+    expect(await (await f.native('status', request, replacement)).json()).toMatchObject({ payment: { status: 'denied' } });
+    f.advance(120_000);
+    expect((await f.native('status', request, replacement)).status).toBe(401);
+  });
+
+  it('withholds a handoff on rotation during the claim write and keeps the claim single-use', async () => {
+    const f = setup(), b = await f.browser();
+    const { claim } = await f.launch();
+    const store = f.storage.guestPayments!;
+    const save = store.claim;
+    store.claim = async (...args) => {
+      const committed = await save(...args);
+      f.recover();
+      return committed;
+    };
+    const response = await b.call(path + 'claim', claim);
+    expect(response.status).toBe(401);
+    expect(await response.json()).not.toHaveProperty('reportToken');
+    expect((await b.call(path + 'claim', claim)).status).toBe(401);
+    const receipt = await (await f.native('start', request, f.recover())).json();
+    expect(Object.keys(receipt)).toEqual(['payment']);
+    expect(receipt.payment.status).toBe('unknown');
+  });
+
+  it('rechecks the guest owner after preflight and after delayed receipt and entitlement reads', async () => {
+    const pending = setup();
+    pending.onInspect(() => pending.recover());
+    expect((await pending.native('start')).status).toBe(401);
+    const f = setup(), b = await f.browser();
+    const { claim, payment } = await f.launch();
+    expect((await b.call(path + 'claim', claim)).status).toBe(200);
+    f.settle(payment.createdAt);
+    await f.server.paymentVerification!.reconcileDue();
+    expect(await f.guestGrant()).not.toBeNull();
+    f.duringNextVerificationRead(() => f.recover());
+    expect((await f.native('status')).status).toBe(401);
+    const replacement = f.recover();
+    expect(await f.guestGrant(replacement)).not.toBeNull();
+    f.duringNextVerificationRead(f.disable);
+    expect(await f.guestGrant(replacement)).toBeNull();
   });
 
   it.each(['expired', 'withdrawn', 'replaced', 'denied'])('blocks handoff for a %s guest order', async reason => {

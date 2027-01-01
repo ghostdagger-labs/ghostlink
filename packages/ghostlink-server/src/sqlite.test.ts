@@ -90,6 +90,11 @@ describe('SQLite storage contract', () => {
       expect(await db.verification!.load('app', 'a')).toMatchObject({ state: confirmed, startBlueScore: 10, version: 1 });
       const raw = new DatabaseSync(path);
       try {
+        for (const bad of [false, 0, null, {}, { version: 0 }, { version: 1, phase: 'settled' }, { version: 2 }]) {
+          raw.prepare("UPDATE desktop_payments SET verification_window=? WHERE order_id='a'").run(JSON.stringify(bad));
+          await expect(db.verification!.load('app', 'a')).rejects.toThrow();
+        }
+        raw.exec("UPDATE desktop_payments SET verification_window=NULL WHERE order_id='a'");
         for (const changed of [{ checkedAt: 'invalid' }, { grantedAt: null }, { requiredBlueScoreDepth: 1 },
           { transactionId: 'a'.repeat(64) }, { blueScoreDepth: 11 }, { extra: 'field' }]) {
           raw.prepare("UPDATE desktop_payments SET verification_state=? WHERE order_id='a'").run(JSON.stringify({ ...confirmed, ...changed }));

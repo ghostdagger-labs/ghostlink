@@ -9,6 +9,7 @@ export { createDesktopGuestCredential, desktopGuestTokenHash, type DesktopGuestO
 export type { DesktopConfig } from './desktop.js';
 export type { DesktopPaymentConfig, DesktopOrder } from './desktop-payments.js';
 export { createKaspaRestSource, type KaspaRestSourceOptions } from './kaspa-rest.js';
+export type { DesktopSettlementPolicy, DesktopObservationWindow, DesktopConfirmationWindow, DesktopVerificationSchedule } from './settlement.js';
 export type { DesktopVerificationConfig, DesktopVerificationWorker, DesktopPaymentEntitlement,
   KaspaPaymentSource, KaspaPaymentSnapshot, KaspaPaymentTransaction, ReconciliationResult } from './verification.js';
 
@@ -241,7 +242,14 @@ export function createGhostlinkServer(config: GhostlinkServerConfig) {
     async getDesktopPaymentEntitlement(request: Request, clientId: string, orderId: string) {
       if (!desktop?.verification || typeof orderId !== 'string' || !/^[A-Za-z0-9_-]{1,96}$/.test(orderId)) return null;
       const session = await desktop.getSession(request, clientId);
-      return session ? desktop.verification.entitlement(clientId, orderId, session.accountId) : null;
+      if (!session) return null;
+      return desktop.verification.entitlement(clientId, orderId, session.accountId, async payment => {
+        // An order read may race sign-out or expiry. Confirm ownership again before testing freshness.
+        const current = await desktop.getSession(request, clientId);
+        if (!current || current.accountId !== payment.accountId || current.network !== payment.network ||
+            current.address !== payment.fromAddress) return null;
+        return Math.min(Date.parse(current.expiresAt), Date.parse(current.idleExpiresAt));
+      });
     },
     /** Check a guest order credential and fresh grant without establishing or reading an account session. */
     async getDesktopGuestPaymentEntitlement(request: Request, clientId: string, orderId: string, network: Network) {

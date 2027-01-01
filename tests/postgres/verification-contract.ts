@@ -92,4 +92,26 @@ export async function checkVerificationStorage(store: GhostlinkStorage, peer: Gh
   expect(await claim('elsewhere')).toBe(true);
   const other = (await b.load('app', 'elsewhere'))!;
   expect(await a.save(other, confirmed, now + 30)).toBe('saved');
+
+  // Competing scheduled workers divide available work. Abandoned reservations expire.
+  const queue = a.scheduling!, otherQueue = b.scheduling!;
+  const leases = await Promise.all([queue.claimDue(now + 30, now + 90), otherQueue.claimDue(now + 30, now + 90)]);
+  expect(leases.filter(Boolean)).toHaveLength(1);
+  const lease = leases.find(Boolean)!;
+  expect(lease.payment.orderId).toBe('elsewhere');
+  expect(await a.due(now + 89, 3)).toEqual([lost, won]);
+  const claimed = await Promise.all([queue.claimDue(now + 90, now + 150), otherQueue.claimDue(now + 90, now + 150)]);
+  expect(claimed.map(r => r!.payment.orderId).sort()).toEqual(['alpha', 'beta']);
+  const retry = (await queue.claimDue(now + 90, now + 150))!;
+  expect(retry.payment.orderId).toBe('elsewhere');
+  const latest = { ...confirmed, checkedAt: new Date(now + 95).toISOString() };
+  const window = { phase: 'recent' as const, since: now + 95, validUntil: now + 500 };
+  expect(await otherQueue.save(lease, confirmed, now + 200, { ...window, since: now + 10 })).toBe('stale');
+  expect(await queue.save(retry, latest, now + 200, window)).toBe('saved');
+  const persisted = (await b.load('app', 'elsewhere'))!;
+  expect(persisted).toMatchObject({ state: latest, confirmation: window });
+  expect(persisted).not.toHaveProperty('leaseUntil');
+  // An older worker cannot inadvertently carry a longer freshness window forward.
+  expect(await b.save(persisted, latest, now + 205)).toBe('saved');
+  expect(await a.load('app', 'elsewhere')).not.toHaveProperty('confirmation');
 }

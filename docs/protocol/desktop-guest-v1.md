@@ -1,6 +1,6 @@
 ---
 description: "Provision a single-order credential for guest checkout, request browser wallet approval and verify access without creating a desktop session."
-updated: '2026-12-31'
+updated: '2027-01-01'
 ---
 # Hosted desktop guest checkout v1
 
@@ -15,7 +15,7 @@ Configure the same [hosted HTTPS service, registered clients and persistent stor
 1. Create an invoice on the merchant backend. Reserve a stable client ID and order ID pair across both checkout modes. Choose the network, checksummed recipient, exact bigint sompi amount and payment deadline. For verified purchases, allocate a new, merchant-controlled address per order.
 2. Call `createDesktopGuestCredential()` once on the trusted server. Store only `tokenHash` with that order and an absolute `tokenExpiresAt` in Unix milliseconds. Choose a lifetime long enough for confirmation, recovery and your delivery policy. Use an independent random token for every order.
 3. Deliver the 256-bit `token` to the native host through your protected merchant checkout channel. The SDK does not distribute these credentials. Store them in native memory or secure OS storage. Keep them out of launch links, deep links, query parameters, renderer state, source control, analytics and logs.
-4. Resolve orders read-only. Return null for revoked or unavailable orders. The SDK rechecks the resolver on native access and before browser handoff. Retain the original digest and terms after payment so the customer can still recover their receipt. Changing the digest invalidates access to an existing order. Recovery after a lost credential requires a merchant support process.
+4. Resolve orders read-only. Return null for revoked or unavailable orders. The SDK can consult the resolver more than once per request, including after an indexer check or storage read. Retain the original digest and terms after payment so the customer can still recover their receipt. Changing the digest alone invalidates access to an existing order.
 
 The following example takes the invoice store and delivery channel as application dependencies. Make `reserve` atomic and reject duplicate client and order pairs. Configure the returned payment options under `desktop.payments`.
 
@@ -53,6 +53,18 @@ export function guestPayments(invoices: Invoices, verification: DesktopVerificat
 ```
 
 The [verification setup](desktop-verification-v1.md) defines the source and confirmation policy. Without verification, guest receipts remain wallet reports and the entitlement helper always denies access. Keep the payment deadline (`expiresAt`) separate from the credential deadline (`tokenExpiresAt`). The customer needs a valid credential to read an old receipt.
+
+### Recover a guest purchase in the source preview
+
+The published beta.5 server and pinned walkthrough require the original credential. The following recovery option requires a server checkout where `DesktopGuestOrder` includes `originalTokenHash`. Upgrade every server instance before enabling recovery. The native request and receipt formats stay the same.
+
+1. Verify the customer's right to recover the specific purchase through a trusted merchant process. An order ID or a wallet transaction ID alone is insufficient. Return null from the resolver to suspend a lost credential.
+2. On the server, call `createDesktopGuestCredential()` for a fresh replacement. Atomically store its digest as `tokenHash` and set a new `tokenExpiresAt`. Keep the **first** credential's digest as `originalTokenHash`, including after later rotations. Never accept either digest from a browser or renderer.
+3. For this order only, return all three fields from `resolveGuestOrder` with the original network, recipient and exact bigint amount. Add `originalTokenHash` explicitly to the resolver projection in the example above. Omit it entirely for ordinary checkout. Deliver the new token privately to the native host and request `guestPaymentStatus(orderId)`.
+
+This replacement is read-only. It can retrieve a claimed, denied or expired receipt, and the entitlement helper still checks independent confirmation for each access. The order, original grant and delivery idempotency key stay unchanged. The previous token stops working. A replacement cannot create a new order, obtain a pending receipt or use the original review link.
+
+If the server detects rotation while saving a claim, it withholds the wallet handoff and the order stays `unknown`. A browser that already received a report token can still report the outcome within the reporting window. After an interruption, reconcile that same order and avoid any automatic resend.
 
 ## Hand off to the browser
 

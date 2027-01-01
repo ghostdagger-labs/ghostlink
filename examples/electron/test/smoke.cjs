@@ -1,6 +1,7 @@
 'use strict';
 const { app } = require('electron');
 const assert = require('node:assert/strict');
+const { once } = require('node:events');
 const { setTimeout: delay } = require('node:timers/promises');
 const { fixture } = require('./fixture.cjs');
 const { createWindow, entry } = require('../window.cjs');
@@ -59,6 +60,15 @@ async function smoke() {
     await wait("document.getElementById('notice').textContent.includes('copied')");
     await click('cancel');
     await ready('login');
+    // Replacing the document must release its pending login, even when the
+    // replacement has the same URL and reuses the existing main frame.
+    await click('login');
+    await ready('copy');
+    const loaded = once(contents, 'did-finish-load');
+    contents.reload();
+    await loaded;
+    await ready('login');
+    assert.equal(await evaluate('ghostlinkDesktop.copyLink().catch(error => error)'), 'LOGIN_LINK_UNAVAILABLE');
     await click('login');
     await ready('copy');
     await f.approve();

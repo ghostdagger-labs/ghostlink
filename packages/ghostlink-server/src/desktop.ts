@@ -71,7 +71,8 @@ export function createDesktopAuthorization(config: DesktopConfig, policy: Policy
   const digest = (kind: 'request' | 'code' | 'access', value: string) => hash(`${origin.origin}|${kind}|${value}`);
   function isNativeRequest(request: Request) {
     return new URL(request.url).origin === origin.origin &&
-      !['origin', 'cookie', 'sec-fetch-site', 'x-ghostlink-desktop', 'x-ghostlink-csrf'].some(key => request.headers.has(key));
+      !['origin', 'cookie', 'sec-fetch-site', 'sec-fetch-mode', 'sec-fetch-user', 'sec-fetch-dest',
+        'x-ghostlink-desktop', 'x-ghostlink-csrf'].some(key => request.headers.has(key));
   }
   function access(request: Request) {
     const raw = /^Bearer ([a-f0-9]{64})$/i.exec(request.headers.get('authorization') ?? '')?.[1];
@@ -173,11 +174,17 @@ export function createDesktopAuthorization(config: DesktopConfig, policy: Policy
     isNativeRequest, native, browser, getSession, verification: payments?.verification,
     async guestEntitlement(request: Request, clientId: string, orderId: string, network: Network) {
       const credential = guestToken(request);
-      if (!credential || !payments?.verification || !payments.authorizeGuest || !isNativeRequest(request) ||
+      const authorizeGuest = payments?.authorizeGuest;
+      if (!credential || !payments?.verification || !authorizeGuest || !isNativeRequest(request) ||
         !clients.has(clientId) || !networks.includes(network) || typeof orderId !== 'string' || !/^[A-Za-z0-9_-]{1,96}$/.test(orderId)) return null;
-      const guest = await payments.authorizeGuest(clientId, orderId, network, { token: credential });
+      const authorize = () => authorizeGuest(clientId, orderId, network, { token: credential });
+      const guest = await authorize();
       if (!guest) return null;
-      const grant = await payments.verification.entitlement(clientId, orderId, guest.owner);
+      // A delayed storage read must not deliver under a revoked or rotated credential.
+      const grant = await payments.verification.entitlement(clientId, orderId, guest.owner, async payment => {
+        const current = await authorize();
+        return current?.canRead(payment) ? current.tokenExpiresAt : null;
+      });
       if (!grant || grant.network !== network) return null;
       const { accountId: _privateOwner, ...result } = grant;
       return Object.freeze({ ...result, kind: 'guest' as const });

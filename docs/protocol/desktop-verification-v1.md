@@ -1,6 +1,6 @@
 ---
 description: "Verify exact KAS payments against an independent indexer, track reorganization risk and gate access on current server-side evidence."
-updated: '2026-12-31'
+updated: '2027-01-01'
 ---
 # Independent desktop payment verification v1
 
@@ -56,8 +56,46 @@ Run `await auth.paymentVerification!.reconcileDue()` from a trusted, supervised 
 
 - Before issuing a new link, the server checks for zero history and rejects the signed-in account's own address. Any prior activity, including an outgoing spend or unaccepted transaction, disqualifies the recipient. Prior activity returns HTTP 400. An unavailable indexer returns HTTP 503. Neither result creates an order. Failed preparations count toward the [creation limit](../security/desktop-review.md#abuse-controls).
 - Only a claimed wallet handoff becomes due. A missing, forged or rejected wallet report cannot suppress a real payment. The worker checks `unknown`, `submitted` and `rejected` orders even after logout or link expiry. It never retries a wallet request.
-- The default per-inspection timeout is 10 seconds. Each completed observation schedules another check after 15 seconds, including after a grant or conflict. If a positive observation reaches 60 seconds of age, the server withholds access until refreshed. Configure `timeoutMs`, `recheckMs` and `maxAgeMs` on the server. Monitor backlog and failed jobs. Keep enough capacity for **all** claimed orders to be checked within the freshness window. This preview retains and rechecks them indefinitely.
+- The default per-inspection timeout is 10 seconds. Each completed observation schedules another check after 15 seconds, including after a grant or conflict. If a positive observation reaches 60 seconds of age, the server withholds access until refreshed. Configure `timeoutMs`, `recheckMs` and `maxAgeMs` on the server. Monitor backlog and failed jobs. Keep enough capacity for **all** claimed orders to be checked within the freshness window. The default schedule retains and rechecks them indefinitely.
 - Access follows the most recent committed observation within that window. Source failures recorded by the worker suspend access immediately. If the worker stops or cannot write, the freshness cutoff limits how long the previous result can be used. Treat any database error as a denial.
+
+### Staged verification in newer source checkouts
+
+The published beta.5 server and the pinned walkthrough use the fixed schedule above. A server checkout that exports `DesktopSettlementPolicy` can opt into slower checks for established purchases. Omit `desktop.payments.verification.settlement` to keep the fixed schedule. The guest and account receipts, entitlement responses and original invoice depth stay the same.
+
+**Select a risk budget first.** A longer interval can delay detection of a reversal. A longer freshness window can let the last positive result authorize access during a worker outage. Keep the fixed schedule if those delays are unacceptable. Settlement is a polling policy. A merchant must still check the current server entitlement for every access.
+
+This example shows the `settlement` object in milliseconds for a **synthetic scheduling test** with an invoice depth of 10. Choose production depths, durations and capacity for your own risk and delivery model.
+
+```json
+{
+  "extended": { "afterMs": 30000, "recheckMs": 60000, "maxAgeMs": 120000 },
+  "settled": { "afterMs": 90000, "recheckMs": 3600000, "maxAgeMs": 7200000, "requiredBlueScoreDepth": 100 },
+  "recoveryRecheckMs": 300000,
+  "concurrency": 4
+}
+```
+
+| Worker phase | When it applies | Next inspection in this example |
+| --- | --- | --- |
+| `active` | Fresh claims, transfers awaiting depth and unresolved observations within the acceptance window | 15 seconds |
+| `recent` | First confirmation, or confirmation after an interruption | 15 seconds |
+| `extended` | At least 30 seconds of continuous eligible observations | 1 minute |
+| `settled` | A previous extended observation, at least 90 seconds of stability and depth of at least 100 | 1 hour |
+| `recovery` | Unresolved orders past the 30-minute grace period, including missing reports, outages, reversals and conflicts. Transfers still gaining depth stay active. | 5 minutes |
+
+- Measure both `afterMs` values from the start of an uninterrupted run of confirmations. An observation can advance the phase. Reading an order or letting time pass cannot. A freshness gap, falling depth or interruption restarts the run. Existing grants begin with a new observation when adopting this policy.
+- Increasing `recheckMs` values must fit inside their respective `maxAgeMs` windows. Maximum ages must stay level or increase, up to seven days. The extended phase must allow at least one initial recheck and the settled phase at least one extended recheck. The settled depth must meet or exceed the configured invoice depth. The recovery interval ranges from the initial recheck interval to one day.
+- Source errors, a changed accepting block, insufficient invoice depth and conflicts suspend access when observed. Only a qualifying observation of the original granted transaction can restore it. The first grant and delivery key survive. Recheck the original order with `reconcile(clientId, orderId)` for urgent recovery, including after a missed worker run.
+- Successful scheduled writes return a server-only `schedule` alongside `verification` and `newlyGranted`. It contains `phase`, `nextCheckAt` and `validUntil` as Unix millisecond deadlines. The latter is null without positive evidence. A lost version race can return a result without a schedule. Always check the entitlement separately.
+
+### Deploying and recovering workers
+
+1. Back up payment rows, grants, recipient reservations and your fulfillment ledger together. SQLite adds `verification_window` on open. Rerun `migratePostgresStorage(pool)` before enabling the option on Postgres or Neon. A custom adapter must implement `verification.scheduling.claimDue` and `save` atomically, return the persisted confirmation window with its version, and reject superseded leases and version conflicts.
+2. Upgrade all readers and workers before enabling the option. Use one policy and synchronized clocks. Size capacity for new orders, older purchases, catch-up after downtime and source rate limits. For example, 1,000 settled orders on an hourly interval target 1,000 inspections per hour, compared with 240,000 at 15 seconds. Inspections can involve multiple HTTP calls and can cluster. This calculation does not measure indexer throughput.
+3. Run supervised batches. `concurrency` defaults to one and permits up to 16 simultaneous inspections per batch. Each worker reserves a due order for the source timeout plus five seconds. A crash releases work through lease expiry. Other workers can take different rows while the first checks the source. The database never holds a transaction open over that network call.
+4. Monitor overdue work, unavailable observations, conflicts, suspended access and missing deliveries. An ambiguous database failure can mean a grant already committed. Read the original order and deduplicate fulfillment. Never retry the wallet send.
+5. When shortening intervals or rolling back, pause workers, apply the policy consistently and reconcile affected order IDs promptly. Existing due times can be much later than the new freshness cutoff. A shorter policy can suspend access immediately. A longer policy cannot extend an already recorded deadline without a new check. Keep the additive database column and the grant history.
 
 ## Evidence and confirmation policy
 

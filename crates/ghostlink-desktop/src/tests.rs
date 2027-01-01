@@ -14,6 +14,7 @@ const FUTURE: &str = "2099-01-01T00:00:00.000Z";
 fn client(origin: &str) -> DesktopClient {
     let mut client = DesktopClient::new(origin, CLIENT, NETWORK).unwrap();
     client.store = Arc::new(Store::memory());
+    client.lock = client.store.operation_lock();
     client
 }
 
@@ -498,8 +499,22 @@ async fn failed_marker_and_revoke_block_clones_and_retry_until_the_store_recover
     ));
     respond(request, 200, r#"{"ok":true}"#).await;
     assert!(restore.await.unwrap().unwrap().is_none());
-    assert!(client.credential().await.unwrap().is_none());
+    assert!(matches!(*client.exclusive().unwrap(), Recovery::Ready));
     assert!(client.store.load().await.unwrap().is_none());
+}
+
+fn exchange_response() -> serde_json::Value {
+    let address = "q".repeat(61);
+    json!({
+        "accessToken": random_hex().unwrap(),
+        "session": {
+            "accountId": format!("kaspa:{NETWORK}:{address}"),
+            "address": format!("kaspatest:{address}"),
+            "network": NETWORK, "chainId": format!("kaspa:{NETWORK}"),
+            "issuedAt": "2001-01-01T00:00:00.000Z",
+            "expiresAt": FUTURE, "idleExpiresAt": FUTURE
+        }
+    })
 }
 
 async fn exchange_fixture(
@@ -525,18 +540,23 @@ async fn exchange_fixture(
     browser.write_all(callback.as_bytes()).await.unwrap();
     let exchange = incoming(listener, "token").await;
     assert!(link.authorization_url().is_none());
-    let address = "q".repeat(61);
-    let body = json!({
-        "accessToken": random_hex().unwrap(),
-        "session": {
-            "accountId": format!("kaspa:{NETWORK}:{address}"),
-            "address": format!("kaspatest:{address}"),
-            "network": NETWORK, "chainId": format!("kaspa:{NETWORK}"),
-            "issuedAt": "2001-01-01T00:00:00.000Z",
-            "expiresAt": FUTURE, "idleExpiresAt": FUTURE
-        }
-    });
+    let body = exchange_response();
     (finish, cancel, exchange, body)
+}
+
+#[tokio::test]
+async fn accepted_exchange_releases_the_lock_and_preserves_the_active_entry() {
+    let (client, listener) = fixture().await;
+    let (finish, cancel, exchange, body) = exchange_fixture(&client, &listener).await;
+    respond(exchange, 200, &body.to_string()).await;
+    let session = finish.await.unwrap().unwrap();
+    assert_eq!(session.account_id, body["session"]["accountId"]);
+    assert!(!cancel.is_cancelled());
+    assert!(matches!(*client.exclusive().unwrap(), Recovery::Ready));
+    assert!(
+        matches!(client.store.load().await, Ok(Some(Credential::Active(token))) if token.as_str() == body["accessToken"])
+    );
+    assert!(matches!(client.start().await, Err(Error::AlreadySignedIn)));
 }
 
 #[tokio::test]
@@ -578,6 +598,17 @@ async fn a_valid_token_with_an_invalid_session_is_revoked_and_never_exposed() {
     let (client, listener) = fixture().await;
     let (finish, _, exchange, mut body) = exchange_fixture(&client, &listener).await;
     body["session"]["unexpected"] = json!("private payload");
+    respond(exchange, 200, &body.to_string()).await;
+    respond(incoming(&listener, "logout").await, 200, r#"{"ok":true}"#).await;
+    assert!(matches!(finish.await.unwrap(), Err(Error::InvalidResponse)));
+    assert!(client.session().await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn invalid_exchange_envelope_is_rejected_and_its_credential_is_revoked() {
+    let (client, listener) = fixture().await;
+    let (finish, _, exchange, mut body) = exchange_fixture(&client, &listener).await;
+    body["unexpected"] = json!("private payload");
     respond(exchange, 200, &body.to_string()).await;
     respond(incoming(&listener, "logout").await, 200, r#"{"ok":true}"#).await;
     assert!(matches!(finish.await.unwrap(), Err(Error::InvalidResponse)));
@@ -634,4 +665,174 @@ async fn failed_network_logout_keeps_only_a_revocation_record() {
         client.get_authenticated::<()>("/api/private").await,
         Err(Error::RevocationPending)
     ));
+}
+
+#[test]
+fn independent_native_handles_share_only_the_exact_keyring_operation_scope() {
+    // Construct handles only. This test never performs a keyring operation.
+    let open = |id, network| DesktopClient::new(ORIGIN, id, network).unwrap();
+    let first = open(CLIENT, NETWORK);
+    let other = open(CLIENT, NETWORK);
+    let mut guard = first.exclusive().unwrap();
+    assert!(matches!(other.exclusive(), Err(Error::Busy)));
+    assert!(open("other", NETWORK).exclusive().is_ok());
+    assert!(open(CLIENT, "testnet-11").exclusive().is_ok());
+    *guard = Recovery::LogoutRequested;
+    drop(guard);
+    assert!(matches!(
+        *other.exclusive().unwrap(),
+        Recovery::LogoutRequested
+    ));
+}
+
+#[tokio::test]
+async fn unreadable_logout_cannot_become_session_restoration_after_unlock() {
+    let (client, listener) = fixture().await;
+    for invalid in ["revoking:", "revoking:invalid", "not-an-authorization"] {
+        client
+            .store
+            .save(Some(Zeroizing::new(invalid.into())))
+            .await
+            .unwrap();
+        assert!(matches!(client.logout().await, Err(Error::Storage)));
+    }
+    // Simulate a keyring returning its original active entry after being unlocked.
+    client
+        .store
+        .save(Some(Zeroizing::new(random_hex().unwrap())))
+        .await
+        .unwrap();
+    assert!(matches!(
+        client.clone().get_authenticated::<()>("/private").await,
+        Err(Error::Storage)
+    ));
+    assert!(matches!(
+        client.start_payment("order").await,
+        Err(Error::Storage)
+    ));
+    let retry = tokio::spawn({
+        let client = client.clone();
+        async move { client.session().await }
+    });
+    respond(incoming(&listener, "logout").await, 200, r#"{"ok":true}"#).await;
+    assert!(retry.await.unwrap().unwrap().is_none());
+    assert!(client.store.load().await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn dropping_logout_keeps_exclusive_ownership_through_a_lost_reply_and_restart() {
+    let (client, listener) = fixture().await;
+    client
+        .store
+        .save(Some(Zeroizing::new(random_hex().unwrap())))
+        .await
+        .unwrap();
+    let logout = tokio::spawn({
+        let client = client.clone();
+        async move { client.logout().await }
+    });
+    let request = incoming(&listener, "logout").await;
+    logout.abort();
+    assert!(logout.await.unwrap_err().is_cancelled());
+    assert!(matches!(client.session().await, Err(Error::Busy)));
+    drop(request);
+    drop(
+        timeout(Duration::from_secs(5), client.lock.lock())
+            .await
+            .unwrap(),
+    );
+    assert!(matches!(
+        client.store.load().await,
+        Ok(Some(Credential::Revoking(_)))
+    ));
+
+    // Restart with only the durable keyring contents, without the old in-memory state.
+    let mut restarted = client.clone();
+    restarted.lock = restarted.store.operation_lock();
+    drop(client);
+    assert!(matches!(
+        restarted.start().await,
+        Err(Error::RevocationPending)
+    ));
+    let retry = tokio::spawn({
+        let client = restarted.clone();
+        async move { client.session().await }
+    });
+    respond(incoming(&listener, "logout").await, 200, r#"{"ok":true}"#).await;
+    assert!(retry.await.unwrap().unwrap().is_none());
+    assert!(restarted.store.load().await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn failed_local_delete_after_expiry_or_revocation_retries_offline() {
+    for expired in [true, false] {
+        let (client, listener) = fixture().await;
+        client
+            .store
+            .save(Some(Zeroizing::new(random_hex().unwrap())))
+            .await
+            .unwrap();
+        let check = tokio::spawn({
+            let client = client.clone();
+            async move {
+                if expired {
+                    client.session().await.map(|_| ())
+                } else {
+                    client.logout().await
+                }
+            }
+        });
+        let endpoint = if expired { "session" } else { "logout" };
+        let request = incoming(&listener, endpoint).await;
+        let Store::Memory { fail_writes, .. } = client.store.as_ref() else {
+            unreachable!()
+        };
+        fail_writes.store(true, std::sync::atomic::Ordering::SeqCst);
+        respond(request, if expired { 401 } else { 200 }, r#"{"ok":true}"#).await;
+        assert!(matches!(check.await.unwrap(), Err(Error::Storage)));
+        drop(listener);
+        assert!(matches!(client.start().await, Err(Error::Storage)));
+        assert!(matches!(
+            client.payment_status("order").await,
+            Err(Error::Storage)
+        ));
+        fail_writes.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert!(client.session().await.unwrap().is_none());
+        assert!(client.store.load().await.unwrap().is_none());
+    }
+}
+
+#[tokio::test]
+async fn an_unobserved_successful_exchange_rolls_back_with_the_guard_still_held() {
+    let (client, listener) = fixture().await;
+    let guard = client.exclusive().unwrap();
+    let exchange = tokio::spawn(client.clone().exchange(
+        client.post("token").json(&json!({})),
+        CancellationToken::new(),
+        guard,
+    ));
+    let body = exchange_response();
+    respond(incoming(&listener, "token").await, 200, &body.to_string()).await;
+    timeout(Duration::from_secs(5), async {
+        while !exchange.is_finished() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(matches!(
+        client.store.load().await,
+        Ok(Some(Credential::Active(_)))
+    ));
+    assert!(matches!(client.session().await, Err(Error::Busy)));
+    drop(exchange);
+    let logout = incoming(&listener, "logout").await;
+    assert!(matches!(client.session().await, Err(Error::Busy)));
+    respond(logout, 200, r#"{"ok":true}"#).await;
+    drop(
+        timeout(Duration::from_secs(5), client.lock.lock())
+            .await
+            .unwrap(),
+    );
+    assert!(client.session().await.unwrap().is_none());
 }

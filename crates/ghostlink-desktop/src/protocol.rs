@@ -109,10 +109,14 @@ impl StartResponse {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct TokenResponse {
     pub(crate) access_token: String,
     pub(crate) session: Option<ExchangedSession>,
+    // Reject any unknown envelope fields after extracting the credential,
+    // so even a malformed successful response can be revoked.
+    #[serde(flatten)]
+    pub(crate) unexpected: std::collections::HashMap<String, serde::de::IgnoredAny>,
 }
 
 // A malformed profile must still allow revocation of a well-formed token.

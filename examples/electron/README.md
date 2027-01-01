@@ -14,7 +14,7 @@ npm --prefix examples/electron test
 npm --prefix examples/electron run smoke
 ```
 
-The Node tests use temporary HTTPS and loopback sockets to exercise the IPC boundary, sign-in, PKCE, cancellation, protected requests, guest and account orders, and copying only while an order is pending. The smoke test requires a graphical login session. It opens a hidden Electron window with a temporary profile, loads the compiled renderer and checks isolation and real IPC. Electron downloads its pinned runtime on first use. Both suites run a separate test executable with simulated browser and clipboard actions and in-memory credentials. No wallet or funds are required.
+The Rust tests check the helper's behavior after the host closes its pipe. The Node tests use temporary HTTPS and loopback sockets to exercise the IPC boundary, sign-in, PKCE, cancellation, protected requests, guest and account orders, and copying only while an order is pending. The smoke test requires a graphical login session. It opens a hidden Electron window with a temporary profile, loads the compiled renderer and checks isolation, real IPC and cancellation across a reload. Electron downloads its pinned runtime on first use. The Node and smoke suites run a separate test executable with simulated browser and clipboard actions and in-memory credentials. No wallet or funds are required.
 
 ## Run against the local service
 
