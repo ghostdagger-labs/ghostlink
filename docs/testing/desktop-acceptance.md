@@ -20,6 +20,8 @@ All three jobs also ran the hosted flows with simulated wallets, Tauri permissio
 
 These jobs exercised temporary credentials on the runners. They did not install signed products, test a user's clipboard or approve a real payment. The separate [Kasten extension walkthrough](../../examples/desktop/README.md#build-and-test) uses an unfunded wallet and rejects the send. Record the [interactive checks](#acceptance-record-for-each-proposed-combination) separately for each proposed release.
 
+On 2027-01-01 UTC, [desktop run 53202301988](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53202301988) passed on [revision `6c4f0b0`](https://github.com/ghostdagger-labs/ghostlink/commit/6c4f0b02742f02ad1a57c59456f9cd2a4369bf84), including [macOS](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53202301988/job/164752026137), [Windows](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53202301988/job/164752025830), [Linux](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53202301988/job/164752026062) and the dependency audit. [SDK verification](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53202301981) and [Postgres 16 and 18](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53202301965) passed too. That revision includes the reusable plugin and credential recovery. It predates the separate-process test, wallet preflight and staged Tauri launches below.
+
 ## Reproduce the checks
 
 Use Node 24, pnpm 11.7.0, npm, stable Rust, OpenSSL, the [Tauri build prerequisites](https://v2.tauri.app/start/prerequisites/) and a graphical desktop. Linux needs D-Bus headers. The [workflow](../../.github/workflows/desktop.yml) uses [Xvfb](https://www.electronjs.org/docs/latest/tutorial/testing-on-headless-ci) for Electron and a temporary Secret Service session for the credential probe.
@@ -52,6 +54,38 @@ GHOSTLINK_RUN_KEYRING_PROBE=1 cargo test --locked --manifest-path crates/ghostli
 
 On Windows set `$env:GHOSTLINK_RUN_KEYRING_PROBE = '1'` in a disposable PowerShell session and run the same Cargo command. Use the [Kasten ZIP check](../../examples/desktop/README.md#build-and-test) separately for an unfunded Testnet 10 extension login and rejection.
 
+## Additional acceptance checks in newer checkouts
+
+Check the scripts in the root `package.json` first. The following checks postdate the pinned walkthrough. Use one matching source revision for the entire run.
+
+### Restart and offline sign-out
+
+`pnpm test:desktop` now restarts the local HTTPS service with the same origin, certificate and database. Local tests keep the native client in memory. The disposable CI credential step additionally launches five separate native processes. They sign in with a fixture, restore and fetch a protected resource, attempt logout offline, retry revocation after reconnecting and check credential absence offline. The server must retain exactly one session until revocation and none afterward. A pending logout must block access throughout. The OS-backed variant requires both the CI environment and explicit keyring opt-in.
+
+### Browser extension preflight
+
+After building desktop and installing Playwright Chromium, run `pnpm test:desktop:wallets` for simulated providers. Python 3 is required. On Linux the runner grants sandbox namespace support to the installed Playwright Chromium executable. For an actual extension, use a reviewed Manifest V3 ZIP with the manifest at its root and an extension service worker. Verify the expected version and SHA-256 independently. Run only trusted code on a disposable machine. This example uses the reviewed Kasten build.
+
+```sh
+pnpm check:desktop:wallet kasten 0.3.0 311d6ab84ad1cfd304400cf00b2e176d2742cb4709802a6170f2cb88efa3b7ec "$KASTEN_RELEASE_ZIP"
+```
+
+The command also accepts `kasware` and `kastle` with their own version, digest and archive. A fresh profile loads one extension and a local HTTPS page. The probe inspects adapter eligibility for each operation using a one-sompi example. It never requests accounts, changes networks, signs or initiates a send. Save the JSON output. A nonzero exit means a mismatch or an incomplete check.
+
+The 2027-01-01 macOS ARM64 run used Chromium 159.0.8154.6. Kasten 0.3.0 matched the [eligibility matrix](../protocol/desktop-wallets.md). Kasten 0.2.0 correctly failed payment preflight while retaining login eligibility on Mainnet and Testnet 10. The reports are under `tests/desktop/wallet-evidence/`. The separate unfunded 0.3.0 login and rejection rerun stopped when the idle desktop locked the wallet. Repeat on an active desktop. KasWare and Kastle had simulated coverage only in this run.
+
+### Independent Kassette pilot
+
+On an Apple Silicon Mac with a trusted local Kassette checkout and its build dependencies cached, run the following command from Ghostlink.
+
+```sh
+pnpm check:desktop:kassette /path/to/kassette
+```
+
+The runner exports committed consumer files into a temporary directory, installs local Core, Vue, Server and Desktop archives with npm and builds the native crates there. It checks Kassette's regular frontend and regression tests, then uses separate Vue and Tauri test entry points, a loopback merchant service and an isolated app identifier. It leaves the product checkout, existing wallet, database and distribution channel untouched. See `tests/desktop/kassette/README.md` in the same checkout for prerequisites and coverage.
+
+The local pilot exercised account and guest orders using Kassette's pricing, a simulated Kasten provider and synthetic history. After suppressing the guest report, the runner replaced the first ad hoc signed app with a second build and supplied the original guest credential privately. Both orders required fresh confirmation, lost access during a simulated reorganization and recovered with one fixture delivery each. The report in `.data/kassette/` records both revisions, lockfiles and build digests. This covers an isolated integration. Production checkout, authenticated updates, guest credential delivery and funded settlement still need separate acceptance.
+
 ## What the packaging check proves
 
 The [rehearsal](../../tools/desktop-preview.mjs) builds for the current OS with a reserved `https://desktop.ghostlink.invalid` origin and Testnet 10. It writes local outputs and a `preview.json` inventory in a fresh ignored `.data/desktop-preview/` subdirectory. The report records revision, dirty status, OS, architecture and component SHA-256 values. CI uploads only the report. The preview has no reachable backend or publisher signature. Ad hoc macOS signatures allow local execution. The normal Tauri developer configuration keeps bundling off.
@@ -59,6 +93,8 @@ The [rehearsal](../../tools/desktop-preview.mjs) builds for the current OS with 
 - Tauri builds a macOS app, Windows NSIS installer or Linux Debian package. The check records the app executable or installer digest. It does not install the bundle.
 - [Electron packaging](../../examples/electron/package-preview.mjs) checks the ASAR file list, verifies the separately packaged release helper against its archived digest, sets and reads back [Electron fuses](https://www.electronjs.org/docs/latest/tutorial/fuses), and starts a hidden window with a temporary profile. Only the configuration command is allowed. The renderer and preload must retrieve the expected origin and network from the helper. [Embedded ASAR integrity](https://www.electronjs.org/docs/latest/tutorial/asar-integrity) is enabled on macOS and Windows. Linux requires protection of the entire installation by the distribution channel.
 - The workflow retains the three `preview.json` reports for 14 days. Save the reports alongside the revision and job URLs when collecting release evidence. A passing runner does not establish a consumer OS support claim.
+
+In checkouts with the staged launch test, Tauri also opens the copied macOS bundle or extracted installer payload with an isolated, hidden WebView. Windows requires `7z` and Linux requires `dpkg-deb`. The executable digest must match the build before launch. Only configuration and plugin capability discovery are permitted. Electron checks the relocated archive and executable, refuses a changed helper and must launch again after the original bytes are restored. The tests run entirely in scratch directories. Neither invokes an OS installer. Record publisher verification and the real update path separately.
 
 ## Acceptance record for each proposed combination
 

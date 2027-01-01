@@ -325,13 +325,21 @@ async function initialize() {
     const electron = window.ghostlinkDesktop;
     desktop = electron ? createElectronClient() : createTauriClient({ plugin: true });
     checkApi = () => electron ? electron.checkApi() : window.__TAURI__.core.invoke('check_api');
-    const { origin, network, guestCheckout } = await (electron ? electron.configuration() : window.__TAURI__.core.invoke('configuration'));
+    const { origin, network, guestCheckout, packageProbe } = await (electron ? electron.configuration() : window.__TAURI__.core.invoke('configuration'));
     const site = new URL(origin);
     if (site.protocol !== 'https:' || site.origin !== origin || !isNetwork(network) || typeof guestCheckout !== 'boolean') {
       throw new Error('Invalid configuration.');
     }
     const capabilities = await desktop.checkCapabilities();
     if (guestCheckout !== capabilities.guestPayments) throw new Error('Inconsistent guest configuration.');
+    if (packageProbe) {
+      // The staged Tauri package grants only configuration and capabilities.
+      if (!electron && origin === 'https://desktop.ghostlink.invalid' && network === 'testnet-10' &&
+          capabilities.protocolVersion === 1 && capabilities.accountPayments && !guestCheckout) {
+        await window.__TAURI__.core.invoke('configuration', { probeReady: true });
+      }
+      return;
+    }
     configuredNetwork = network;
     allowGuest = guestCheckout;
     element('origin').textContent = origin;

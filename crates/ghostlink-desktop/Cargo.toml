@@ -13,6 +13,10 @@ test-support = []
 name = "hosted_test"
 required-features = ["test-support"]
 
+[[example]]
+name = "restart_test"
+required-features = ["test-support"]
+
 [dependencies]
 base64 = "0.22"
 getrandom = "0.4"

@@ -7,6 +7,9 @@ license = "MIT"
 links = "tauri-plugin-ghostlink"
 publish = false
 
+[features]
+test-support = ["ghostlink-desktop/test-support"]
+
 [build-dependencies]
 tauri-plugin = { version = "2.8", features = ["build"] }
 

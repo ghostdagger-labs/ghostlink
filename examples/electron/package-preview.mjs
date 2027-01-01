@@ -1,11 +1,11 @@
 // Package a minimal, local example. No dependency tree, test drivers or shell
 // scripts are copied from the development app into the shipped renderer.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { extractFile, listPackage } from '@electron/asar';
 import { packager } from '@electron/packager';
 import { FuseState, FuseV1Options as Fuse, FuseVersion, flipFuses, getCurrentFuseWire } from '@electron/fuses';
@@ -71,23 +71,48 @@ export async function packageElectron(output, env) {
       copyFileSync(join(dist, file), join(dir, 'ui', file));
     }
 
-    const [app] = await packager({
-      dir, name, out: output, appBundleId: 'com.ghostlinksdk.electron-preview',
+    const [source] = await packager({
+      dir, name, out: join(work, 'build'), appBundleId: 'com.ghostlinksdk.electron-preview',
       electronVersion: version, download: { checksums }, extraResource: helper, asar: true, prune: false,
     });
-    const binary = mac ? join(app, name + '.app/Contents/MacOS', name) : join(app, name + (windows ? '.exe' : ''));
-    const resources = mac ? join(app, name + '.app/Contents/Resources') : join(app, 'resources');
+    const executable = mac ? join(name + '.app/Contents/MacOS', name) : name + (windows ? '.exe' : '');
+    const resourcesDir = mac ? name + '.app/Contents/Resources' : 'resources';
+    await harden(join(source, executable));
+    // The relocated path matches the CI AppArmor profile. Never launch from
+    // the build tree or disable the Chromium sandbox for a packaging check.
+    const app = join(output, basename(source));
+    cpSync(source, app, { recursive: true, verbatimSymlinks: true, force: false, errorOnExist: true });
+    const binary = join(app, executable);
+    const resources = join(app, resourcesDir);
     const archive = join(resources, 'app.asar');
+    const executableSha256 = hash(join(source, executable));
+    const archiveSha256 = hash(join(source, resourcesDir, 'app.asar'));
+    assert.equal(hash(binary), executableSha256);
+    assert.equal(hash(archive), archiveSha256);
     const entries = listPackage(archive).map(file => file.replaceAll('\\', '/').slice(1));
     assert.deepEqual(entries.sort(), [...files, 'sdk', 'sdk/electron', 'ui', 'ui/assets'].sort());
     assert.ok(!readdirSync(resources).some(file => ['app', 'app.asar.unpacked', 'default_app.asar'].includes(file)));
     assert.equal(JSON.parse(extractFile(archive, 'package.json')).helperSha256, helperSha256);
-    await harden(binary);
+    const installedHelper = resolveHelper(resources, helperSha256);
+    const args = ['--user-data-dir=' + join(work, 'profile'), '--check-desktop-package'];
+    const options = { cwd: work, env, timeout: 60_000 };
+    execFileSync(binary, args, options);
+    try {
+      // Use an inert placeholder. Check both the digest gate and the packaged
+      // main process, then restore the known bytes and relaunch the same profile.
+      rmSync(installedHelper, { recursive: true, maxRetries: 5 });
+      writeFileSync(installedHelper, 'invalid helper', { flag: 'wx' });
+      assert.throws(() => resolveHelper(resources, helperSha256), /Invalid desktop helper/);
+      const rejected = spawnSync(binary, args, options);
+      if (rejected.error) throw rejected.error;
+      assert.equal(rejected.status, 1, 'Packaged Electron did not refuse a changed native helper');
+    } finally {
+      copyFileSync(join(source, resourcesDir, helperName), installedHelper);
+    }
     resolveHelper(resources, helperSha256);
-    execFileSync(binary, ['--user-data-dir=' + join(work, 'profile'), '--check-desktop-package'],
-      { env, stdio: 'inherit', timeout: 60_000 });
-    return { version, helperSha256, archiveSha256: hash(archive), executableSha256: hash(binary),
-      embeddedAsarIntegrity: mac || windows };
+    execFileSync(binary, args, options);
+    return { version, helperSha256, archiveSha256, executableSha256, embeddedAsarIntegrity: mac || windows,
+      stagedLaunch: 'configuration', changedHelperRejected: true, restoredLaunch: true };
   } finally {
     rmSync(work, { force: true, recursive: true, maxRetries: 4 });
   }

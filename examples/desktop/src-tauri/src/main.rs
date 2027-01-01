@@ -7,6 +7,9 @@ use tauri_plugin_ghostlink::Builder as Ghostlink;
 
 const CLIENT_ID: &str = "ghostlink-desktop";
 const GUEST_TOKEN_ENV: &str = "GHOSTLINK_GUEST_TOKEN";
+// Compiled only into the rehearsal in tools/desktop-preview.mjs. Process
+// arguments and runtime environment variables cannot opt a normal build in.
+const PACKAGE_PROBE: bool = option_env!("GHOSTLINK_PACKAGE_PROBE").is_some();
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -14,11 +17,24 @@ struct Configuration {
     origin: &'static str,
     network: &'static str,
     guest_checkout: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    package_probe: Option<bool>,
 }
 
 // App-owned configuration. The WebView cannot choose a destination or network.
 #[tauri::command]
-fn configuration(config: State<'_, Configuration>) -> Configuration {
+fn configuration(
+    config: State<'_, Configuration>,
+    app: tauri::AppHandle,
+    probe_ready: Option<bool>,
+) -> Configuration {
+    if PACKAGE_PROBE && probe_ready == Some(true) {
+        if let Ok(version) = tauri::webview_version() {
+            println!("probe-webview={version}");
+        }
+        // Distinguish a successful webview round trip from a regular quit.
+        app.exit(42);
+    }
     config.inner().clone()
 }
 
@@ -80,7 +96,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         origin: option_env!("GHOSTLINK_ORIGIN").unwrap_or("https://localhost:3443"),
         network: option_env!("GHOSTLINK_NETWORK").unwrap_or("testnet-10"),
         guest_checkout: false,
+        package_probe: PACKAGE_PROBE.then_some(true),
     };
+    if PACKAGE_PROBE
+        && (config.origin != "https://desktop.ghostlink.invalid"
+            || config.network != "testnet-10"
+            || token.is_some())
+    {
+        return Err("Unexpected preview configuration".into());
+    }
     let client = client(&config)?;
     // This demo disables guest checkout when no valid credential is installed.
     // Native commands and the plugin share the same lock and credential state.

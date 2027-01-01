@@ -91,3 +91,5 @@ pnpm test:desktop
 ```
 
 Signed installation, OS clipboard behavior and real wallet acceptance require separate checks before distribution.
+
+For disposable acceptance builds only, the optional `test-support` feature provides `Builder::for_testing`. It pairs a loopback-only HTTPS client with in-memory credentials and a native test browser callback. The feature requires debug assertions. Keep the callback inside the test process and never log the handoff or expose it to the WebView. The [external consumer rehearsal](../../tests/desktop/kassette/README.md) uses this path. Normal builds continue to use the system browser and OS credential store.

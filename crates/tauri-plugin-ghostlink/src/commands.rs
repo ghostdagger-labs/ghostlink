@@ -143,7 +143,7 @@ pub(super) async fn login(
         let mut state = operation.state()?;
         state.payments.clear();
         state.action = Some(Action::Waiting(pending.copy_link(), pending.cancellation()));
-        open::that_detached(pending.authorization_url()).is_ok()
+        host.config.launch(pending.authorization_url())
     };
     let waiting = Waiting {
         opened,
@@ -260,7 +260,7 @@ pub(super) async fn start_payment(
     if let Some(url) = start.authorization_url()
         && !handoff.payments.contains_key(&order_id)
     {
-        let opened = open::that_detached(url).is_ok();
+        let opened = host.config.launch(url);
         let payment = start.payment.clone();
         handoff.payments.insert(order_id, start);
         return Ok(Started { payment, opened });
@@ -330,7 +330,7 @@ pub(super) async fn start_guest_payment(
     if let Some(url) = start.authorization_url()
         && !handoff.guest_payments.contains_key(&order_id)
     {
-        let opened = open::that_detached(url).is_ok();
+        let opened = host.config.launch(url);
         let payment = start.payment.clone();
         handoff.guest_payments.insert(order_id, start);
         return Ok(Started { payment, opened });

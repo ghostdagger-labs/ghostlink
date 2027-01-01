@@ -63,8 +63,21 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: npm --prefix examples/electron ci
       - run: pnpm exec playwright install chromium
+      - name: Allow sandboxed extension checks in the installed Playwright browser
+        if: runner.os == 'Linux'
+        run: |
+          browser="$(node -p "require('@playwright/test').chromium.executablePath()")"
+          test -x "$browser"
+          cat > "$RUNNER_TEMP/ghostlink-chromium" <<EOF
+          abi <abi/4.0>,
+          profile ghostlink-playwright "$browser" flags=(unconfined) {
+            userns,
+          }
+          EOF
+          sudo apparmor_parser -r "$RUNNER_TEMP/ghostlink-chromium"
       - run: pnpm build:desktop
       - run: pnpm test:desktop
+      - run: pnpm test:desktop:wallets
       - run: cargo test --locked --manifest-path examples/desktop/src-tauri/Cargo.toml
       - run: cargo test --locked --manifest-path crates/tauri-plugin-ghostlink/Cargo.toml --target-dir examples/desktop/src-tauri/target
       - run: npm --prefix examples/electron run build
@@ -80,8 +93,8 @@ jobs:
         run: |
           xvfb-run -a npm --prefix examples/electron run smoke
           xvfb-run -a node tools/desktop-preview.mjs
-      - name: Check disposable credential lifecycle on hosted runner
-        timeout-minutes: 3
+      - name: Check disposable credentials, process restart and offline revocation
+        timeout-minutes: 5
         shell: bash
         env:
           GHOSTLINK_RUN_KEYRING_PROBE: '1'
@@ -90,9 +103,11 @@ jobs:
             dbus-run-session -- bash -eo pipefail -c '
               openssl rand -hex 32 | tr -d "\n" | gnome-keyring-daemon --unlock --components=secrets
               cargo test --locked --manifest-path crates/ghostlink-desktop/Cargo.toml disposable_os_credential_lifecycle -- --ignored
+              node --import tsx --test tests/desktop/restart.test.ts
             '
           else
             cargo test --locked --manifest-path crates/ghostlink-desktop/Cargo.toml disposable_os_credential_lifecycle -- --ignored
+            node --import tsx --test tests/desktop/restart.test.ts
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

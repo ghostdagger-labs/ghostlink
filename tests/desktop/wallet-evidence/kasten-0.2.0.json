@@ -1,0 +1,30 @@
+{
+  "scope": "Unpacked ZIP in an isolated profile. Provider discovery only. No account, network, signature or payment verified.",
+  "timestamp": "2027-01-01T21:52:34.550Z",
+  "platform": "darwin",
+  "osRelease": "25.6.0",
+  "arch": "arm64",
+  "chromium": "159.0.8154.6",
+  "coreSha256": "ccccfa809bb83c978a4d9d232dabbb15ef325c7c7f8ff6f693f3014e9a7cf5a6",
+  "wallet": "kasten",
+  "version": "0.2.0",
+  "zipSha256": "031279b23948aa098b17025ddedaf47c0b46c6022e88ee1d0d0b9ea3e7d72e66",
+  "eligibility": {
+    "mainnet": {
+      "login": "eligible",
+      "payment": "capability",
+      "guest-payment": "capability"
+    },
+    "testnet-10": {
+      "login": "eligible",
+      "payment": "capability",
+      "guest-payment": "capability"
+    },
+    "testnet-11": {
+      "login": "network",
+      "payment": "network",
+      "guest-payment": "network"
+    }
+  },
+  "matchesPolicy": false
+}

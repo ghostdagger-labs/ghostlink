@@ -5,5 +5,5 @@
       "@ghostdagger/ghostlink-core": ["../../packages/ghostlink-core/dist/index.d.ts"]
     }
   },
-  "include": ["*.ts", "browser/*.ts", "../../tests/desktop/*.ts"]
+  "include": ["*.ts", "browser/*.ts", "../../tests/desktop/*.ts", "../../tests/desktop/kassette/exercise.ts"]
 }

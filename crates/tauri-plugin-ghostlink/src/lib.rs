@@ -29,6 +29,8 @@ pub struct Builder {
     client: DesktopClient,
     account_payments: bool,
     guest: Option<Zeroizing<String>>,
+    #[cfg(feature = "test-support")]
+    fixture_browser: Option<fn(&str) -> bool>,
 }
 
 impl Builder {
@@ -38,7 +40,34 @@ impl Builder {
             client,
             account_payments: false,
             guest: None,
+            #[cfg(feature = "test-support")]
+            fixture_browser: None,
         }
+    }
+
+    /// Debug-only fixture. The alternate browser is restricted to a loopback
+    /// service, test certificate and memory credentials. The companion client
+    /// lets the fixture exercise protected requests without exposing secrets.
+    #[cfg(feature = "test-support")]
+    pub fn for_testing(
+        origin: &str,
+        client_id: &str,
+        network: &str,
+        ca_pem: &[u8],
+        launch: fn(&str) -> bool,
+    ) -> ghostlink_desktop::Result<(Self, DesktopClient)> {
+        let client = DesktopClient::for_testing(origin, client_id, network, ca_pem)?;
+        let mut builder = Self::new(client.clone());
+        builder.fixture_browser = Some(launch);
+        Ok((builder, client))
+    }
+
+    fn launch(&self, url: &str) -> bool {
+        #[cfg(feature = "test-support")]
+        if let Some(launch) = self.fixture_browser {
+            return launch(url);
+        }
+        open::that_detached(url).is_ok()
     }
 
     /// Allow browser review of merchant-defined orders for the signed-in account.
