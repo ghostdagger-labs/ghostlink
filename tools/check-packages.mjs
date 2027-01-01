@@ -1,24 +1,30 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { resolve, join } from 'node:path';
+import { createRequire } from 'node:module';
+import { resolve, join, sep } from 'node:path';
 import { parseArgs } from 'node:util';
+import { publishedBaseline } from './check-desktop-registry.mjs';
 import { root, registry, readPackages, prepareRelease, verifyArchives, checkRegistry } from './release.mjs';
 
 const { values } = parseArgs({ options: {
-  artifacts: { type: 'string' }, 'registry-version': { type: 'string' },
+  artifacts: { type: 'string' }, 'published-baseline': { type: 'boolean' }, 'registry-version': { type: 'string' },
   manager: { type: 'string', default: 'pnpm' },
 } });
 if (!['npm', 'pnpm', 'both'].includes(values.manager)) throw new Error('Choose npm, pnpm or both');
 if (values['registry-version'] && !values.artifacts) throw new Error('Registry checks require the tested --artifacts directory');
 const destination = resolve(root, values.artifacts ?? 'artifacts');
-const packages = readPackages();
-const version = values['registry-version'] ?? packages[0].version;
-const release = values.artifacts
+const baseline = values['published-baseline'] ? publishedBaseline() : null;
+if (baseline && (values.artifacts || values['registry-version'])) throw new Error('Use --published-baseline by itself or with --manager');
+const fromRegistry = baseline?.version ?? values['registry-version'];
+const version = fromRegistry ?? readPackages()[0].version;
+const release = baseline ?? (values.artifacts
   ? verifyArchives(JSON.parse(readFileSync(join(destination, 'release.json'), 'utf8')), destination, version)
-  : prepareRelease(destination, version);
-if (values['registry-version']) await checkRegistry(release);
-const dependencies = Object.fromEntries(release.packages.map(pkg => [pkg.name, values['registry-version'] ? version : `file:${join(destination, pkg.filename)}`]));
+  : prepareRelease(destination, version));
+const preview = release.profile === 'desktop-preview';
+if (preview && fromRegistry) throw new Error('Desktop preview archives are local only.');
+if (fromRegistry) await checkRegistry(release);
+const dependencies = Object.fromEntries(release.packages.map(pkg => [pkg.name, fromRegistry ? version : `file:${join(destination, pkg.filename)}`]));
 const installedVersion = (directory, name, fallback) => {
   const path = join(directory, 'node_modules', name, 'package.json');
   return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')).version : fallback;
@@ -28,24 +34,36 @@ const workspace = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 for (const name of ['vue', 'react', 'react-dom']) dependencies[name] = installedVersion(join(root, 'examples/vue'), name, example.dependencies[name]);
 const devDependencies = {};
 for (const name of ['typescript', '@types/react', '@types/react-dom', '@types/node', 'pg', '@types/pg', '@neondatabase/serverless']) devDependencies[name] = installedVersion(root, name, workspace.devDependencies[name]);
+if (preview) devDependencies.vite = installedVersion(root, 'vite', workspace.devDependencies.vite);
 
 for (const manager of values.manager === 'both' ? ['npm', 'pnpm'] : [values.manager]) {
 const consumer = mkdtempSync(join(tmpdir(), `ghostlink-${manager}-consumer-`));
 const manifest = { name: 'ghostlink-packed-consumer', private: true, type: 'module', dependencies, devDependencies };
-if (manager === 'npm' && !values['registry-version']) manifest.overrides = Object.fromEntries(release.packages.map(pkg => [pkg.name, `$${pkg.name}`]));
+if (manager === 'npm' && !fromRegistry) manifest.overrides = Object.fromEntries(release.packages.map(pkg => [pkg.name, `$${pkg.name}`]));
 writeFileSync(join(consumer, 'package.json'), JSON.stringify(manifest, null, 2));
-writeFileSync(join(consumer, 'pnpm-workspace.yaml'), JSON.stringify({ packages: [], ...(!values['registry-version'] ? { overrides: Object.fromEntries(release.packages.map(pkg => [pkg.name, dependencies[pkg.name]])) } : { storeDir: join(consumer, '.pnpm-store') }) }));
+writeFileSync(join(consumer, 'pnpm-workspace.yaml'), JSON.stringify({ packages: [], ...(!fromRegistry ? { overrides: Object.fromEntries(release.packages.map(pkg => [pkg.name, dependencies[pkg.name]])) } : { storeDir: join(consumer, '.pnpm-store') }) }));
 writeFileSync(join(consumer, '.npmrc'), `registry=${registry}\n@ghostdagger:registry=${registry}\n`);
 writeFileSync(join(consumer, 'empty-global.npmrc'), '');
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^npm_config_/i.test(key) && !/^(NODE_AUTH_TOKEN|NPM_TOKEN)$/i.test(key)));
 env.npm_config_userconfig = join(consumer, '.npmrc');
 env.npm_config_globalconfig = join(consumer, 'empty-global.npmrc');
-if (values['registry-version']) env.npm_config_cache = join(consumer, '.npm-cache');
+if (fromRegistry) env.npm_config_cache = join(consumer, '.npm-cache');
 const run = args => execFileSync(manager, manager === 'npm' && args[0] === 'exec' ? ['exec', '--', ...args.slice(1)] : args, { cwd: consumer, env, stdio: 'inherit' });
 run(['install', '--ignore-scripts', ...(process.env.GHOSTLINK_PACK_OFFLINE ? ['--offline'] : []), ...(manager === 'npm' ? ['--no-audit', '--no-fund'] : ['--config.confirmModulesPurge=false'])]);
+if (baseline) {
+  const lock = manager === 'npm' ? JSON.parse(readFileSync(join(consumer, 'package-lock.json'), 'utf8'))
+    : createRequire(join(root, 'website/package.json'))('yaml').parse(readFileSync(join(consumer, 'pnpm-lock.yaml'), 'utf8'));
+  for (const pkg of baseline.packages) {
+    const actual = manager === 'npm' ? lock.packages['node_modules/' + pkg.name]?.integrity
+      : lock.packages[pkg.name + '@' + pkg.version]?.resolution?.integrity;
+    if (actual !== pkg.integrity) throw new Error('Installed baseline differs from approved archive: ' + pkg.name);
+  }
+}
 if (!process.env.GHOSTLINK_PACK_OFFLINE) run(['audit', manager === 'npm' ? '--omit=dev' : '--prod']);
+const modules = realpathSync(join(consumer, 'node_modules'));
 for (const pkg of release.packages) {
-  const installed = JSON.parse(readFileSync(join(consumer, 'node_modules', pkg.name, 'package.json'), 'utf8'));
+  if (preview && !realpathSync(join(modules, pkg.name)).startsWith(modules + sep)) throw new Error(`Package resolved outside the consumer: ${pkg.name}`);
+  const installed = JSON.parse(readFileSync(join(modules, pkg.name, 'package.json'), 'utf8'));
   if (installed.name !== pkg.name || installed.version !== version) throw new Error(`Unexpected installed package: ${pkg.name}`);
 }
 writeFileSync(join(consumer, 'verify.mjs'), `
@@ -144,25 +162,34 @@ if (desktop) contracts.push('desktop-contract.ts');
 // The released beta.5 and the current source preview share a version string.
 // Preserve replay of the published archives while checking the new renderer types.
 const coreTypes = readFileSync(join(consumer, 'node_modules/@ghostdagger/ghostlink-core/dist/index.d.ts'), 'utf8');
-if (!/^0\.1\.0-beta\.[1-5]$/.test(version) || coreTypes.includes('DesktopController')) {
+if (preview || !/^0\.1\.0-beta\.[1-5]$/.test(version) || coreTypes.includes('DesktopController')) {
   contracts.push('desktop-framework-contract.ts');
 }
+if (preview) contracts.push('desktop-app-contract.ts');
 const serverTypes = readFileSync(join(consumer, 'node_modules/@ghostdagger/ghostlink-server/dist/index.d.ts'), 'utf8');
-const settlement = !/^0\.1\.0-beta\.[1-5]$/.test(version) || serverTypes.includes('DesktopSettlementPolicy');
+const settlement = preview || !/^0\.1\.0-beta\.[1-5]$/.test(version) || serverTypes.includes('DesktopSettlementPolicy');
 if (settlement) contracts.push('settlement-contract.ts');
 for (const file of contracts) writeFileSync(join(consumer, file), readFileSync(join(root, 'tests/consumer', file)));
 run(['exec', 'tsc', '--noEmit', '--strict', '--target', 'ES2022', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--skipLibCheck', 'false', 'verify.ts', ...contracts]);
 execFileSync(process.execPath, ['web-contract.ts'], { cwd: consumer, stdio: 'inherit' });
 if (desktop) execFileSync(process.execPath, ['desktop-contract.ts'], { cwd: consumer, stdio: 'inherit' });
 if (settlement) execFileSync(process.execPath, ['settlement-contract.ts'], { cwd: consumer, stdio: 'inherit' });
+if (preview) {
+  execFileSync(process.execPath, ['desktop-app-contract.ts'], { cwd: consumer, stdio: 'inherit' });
+  writeFileSync(join(consumer, 'desktop-bundle.mjs'), readFileSync(join(root, 'tests/consumer/desktop-bundle.mjs')));
+  execFileSync(process.execPath, ['desktop-bundle.mjs'], { cwd: consumer, stdio: 'inherit' });
+}
 writeFileSync(join(consumer, 'public-api-docs.mjs'), readFileSync(join(root, 'tests/consumer/public-api-docs.mjs')));
 execFileSync(process.execPath, ['public-api-docs.mjs'], { cwd: consumer, stdio: 'inherit' });
 console.log(`${manager} clean consumer passed: ${consumer}`);
 }
-if (!values['registry-version']) {
+if (!preview && !fromRegistry) {
   const frontendFiles = readdirSync(join(root, 'examples/vue/dist/assets')).filter(file => file.endsWith('.js'));
   for (const file of frontendFiles) if (/node:(?:sqlite|fs|crypto)|kaspa_bg\.wasm|DatabaseSync/.test(readFileSync(join(root, 'examples/vue/dist/assets', file), 'utf8'))) throw new Error('Server dependency leaked into the browser bundle.');
 }
 // Consumer checks must never replace or repack the release job's verified artifacts.
-verifyArchives(release, destination, version);
-console.log(`Verified release artifacts: ${destination}`);
+if (baseline) console.log('Verified published web baseline: ' + baseline.version);
+else {
+  verifyArchives(release, destination, version);
+  console.log(`Verified release artifacts: ${destination}`);
+}

@@ -4,7 +4,7 @@ Use this TypeScript client in the local UI of a Tauri v2 or Electron app. Users 
 
 **Source preview.** The `0.1.0-beta.5` prerelease adds Core browser handoff helpers and Server desktop APIs. This private TypeScript bridge, the Rust client and native examples remain source-only.
 
-Follow the [desktop integration guide](../../docs/integration/desktop.md) and build all components from [tested revision `19000ab`](https://github.com/ghostdagger-labs/ghostlink/tree/19000ab4d134b8866e04f883ec6c25aab8a14f1f) to reproduce the walkthrough. That checkout predates the version bump. The [published `0.1.0-beta.4` archives](../../docs/releases/0.1.0-beta.4-publication.md) lack its desktop APIs.
+Follow the [desktop integration guide](../../docs/integration/desktop.md) and build all components from [tested revision `e4b68b6`](https://github.com/ghostdagger-labs/ghostlink/tree/e4b68b6c7a4caeb11d9343d0091b9dee0d4b6c53) to reproduce the walkthrough. The [published `0.1.0-beta.4` archives](../../docs/releases/0.1.0-beta.4-publication.md) lack its desktop APIs.
 
 Both hosts need your HTTPS service and a supported extension in an external browser on the same computer. With Node 24 and pnpm 11.7.0 installed, run these commands from the repository root to build the TypeScript packages and UIs.
 
@@ -17,7 +17,7 @@ Install stable Rust with Cargo and follow the [Tauri](../../examples/desktop/REA
 
 ## Reactive clients in the current checkout
 
-Build the private package, Core and native host from the same revision. The new `GhostlinkClient` interface and IPC version check postdate the pinned walkthrough and npm beta.5. The published beta.5 React and Vue providers still require the web client. The providers in this checkout support both desktop hosts. After `pnpm build:desktop`, build your chosen framework package with `pnpm --filter @ghostdagger/ghostlink-vue build` or `pnpm --filter @ghostdagger/ghostlink-react build`.
+Build the private package, Core and native host from the same revision. The new `GhostlinkClient` interface and IPC version check postdate npm beta.5. The published beta.5 React and Vue providers still require the web client. The providers in this checkout support both desktop hosts. After `pnpm build:desktop`, build your chosen framework package with `pnpm --filter @ghostdagger/ghostlink-vue build` or `pnpm --filter @ghostdagger/ghostlink-react build`.
 
 | Environment | Factory | Import |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ Build the private package, Core and native host from the same revision. The new 
 
 ### Choose a host, then a UI
 
-- **Tauri**. Register the [Rust plugin](../../crates/tauri-plugin-ghostlink/README.md) with the trusted client, grant `ghostlink:sign-in` to the local main webview and opt into each payment path separately. Import `* as core` from `@tauri-apps/api/core` or omit `core` when the host enables the Tauri global. `plugin: true` selects `plugin:ghostlink|` commands. Both Tauri factories default to the original app-owned command names. Errors never trigger a retry in another namespace.
+- **Tauri**. Register the [Rust plugin](../../crates/tauri-plugin-ghostlink/README.md) with the trusted client. Grant the local main webview `ghostlink:sign-in` for account access and opt into each payment path separately. Guest-only UIs need just `ghostlink:allow-desktop-capabilities` and `ghostlink:guest-payments`. Import `* as core` from `@tauri-apps/api/core` or omit `core` when the host enables the Tauri global. `plugin: true` selects `plugin:ghostlink|` commands. Both Tauri factories default to the original app-owned command names. Errors never trigger a retry in another namespace.
 - **Electron**. Follow the [main and preload setup](electron/README.md) to bind one trusted window with `@ghostdagger/ghostlink-desktop/electron/main` and resolve `@ghostdagger/ghostlink-desktop/electron/preload` as its sandboxed preload. Keep both Node-only entry points out of the renderer. Use `createElectronClient()` in the local UI.
 - **React or Vue**. Give one stable reactive client to [React](../ghostlink-react/README.md#desktop-source-preview) or [Vue](../ghostlink-vue/README.md#desktop-source-preview). `GhostlinkProvider` or the Vue plugin owns attachment. Render `GhostlinkConnectButton` and one `GhostlinkModal` for login, cancellation, session recovery and sign-out. Call `useDesktopGhostlink()` in a descendant to build order controls. The existing `useGhostlink()` hook, React children and Vue web slots keep their web types. The imperative factories below have a different lifecycle and cannot be passed to a provider.
 

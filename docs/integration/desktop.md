@@ -13,16 +13,18 @@ Ghostlink opens the user's system browser so a wallet extension can sign a login
 > [!NOTE]
 > **Source preview.** The `0.1.0-beta.5` prerelease adds browser handoff helpers to Core and hosted desktop APIs to Server. The private TypeScript desktop bridge, Rust client and native host examples remain source-only. Every flow requires an HTTPS service you control. There is no standalone mode or production release.
 
+Use [guided setup](/setup?platform=tauri) to select the host, framework and operations for your app. For a native Rust UI, use the [Rust client](../../crates/ghostlink-desktop/README.md) with the same HTTPS service and external browser. No renderer package is required.
+
 ## Run a Testnet 10 sign-in
 
-Build the entire walkthrough from [tested revision `19000ab`](https://github.com/ghostdagger-labs/ghostlink/tree/19000ab4d134b8866e04f883ec6c25aab8a14f1f). This checkout predates the version bump. Its workspace packages include desktop code that the published `0.1.0-beta.4` archives lack. Keep all components on this checkout for the walkthrough.
+Build the entire walkthrough from [tested revision `e4b68b6`](https://github.com/ghostdagger-labs/ghostlink/tree/e4b68b6c7a4caeb11d9343d0091b9dee0d4b6c53). The checkout includes the Tauri plugin and reactive desktop clients for Vue and React. Some workspace versions match published packages with different APIs. Keep the native host, UI, approval page and backend on this revision.
 
 Use Node 24, pnpm 11.7.0, stable Rust with Cargo, OpenSSL and a separate browser profile with an unfunded Testnet 10 wallet. For Tauri install the [platform prerequisites](https://v2.tauri.app/start/prerequisites/). Electron uses npm and a separate lockfile. Linux also needs D-Bus headers and a Secret Service provider.
 
 ```sh
 git clone https://github.com/ghostdagger-labs/ghostlink.git
 cd ghostlink
-git switch --detach 19000ab4d134b8866e04f883ec6c25aab8a14f1f
+git switch --detach e4b68b6c7a4caeb11d9343d0091b9dee0d4b6c53
 pnpm install --frozen-lockfile
 pnpm build:desktop
 ```
@@ -89,15 +91,22 @@ The native app briefly listens on loopback for a one-time login code or denial w
 
 ## Connect the desktop UI
 
-The example below uses the imperative API from the pinned walkthrough. For a newer checkout that includes `crates/tauri-plugin-ghostlink` and `useDesktopGhostlink()`, follow that checkout's `packages/ghostlink-desktop/README.md`. Its Vue and React providers can use either host. Build the provider, Core, desktop bridge, native host and HTTPS service together. The published beta.5 providers support web clients only.
+The [desktop package](../../packages/ghostlink-desktop/README.md) supports plain TypeScript and the source versions of the Vue and React providers. Build the selected provider after `pnpm build:desktop`. Pass one stable reactive client to the provider and call `useDesktopGhostlink()` in a descendant. Wait for `initialization === 'ready'` before reading the session. For guest-first checkout use `restoreOnAttach: false`. The published beta.5 providers support web clients only.
 
-Use the [TypeScript desktop client](../../packages/ghostlink-desktop/README.md) in the trusted local UI. Tauri needs the [native commands](../../examples/desktop/src-tauri/src/main.rs) and main-window permissions. For Electron use the [isolated preload from the walkthrough](https://github.com/ghostdagger-labs/ghostlink/blob/19000ab4d134b8866e04f883ec6c25aab8a14f1f/examples/electron/preload.cjs) and replace `createTauriDesktopClient` with `createElectronDesktopClient` in both places.
+| Host | Reactive client for a provider | Imperative client for custom controls |
+| --- | --- | --- |
+| [Tauri plugin](../../crates/tauri-plugin-ghostlink/README.md) | `createTauriClient({ plugin: true, core })` | `createTauriDesktopClient({ plugin: true, core })` |
+| [Electron](../../packages/ghostlink-desktop/electron/README.md) | `createElectronClient()` | `createElectronDesktopClient()` |
+
+For Tauri, import the `@tauri-apps/api/core` namespace as `core`, or omit it if the example's global Tauri API is enabled. Register the [native plugin](../../examples/desktop/src-tauri/src/main.rs) and grant only the required main webview permissions. Existing apps with their own command names can omit `plugin`. For Electron, keep [preload](../../packages/ghostlink-desktop/electron/preload.cjs) and main-process imports out of the renderer.
+
+The following imperative example assumes the Tauri example's global API. In Electron use `createElectronDesktopClient()` instead.
 
 <!-- docs-check: desktop-ui.ts -->
 ```ts
 import { createTauriDesktopClient } from '@ghostdagger/ghostlink-desktop';
 
-export const desktop = createTauriDesktopClient();
+export const desktop = createTauriDesktopClient({ plugin: true });
 
 // Call from a sign-in button after restoreSession() returned null.
 export function signIn(hint: HTMLElement) {

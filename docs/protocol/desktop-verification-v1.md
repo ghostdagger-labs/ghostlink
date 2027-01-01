@@ -61,7 +61,7 @@ Run `await auth.paymentVerification!.reconcileDue()` from a trusted, supervised 
 
 ### Staged verification in newer source checkouts
 
-The published beta.5 server and the pinned walkthrough use the fixed schedule above. A server checkout that exports `DesktopSettlementPolicy` can opt into slower checks for established purchases. Omit `desktop.payments.verification.settlement` to keep the fixed schedule. The guest and account receipts, entitlement responses and original invoice depth stay the same.
+The published beta.5 server uses the fixed schedule above. The pinned source walkthrough preserves that default. A server checkout that exports `DesktopSettlementPolicy` can opt into slower checks for established purchases. Omit `desktop.payments.verification.settlement` to keep the fixed schedule. The guest and account receipts, entitlement responses and original invoice depth stay the same.
 
 **Select a risk budget first.** A longer interval can delay detection of a reversal. A longer freshness window can let the last positive result authorize access during a worker outage. Keep the fixed schedule if those delays are unacceptable. Settlement is a polling policy. A merchant must still check the current server entitlement for every access.
 

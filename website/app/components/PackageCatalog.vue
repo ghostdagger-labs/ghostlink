@@ -26,6 +26,7 @@ withDefaults(defineProps<{ showInstall?: boolean }>(), { showInstall: true });
           <h3>Your next commit starts here.</h3>
           <p>Install the packages, connect the backend, and give users a familiar wallet login. The guides walk through setup, protected requests, session restoration, and sign-out.</p>
           <p>Ghostlink’s original code is MIT licensed. The current release is a public beta.</p>
+          <NuxtLink class="text-link" to="/setup">Open guided setup <span aria-hidden="true">→</span></NuxtLink>
         </div>
         <PackageInstall />
       </div>

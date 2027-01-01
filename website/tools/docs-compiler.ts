@@ -39,6 +39,7 @@ function agentIndex({ pages }: DocsCatalog) {
     '',
     '## Coding agents',
     '',
+    `- [Guided setup](${site}/setup)`,
     `- [Ghostlink integration skill](${site}/${skillFiles[0]})`,
     `- [Skill metadata](${site}/${skillFiles[1]})`,
     '',
@@ -78,7 +79,7 @@ export async function resolveDocLink(url: string, source: string, anchors: Map<s
     return target ? `${route}${hash}` : hash || route;
   }
   if (!image && skillFiles.includes(path)) return `/${path}${hash}`;
-  const revision = desktopSources.has(source) || /^(examples\/(desktop|electron)|packages\/ghostlink-desktop|crates\/ghostlink-desktop)\//.test(path) ? desktopRevision : 'main';
+  const revision = desktopSources.has(source) || /^(examples\/(desktop|electron)|packages\/ghostlink-desktop|crates\/(ghostlink-desktop|tauri-plugin-ghostlink))\//.test(path) ? desktopRevision : 'main';
   const encoded = path.split('/').map(encodeURIComponent).join('/');
   return image ? `https://raw.githubusercontent.com/ghostdagger-labs/ghostlink/${revision}/${encoded}` : `${repositoryUrl}/blob/${revision}/${encoded}${hash}`;
 }

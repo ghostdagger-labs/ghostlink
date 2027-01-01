@@ -17,7 +17,9 @@ The `0.1.0-beta.5` prerelease adds browser handoff helpers in Core and hosted de
 
 In this checkout, choose a [Tauri plugin](crates/tauri-plugin-ghostlink/README.md) or [Electron main and preload integration](packages/ghostlink-desktop/electron/README.md), then use either [Vue](packages/ghostlink-vue/README.md#desktop-source-preview) or [React](packages/ghostlink-react/README.md#desktop-source-preview). Both accept the [reactive desktop client](packages/ghostlink-desktop/README.md#reactive-clients-in-the-current-checkout) in `GhostlinkProvider`, with the same connect button and modal. Use `useDesktopGhostlink()` for custom controls and orders. Existing web apps keep `useGhostlink()`. Build desktop components from one revision. The published beta.5 providers still expect the web client.
 
-For the [unfunded Testnet 10 walkthrough](docs/integration/desktop.md#run-a-testnet-10-sign-in), build every component from [tested revision `19000ab`](https://github.com/ghostdagger-labs/ghostlink/tree/19000ab4d134b8866e04f883ec6c25aab8a14f1f). Check [wallet eligibility](docs/protocol/desktop-wallets.md) and the [desktop roadmap](docs/roadmap/desktop.md). Production distribution remains [blocked pending acceptance and security review](docs/testing/desktop-acceptance.md).
+For the [unfunded Testnet 10 walkthrough](docs/integration/desktop.md#run-a-testnet-10-sign-in), build every component from [tested revision `e4b68b6`](https://github.com/ghostdagger-labs/ghostlink/tree/e4b68b6c7a4caeb11d9343d0091b9dee0d4b6c53). Check [wallet eligibility](docs/protocol/desktop-wallets.md) and the [desktop roadmap](docs/roadmap/desktop.md). Production distribution remains [blocked pending acceptance and security review](docs/testing/desktop-acceptance.md).
+
+To choose a host and framework locally, run `pnpm dev:website` and open `/setup`. For package review use the [desktop distribution rehearsal](docs/releases/desktop-preview.md). It builds five npm packages and two Rust crates locally and checks existing web consumers against the published beta.
 
 ## Integration guides
 

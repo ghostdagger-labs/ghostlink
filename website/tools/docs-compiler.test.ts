@@ -55,6 +55,11 @@ test('publication is explicit, raw content is exact, and navigation/search are c
   for (const slug of ['agents', 'desktop', 'desktop-login', 'desktop-payments', 'desktop-guest', 'desktop-verification', 'desktop-wallets', 'desktop-security', 'desktop-acceptance', 'desktop-indexer']) {
     assert(result.pages.some(page => page.slug === slug), slug);
   }
+  const desktop = result.pages.find(page => page.slug === 'desktop')!;
+  assert(desktop.html.includes('/blob/' + desktopRevision + '/crates/tauri-plugin-ghostlink/README.md'));
+  assert(desktop.html.includes('/blob/' + desktopRevision + '/packages/ghostlink-desktop/electron/preload.cjs'));
+  assert(desktop.html.includes('href="/setup?platform=tauri"'));
+  assert(result.index.includes('https://www.ghostlinksdk.com/setup'));
   const skill = await readFile(new URL('../../skills/ghostlink-integration/SKILL.md', import.meta.url), 'utf8');
   for (const version of [desktopRevision, releaseVersion]) {
     assert(result.index.includes(version));

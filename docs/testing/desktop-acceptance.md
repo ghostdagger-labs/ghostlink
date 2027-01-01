@@ -54,9 +54,9 @@ GHOSTLINK_RUN_KEYRING_PROBE=1 cargo test --locked --manifest-path crates/ghostli
 
 On Windows set `$env:GHOSTLINK_RUN_KEYRING_PROBE = '1'` in a disposable PowerShell session and run the same Cargo command. Use the [Kasten ZIP check](../../examples/desktop/README.md#build-and-test) separately for an unfunded Testnet 10 extension login and rejection.
 
-## Additional acceptance checks in newer checkouts
+## Additional acceptance checks
 
-Check the scripts in the root `package.json` first. The following checks postdate the pinned walkthrough. Use one matching source revision for the entire run.
+Use the pinned walkthrough revision or a matching newer checkout for the entire run. The following checks require the scripts in its root `package.json`.
 
 ### Restart and offline sign-out
 
@@ -94,7 +94,7 @@ The [rehearsal](../../tools/desktop-preview.mjs) builds for the current OS with 
 - [Electron packaging](../../examples/electron/package-preview.mjs) checks the ASAR file list, verifies the separately packaged release helper against its archived digest, sets and reads back [Electron fuses](https://www.electronjs.org/docs/latest/tutorial/fuses), and starts a hidden window with a temporary profile. Only the configuration command is allowed. The renderer and preload must retrieve the expected origin and network from the helper. [Embedded ASAR integrity](https://www.electronjs.org/docs/latest/tutorial/asar-integrity) is enabled on macOS and Windows. Linux requires protection of the entire installation by the distribution channel.
 - The workflow retains the three `preview.json` reports for 14 days. Save the reports alongside the revision and job URLs when collecting release evidence. A passing runner does not establish a consumer OS support claim.
 
-In checkouts with the staged launch test, Tauri also opens the copied macOS bundle or extracted installer payload with an isolated, hidden WebView. Windows requires `7z` and Linux requires `dpkg-deb`. The executable digest must match the build before launch. Only configuration and plugin capability discovery are permitted. Electron checks the relocated archive and executable, refuses a changed helper and must launch again after the original bytes are restored. The tests run entirely in scratch directories. Neither invokes an OS installer. Record publisher verification and the real update path separately.
+In checkouts with the staged launch test, Tauri also opens the copied macOS bundle or extracted installer payload with an isolated, hidden WebView. Windows requires `7z` and Linux requires `dpkg-deb`. Before launch, the executable digest must match the build with [Tauri’s expected installer type marker](https://github.com/tauri-apps/tauri/blob/tauri-cli-v2.13.1/crates/tauri-bundler/src/bundle.rs) applied on Windows and Linux. Only configuration and plugin capability discovery are permitted. Electron checks the relocated archive and executable, refuses a changed helper and must launch again after the original bytes are restored. The tests run entirely in scratch directories. Neither invokes an OS installer. Record publisher verification and the real update path separately.
 
 ## Acceptance record for each proposed combination
 

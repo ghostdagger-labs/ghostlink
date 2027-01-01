@@ -56,7 +56,7 @@ The [verification setup](desktop-verification-v1.md) defines the source and conf
 
 ### Recover a guest purchase in the source preview
 
-The published beta.5 server and pinned walkthrough require the original credential. The following recovery option requires a server checkout where `DesktopGuestOrder` includes `originalTokenHash`. Upgrade every server instance before enabling recovery. The native request and receipt formats stay the same.
+The published beta.5 server requires the original credential. The pinned source walkthrough also supports merchant-authorized recovery. The following recovery option requires a server checkout where `DesktopGuestOrder` includes `originalTokenHash`. Upgrade every server instance before enabling recovery. The native request and receipt formats stay the same.
 
 1. Verify the customer's right to recover the specific purchase through a trusted merchant process. An order ID or a wallet transaction ID alone is insufficient. Return null from the resolver to suspend a lost credential.
 2. On the server, call `createDesktopGuestCredential()` for a fresh replacement. Atomically store its digest as `tokenHash` and set a new `tokenExpiresAt`. Keep the **first** credential's digest as `originalTokenHash`, including after later rotations. Never accept either digest from a browser or renderer.

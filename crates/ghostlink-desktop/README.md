@@ -1,5 +1,7 @@
 # Ghostlink desktop client for Rust
 
+**Source preview.** Use the path dependency from a matching checkout. The crate is MIT licensed and publication remains disabled. The minimum Rust version is 1.88 for this client and 1.92 when using the [Tauri plugin](../tauri-plugin-ghostlink/README.md). The locked projects compile at those versions on macOS ARM64. Desktop targets under evaluation are macOS ARM64, Windows x64 and Linux x64. See the [acceptance record](../../docs/testing/desktop-acceptance.md) before making support claims.
+
 This local crate handles wallet sign-in and separate payment approvals through a hosted Ghostlink page. It requires a Tokio runtime with I/O and timers enabled. See the [Tauri example](../../examples/desktop/README.md) for a complete app and local HTTPS setup.
 
 Create one client in the native process and share its clones. Use the registered desktop client ID and exact public HTTPS origin, without a trailing slash. The browser page lives at `/desktop` and the native endpoints at `/auth/ghostlink/desktop`.
@@ -97,3 +99,17 @@ The client uses macOS Keychain, Windows Credential Manager or Linux Secret Servi
 System certificate trust is the default. Debug builds can supply a local HTTPS trust root with `DesktopClient::with_local_ca` for localhost or literal loopback origins only. Debug credentials using a custom CA are now isolated by the PEM digest. Existing debug sessions in the old scope are not migrated. Revoke them on the service or let them expire. Builds without debug assertions reject `test-support`. In debug builds this feature exposes a separate `for_testing` constructor that uses an in-memory credential store for the HTTPS integration harness.
 
 Run `cargo test --locked` from this directory. The tests use temporary loopback sockets and an in-memory credential store. They require no wallet, funds or live account.
+
+## Verify both crate archives
+
+Use Node 24, current stable Rust, Git, tar and the [desktop build prerequisites](../../docs/testing/desktop-acceptance.md#reproduce-the-checks). From the Ghostlink repository root, populate Cargo's local cache once if necessary.
+
+```sh
+cargo fetch --locked --manifest-path crates/ghostlink-desktop/Cargo.toml
+cargo fetch --locked --manifest-path crates/tauri-plugin-ghostlink/Cargo.toml
+node tools/check-crates.mjs
+```
+
+The [offline rehearsal](../../tools/check-crates.mjs) runs Cargo package verification for each crate, repeats packaging to compare bytes and checks the archive contents, license, source revision, lockfiles and dependency versions. It also compiles a temporary consumer against the two unpacked archives with registry version requirements and local Cargo patches. The test uses the normal feature set. Cargo may report that the two test drivers were excluded. They belong only in the source checkout.
+
+The default output is `artifacts/rust/`. Use `--out <directory>` to choose another destination. Keep `crates.json` and `SHA256SUMS` with the revision under review. The inventory lists the selected host's dependency license declarations. Review those declarations, required notices and the final application graph separately. A dirty source record is for development only. This rehearsal never uploads an archive, establishes registry ownership or authorizes release.

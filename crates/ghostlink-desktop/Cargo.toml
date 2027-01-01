@@ -2,9 +2,16 @@
 name = "ghostlink-desktop"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.88"
 publish = false
 license = "MIT"
 description = "Native Ghostlink browser sign-in and payment approvals for desktop applications"
+repository = "https://github.com/ghostdagger-labs/ghostlink"
+homepage = "https://www.ghostlinksdk.com"
+readme = "README.md"
+keywords = ["kaspa", "wallet", "desktop", "authentication", "payments"]
+categories = ["authentication", "api-bindings"]
+include = ["src/**", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE"]
 
 [features]
 test-support = []

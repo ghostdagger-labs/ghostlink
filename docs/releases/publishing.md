@@ -1,5 +1,7 @@
 # Public SDK releases
 
+The [desktop distribution rehearsal](desktop-preview.md) checks a separate five-package set and two Rust crates locally. Desktop publication remains blocked. Keep the four-package workflow below separate from preview archives.
+
 Source: `ghostdagger-labs/ghostlink` on GitHub. Registry: `https://registry.npmjs.org/`. npm organization: `ghostdagger`. The first public version is **0.1.0-beta.1**, published on 2026-11-20. Its source is tagged `sdk-v0.1.0-beta.1` at commit `936d8c97c71ed23c7679d6497dca8123210b6e98`.
 
 The current public beta is **0.1.0-beta.5**, published on 2026-12-31. Core and Server add hosted desktop wallet flows. The native bridge and Rust client remain source-only. The release tag `sdk-v0.1.0-beta.5` points to `4d3180405419b2b4b3733d3ee0d99bb2667e37b7`. After registry verification and explicit approval, `candidate`, `beta` and `latest` all select beta.5. See the [publication record](0.1.0-beta.5-publication.md) and the [preceding beta.4 release](0.1.0-beta.4-publication.md).

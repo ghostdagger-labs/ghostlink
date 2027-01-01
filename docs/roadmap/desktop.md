@@ -2,6 +2,12 @@
 
 Ghostlink's desktop SDK targets applications that control an HTTPS origin and a backend. The system browser hosts the wallet interaction. Native code manages the return to the app and its credentials. **Standalone apps without a hosted service are deferred** and would need a separate security design.
 
+## Unified SDK follow-up
+
+The follow-up work unified the desktop client, added Vue and React bindings across Tauri and Electron, hardened credential and payment recovery, and introduced application and platform acceptance checks. The fifth pass adds guided setup and a [distribution rehearsal](../releases/desktop-preview.md) for five npm packages and two Rust crates. Interactive acceptance and independent review remain open. The desktop components are still a source preview.
+
+## Original protocol roadmap
+
 | Pass | Scope | Completion check |
 | --- | --- | --- |
 | 1 · Authentication | Implemented as a source preview. Hosted approval, PKCE, one-time loopback callback, desktop sessions, SQLite and Postgres storage, Rust client and Tauri example. | A verified account can restore access, call a protected endpoint and sign out. Denied, expired, replayed and mismatched requests fail. Website sessions stay separate. |

@@ -1,4 +1,4 @@
 interface:
   display_name: "Ghostlink integration"
-  short_description: "Integrate Kaspa wallet login and desktop checkout"
-  default_prompt: "Use $ghostlink-integration to add Kaspa wallet access to this app and verify the integration."
+  short_description: "Choose web or native Kaspa wallet integration"
+  default_prompt: "Use $ghostlink-integration to identify the host, framework and wallet operations, choose compatible packages, integrate them and verify the result using fixtures."

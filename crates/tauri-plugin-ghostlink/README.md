@@ -2,6 +2,8 @@
 
 **Source preview for desktop apps.** Build the Rust plugin, [native client](../ghostlink-desktop/README.md), [TypeScript bridge](../../packages/ghostlink-desktop/README.md) and [hosted HTTPS service](../../docs/integration/desktop.md) from the same revision. The published npm beta.5 packages and earlier walkthrough predate this plugin. The [example app](../../examples/desktop/src-tauri/src/main.rs) shows the full registration.
 
+Use Rust 1.92 or later with the Tauri 2.13 prerequisites. The locked plugin compiles with Rust 1.92 on macOS ARM64. The [acceptance record](../../docs/testing/desktop-acceptance.md) covers macOS ARM64, Windows x64 and Linux x64. The plugin and client carry the MIT license and both keep publication disabled. No crates.io install is required.
+
 ## Register the native host
 
 Add the path dependency to your app's existing Tauri 2.13 project. Adjust the path relative to the app's Cargo manifest.
@@ -56,7 +58,7 @@ Add this capability to `app.security.capabilities` in `tauri.conf.json` or a loa
 }
 ```
 
-There are no default permissions. Keep the sign-in set for the version 1 bridge and grant each checkout set only alongside its native option.
+There are no default permissions. For account access use the sign-in set and grant each checkout set only alongside its native option. For guest-only checkout grant just `ghostlink:allow-desktop-capabilities` and `ghostlink:guest-payments`, supply the guest credential in Rust and set `restoreOnAttach: false` in the UI.
 
 | Permission set | Native configuration | Operations |
 | --- | --- | --- |
@@ -91,5 +93,11 @@ pnpm test:desktop
 ```
 
 Signed installation, OS clipboard behavior and real wallet acceptance require separate checks before distribution.
+
+### Verify the packaged plugin
+
+Run the [two-crate rehearsal](../ghostlink-desktop/README.md#verify-both-crate-archives) from the repository root with `node tools/check-crates.mjs`. The local path dependency on the native client also pins its exact version. Cargo normalizes it to a version-only dependency in the archive. The rehearsal uses a temporary Cargo patch so that the external consumer resolves the unpacked client while it remains unpublished.
+
+The archive includes the reviewed permission sets from `permissions/ghostlink.toml`. Tauri generates the individual command permissions and schemas under Cargo's `OUT_DIR`. No pre-existing generated permission files are needed. Run the compiled permission tests above after adding or removing any command.
 
 For disposable acceptance builds only, the optional `test-support` feature provides `Builder::for_testing`. It pairs a loopback-only HTTPS client with in-memory credentials and a native test browser callback. The feature requires debug assertions. Keep the callback inside the test process and never log the handoff or expose it to the WebView. The [external consumer rehearsal](../../tests/desktop/kassette/README.md) uses this path. Normal builds continue to use the system browser and OS credential store.

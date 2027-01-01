@@ -13,9 +13,15 @@ export const registry = 'https://registry.npmjs.org/';
 // Dependencies must be published before their consumers.
 export const packageDirectories = ['ghostlink-core', 'ghostlink-server', 'ghostlink-react', 'ghostlink-vue'];
 export const packageNames = packageDirectories.map(name => `@ghostdagger/${name}`);
+const desktopDirectory = 'ghostlink-desktop';
+const desktopName = '@ghostdagger/' + desktopDirectory;
+const directories = desktop => desktop ? [...packageDirectories, desktopDirectory] : packageDirectories;
+const desktopFiles = ['electron/README.md', 'electron/host.cjs', 'electron/main.cjs', 'electron/main.d.cts',
+  'electron/preload.cjs', 'electron/preload.d.cts', 'electron/native/host.rs', 'electron/native/system.rs'];
+const desktopEntries = ['index', 'tauri', 'electron'];
 const run = (command, args, cwd = root) => execFileSync(command, args, { cwd, encoding: 'utf8' });
 export const currentRevision = () => run('git', ['rev-parse', 'HEAD']).trim();
-export const readPackages = () => packageDirectories.map(directory => JSON.parse(readFileSync(join(root, 'packages', directory, 'package.json'), 'utf8')));
+export const readPackages = (desktop = false) => directories(desktop).map(directory => JSON.parse(readFileSync(join(root, 'packages', directory, 'package.json'), 'utf8')));
 export const archiveName = pkg => `${pkg.name.slice(1).replace('/', '-')}-${pkg.version}.tgz`;
 const integrity = file => `sha512-${createHash('sha512').update(readFileSync(file)).digest('base64')}`;
 
@@ -25,19 +31,33 @@ export function releaseChannel(version) {
   return match[4] ?? 'latest';
 }
 
-export function checkMetadata(packages, version, packed = false) {
+export function checkMetadata(packages, version, packed = false, desktop = false) {
   releaseChannel(version);
-  assert.equal(packages.length, packageNames.length, 'Expected all four packages');
+  const paths = directories(desktop);
+  assert.equal(packages.length, paths.length, 'Expected the complete package set');
   for (const [index, pkg] of packages.entries()) {
-    assert.equal(pkg.name, packageNames[index], 'Unexpected package name/order');
+    assert.equal(pkg.name, '@ghostdagger/' + paths[index], 'Unexpected package name/order');
     assert.equal(pkg.version, version, 'All packages must share a version');
-    assert.notEqual(pkg.private, true, 'Publishable packages cannot be private');
+    if (pkg.name === desktopName) {
+      assert.equal(pkg.private, true, 'Desktop must remain private pending acceptance');
+      assert.deepEqual(Object.keys(pkg.dependencies), [packageNames[0]], 'The bridge must depend on Core only');
+      assert.deepEqual(Object.keys(pkg.exports).sort(), ['.', './electron', './electron/main', './electron/preload', './tauri']);
+      for (const entry of desktopEntries) {
+        const path = entry === 'index' ? '.' : './' + entry;
+        assert.deepEqual(pkg.exports[path], { types: './dist/' + entry + '.d.ts', import: './dist/' + entry + '.js' });
+      }
+      for (const entry of ['main', 'preload']) {
+        assert.deepEqual(pkg.exports['./electron/' + entry], {
+          node: { types: './electron/' + entry + '.d.cts', default: './electron/' + entry + '.cjs' },
+        }, 'Privileged Electron entries must be Node-only');
+      }
+    } else assert.notEqual(pkg.private, true, 'Publishable packages cannot be private');
     assert.equal(pkg.license, 'MIT', 'Project code must declare MIT');
     assert.equal(pkg.publishConfig?.registry, registry, 'Unexpected publication registry');
     assert.equal(pkg.publishConfig?.access, 'public', 'Packages must be public');
     assert.equal(pkg.publishConfig?.tag, 'candidate', 'Direct publication must use candidate');
     assert.equal(pkg.repository?.url, `git+https://github.com/${repository}.git`, 'Unexpected source repository');
-    assert.equal(pkg.repository?.directory, `packages/${packageDirectories[index]}`);
+    assert.equal(pkg.repository?.directory, `packages/${paths[index]}`);
     if (index > 0) assert.equal(pkg.dependencies?.[packageNames[0]], packed ? version : 'workspace:*', 'Core must match the release exactly');
     if (packed) for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
       for (const value of Object.values(pkg[field] ?? {})) assert(!/^(workspace:|file:|link:)/.test(value), 'Packed runtime dependencies must resolve from npm');
@@ -50,10 +70,16 @@ export function checkFiles(name, files) {
   for (const file of files) {
     assert(file.startsWith('package/') && !file.split('/').includes('..') && !file.includes('\\'), 'Unsafe archive path');
     const path = file.slice('package/'.length);
-    assert(/^(?:(?:package\.json|README\.md|LICENSE)$|dist(?:\/|$))/.test(path) || (name.endsWith('/ghostlink-server') && /^vendor(?:\/|$)/.test(path)), `Unexpected package file: ${file}`);
+    const dist = name === desktopName
+      ? /^dist\/(?:(?:index|tauri|electron)(?:\.js|\.d\.ts)|chunk-[\w-]+\.js|controller-[\w-]+\.d\.ts)$/.test(path)
+      : /^dist(?:\/|$)/.test(path);
+    assert(['package.json', 'README.md', 'LICENSE'].includes(path) || dist ||
+      (name === desktopName && desktopFiles.includes(path)) ||
+      (name.endsWith('/ghostlink-server') && /^vendor(?:\/|$)/.test(path)), `Unexpected package file: ${file}`);
     assert(!/(?:^|\/)(?:\.env(?:\.[^/]*)?|\.npmrc|node_modules|\.git)(?:\/|$)/.test(path), 'Configuration leaked into archive');
   }
   const required = ['package.json', 'README.md', 'LICENSE', 'dist/index.js', 'dist/index.d.ts'];
+  if (name === desktopName) required.push(...desktopFiles, ...desktopEntries.slice(1).flatMap(entry => ['dist/' + entry + '.js', 'dist/' + entry + '.d.ts']));
   if (name.endsWith('/ghostlink-core')) required.push('dist/styles.css', 'dist/fonts.css', 'dist/assets/provenance.json', 'dist/assets/KasWare-LICENSE', 'dist/assets/Kastle-LICENSE', 'dist/assets/Kaspium-LICENSE', 'dist/assets/Kasten-NOTICE', 'dist/assets/kasten.png', ...['figtree', 'sora', 'jetbrains-mono'].map(font => `dist/assets/fonts/${font}-LICENSE`));
   if (name.endsWith('/ghostlink-server')) required.push('vendor/provenance.json', 'vendor/kaspa/LICENSE', 'vendor/kaspa/kaspa.js', 'vendor/kaspa/kaspa_bg.wasm', ...['server', 'postgres', 'sqlite'].flatMap(entry => [`dist/${entry}.js`, `dist/${entry}.d.ts`]));
   for (const file of required) assert(files.includes(`package/${file}`), `Missing packaged file: ${file}`);
@@ -62,22 +88,33 @@ export function checkFiles(name, files) {
 function inspectArchive(file, name) {
   const files = run('tar', ['-tzf', file]).trim().split('\n').filter(Boolean).sort();
   checkFiles(name, files);
+  if (name === desktopName) {
+    const entries = run('tar', ['-tvzf', file]).trimEnd().split('\n');
+    assert(entries.length === files.length && entries.every(line => line.startsWith('-')), 'Expected regular files in desktop archive');
+  }
   const manifest = JSON.parse(run('tar', ['-xOf', file, 'package/package.json']));
   assert.equal(run('tar', ['-xOf', file, 'package/LICENSE']), readFileSync(join(root, 'LICENSE'), 'utf8'), 'Archive project license differs from source');
   return { files, manifest };
 }
 
+function checksums(directory, packages) {
+  return packages.map(pkg => `${createHash('sha256').update(readFileSync(join(directory, pkg.filename))).digest('hex')}  ${pkg.filename}\n`).join('');
+}
+
 export function verifyArchives(release, directory, version, revision = currentRevision()) {
-  checkMetadata(readPackages(), version);
-  assert.equal(release.schemaVersion, 1);
+  const desktop = release.profile === 'desktop-preview';
+  assert.equal(release.schemaVersion, desktop ? 2 : 1, 'Release schema does not match its profile');
+  if (!desktop) assert.equal(release.profile, undefined, 'Unrecognized release profile');
+  const packages = readPackages(desktop);
+  checkMetadata(packages, version, false, desktop);
   assert.equal(release.repository, repository);
   assert.equal(release.revision, revision, 'Release source revision does not match checkout');
   assert.equal(release.version, version, 'Release version mismatch');
   assert.equal(typeof release.dirty, 'boolean', 'Missing source cleanliness record');
-  assert.equal(release.packages?.length, packageNames.length, 'Expected four release archives');
+  assert.equal(release.packages?.length, packages.length, 'Expected the complete archive set');
   const manifests = [];
   for (const [index, pkg] of release.packages.entries()) {
-    assert.equal(pkg.name, packageNames[index], 'Unexpected archive package/order');
+    assert.equal(pkg.name, packages[index].name, 'Unexpected archive package/order');
     assert.equal(pkg.version, version);
     assert.equal(pkg.filename, archiveName(pkg), 'Unexpected archive filename');
     const file = join(directory, pkg.filename);
@@ -86,33 +123,41 @@ export function verifyArchives(release, directory, version, revision = currentRe
     assert.deepEqual(inspected.files, pkg.files, 'Archive file manifest mismatch');
     manifests.push(inspected.manifest);
   }
-  checkMetadata(manifests, version, true);
+  checkMetadata(manifests, version, true, desktop);
+  if (desktop) assert.equal(readFileSync(join(directory, 'SHA256SUMS'), 'utf8'), checksums(directory, release.packages), 'Desktop checksum file mismatch');
   return release;
 }
 
-export function prepareRelease(directory, version = readPackages()[0].version) {
-  const packages = readPackages();
-  checkMetadata(packages, version);
+export function prepareRelease(directory, version = readPackages()[0].version, desktop = false) {
+  const packages = readPackages(desktop);
+  checkMetadata(packages, version, false, desktop);
+  const paths = directories(desktop);
+  const revision = currentRevision();
+  const dirty = () => Boolean(run('git', ['status', '--porcelain']).trim());
+  const wasDirty = dirty();
   mkdirSync(directory, { recursive: true });
   const archives = packages.map((pkg, index) => {
-    run('pnpm', ['pack', '--pack-destination', directory], join(root, 'packages', packageDirectories[index]));
+    run('pnpm', ['pack', '--pack-destination', directory], join(root, 'packages', paths[index]));
     const filename = archiveName(pkg);
     const file = join(directory, filename);
     const { files } = inspectArchive(file, pkg.name);
     // Repack in the same environment to catch nondeterministic build output/metadata.
     const before = integrity(file);
-    run('pnpm', ['pack', '--pack-destination', directory], join(root, 'packages', packageDirectories[index]));
+    run('pnpm', ['pack', '--pack-destination', directory], join(root, 'packages', paths[index]));
     assert.equal(integrity(file), before, `Non-reproducible archive: ${pkg.name}`);
     return { name: pkg.name, version, filename, integrity: before, files };
   });
-  const release = { schemaVersion: 1, repository, version, revision: currentRevision(), dirty: Boolean(run('git', ['status', '--porcelain']).trim()), packages: archives };
+  const release = { ...(desktop ? { schemaVersion: 2, profile: 'desktop-preview' } : { schemaVersion: 1 }),
+    repository, version, revision, dirty: wasDirty || dirty(), packages: archives };
+  writeFileSync(join(directory, 'SHA256SUMS'), checksums(directory, archives));
   verifyArchives(release, directory, version);
   writeFileSync(join(directory, 'release.json'), `${JSON.stringify(release, null, 2)}\n`);
-  writeFileSync(join(directory, 'SHA256SUMS'), archives.map(pkg => `${createHash('sha256').update(readFileSync(join(directory, pkg.filename))).digest('hex')}  ${pkg.filename}`).join('\n') + '\n');
   return release;
 }
 
 export function checkPublishContext(release, env = process.env) {
+  assert.equal(release.profile, undefined, 'Desktop rehearsals cannot be published or promoted');
+  if (release.packages) assert.deepEqual(release.packages.map(pkg => pkg.name), packageNames, 'Only the four web packages are approved');
   assert.equal(env.GITHUB_ACTIONS, 'true', 'Automated publishing only runs in GitHub Actions');
   assert.equal(env.GITHUB_REPOSITORY, repository, 'Publishing repository mismatch');
   assert.equal(env.GITHUB_REF_TYPE, 'tag', 'Publishing requires a release tag');
@@ -193,12 +238,15 @@ export async function checkDistTags(release, { fetcher = fetch, attempts = 31, i
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { mode: { type: 'string', default: 'prepare' }, version: { type: 'string' }, out: { type: 'string', default: 'artifacts' } } });
+  const { values } = parseArgs({ options: { mode: { type: 'string', default: 'prepare' }, version: { type: 'string' },
+    out: { type: 'string' }, desktop: { type: 'boolean', default: false } } });
   const version = values.version ?? readPackages()[0].version;
   const channel = releaseChannel(version);
-  const directory = resolve(root, values.out);
+  const directory = resolve(root, values.out ?? (values.desktop ? 'artifacts/desktop-npm' : 'artifacts'));
   assert(['prepare', 'verify', 'dry-run', 'registry', 'publish', 'promote'].includes(values.mode), 'Unknown release mode');
-  const release = values.mode === 'prepare' ? prepareRelease(directory, version) : verifyArchives(JSON.parse(readFileSync(join(directory, 'release.json'), 'utf8')), directory, version);
+  if (values.desktop) assert(['prepare', 'verify'].includes(values.mode), 'Desktop rehearsals support local preparation and verification only');
+  const release = values.mode === 'prepare' ? prepareRelease(directory, version, values.desktop) : verifyArchives(JSON.parse(readFileSync(join(directory, 'release.json'), 'utf8')), directory, version);
+  assert.equal(release.profile === 'desktop-preview', values.desktop, 'Use --desktop only with a desktop rehearsal');
   if (['publish', 'promote'].includes(values.mode)) {
     checkPublishContext(release);
     assert.equal(run('git', ['status', '--porcelain']).trim(), '', 'Publishing checkout must be clean');

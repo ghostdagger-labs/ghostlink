@@ -1,6 +1,6 @@
 {
   "name": "@ghostdagger/ghostlink-desktop",
-  "version": "0.1.0-beta.4",
+  "version": "0.1.0-beta.5",
   "private": true,
   "description": "Desktop sign-in and hosted payment UI bindings for the native Ghostlink client",
   "type": "module",
@@ -32,7 +32,9 @@
       }
     }
   },
-  "sideEffects": ["./electron/preload.cjs"],
+  "sideEffects": [
+    "./electron/preload.cjs"
+  ],
   "scripts": {
     "build": "tsup src/index.ts src/tauri.ts src/electron.ts --format esm --dts --clean",
     "typecheck": "tsc -p tsconfig.json"
@@ -40,5 +42,32 @@
   "dependencies": {
     "@ghostdagger/ghostlink-core": "workspace:*"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "files": [
+    "dist",
+    "electron/README.md",
+    "electron/host.cjs",
+    "electron/main.cjs",
+    "electron/main.d.cts",
+    "electron/preload.cjs",
+    "electron/preload.d.cts",
+    "electron/native/host.rs",
+    "electron/native/system.rs",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ghostdagger-labs/ghostlink.git",
+    "directory": "packages/ghostlink-desktop"
+  },
+  "homepage": "https://github.com/ghostdagger-labs/ghostlink#readme",
+  "bugs": {
+    "url": "https://github.com/ghostdagger-labs/ghostlink/issues"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public",
+    "tag": "candidate"
+  }
 }

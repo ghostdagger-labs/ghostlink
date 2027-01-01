@@ -7,6 +7,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writ
 import { release, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { packageElectron } from '../examples/electron/package-preview.mjs';
+import { stagedTauriPayload } from './tauri-payload.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const desktop = join(root, 'examples/desktop');
@@ -46,14 +47,7 @@ function checkTauri(artifact) {
       const windows = bundle === 'nsis';
       if (windows) execFileSync('7z', ['x', '-y', '-o' + stage, artifact], { cwd: work, env });
       else execFileSync('dpkg-deb', ['--extract', artifact, stage], { cwd: work, env });
-      // An NSIS archive can also contain installer plugins or other executables.
-      // Only launch a regular file identical to this build's release binary.
-      expected = hash(join(target, 'release', name + (windows ? '.exe' : '')));
-      const matches = readdirSync(stage, { recursive: true, withFileTypes: true })
-        .filter(file => file.isFile() && (windows ? /\.exe$/i.test(file.name) : file.name === name))
-        .map(file => join(file.parentPath, file.name)).filter(file => hash(file) === expected);
-      assert.equal(matches.length, 1, 'Expected exactly one matching Tauri application in the package');
-      binary = matches[0];
+      ({ binary, expected } = stagedTauriPayload(stage, join(target, 'release'), name, bundle));
     }
     assert.equal(hash(binary), expected);
     const profile = bundle === 'nsis' ? { WEBVIEW2_USER_DATA_FOLDER: join(work, 'WebView2') } : {};
