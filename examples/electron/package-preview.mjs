@@ -3,8 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { extractFile, listPackage } from '@electron/asar';
 import { packager } from '@electron/packager';
@@ -12,6 +11,7 @@ import { FuseState, FuseV1Options as Fuse, FuseVersion, flipFuses, getCurrentFus
 import checksums from 'electron/checksums.json' with { type: 'json' };
 import project from './package.json' with { type: 'json' };
 import { helperName, resolveHelper } from '../../packages/ghostlink-desktop/electron/host.cjs';
+import { withPreviewDirectory } from '../../tools/preview-directory.mjs';
 
 const mac = process.platform === 'darwin';
 const windows = process.platform === 'win32';
@@ -47,8 +47,7 @@ export async function packageElectron(output, env) {
     '--target-dir', target], { cwd: root, env, stdio: 'inherit' });
   const helper = join(target, 'release', helperName);
   const helperSha256 = hash(helper);
-  const work = mkdtempSync(join(tmpdir(), 'ghostlink-package-'));
-  try {
+  return withPreviewDirectory('ghostlink-package-', async work => {
     const dir = join(work, 'app');
     mkdirSync(join(dir, 'ui/assets'), { recursive: true });
     const files = ['package.json', 'main.cjs', 'window.cjs', 'bridge.cjs'];
@@ -113,7 +112,5 @@ export async function packageElectron(output, env) {
     execFileSync(binary, args, options);
     return { version, helperSha256, archiveSha256, executableSha256, embeddedAsarIntegrity: mac || windows,
       stagedLaunch: 'configuration', changedHelperRejected: true, restoredLaunch: true };
-  } finally {
-    rmSync(work, { force: true, recursive: true, maxRetries: 4 });
-  }
+  });
 }

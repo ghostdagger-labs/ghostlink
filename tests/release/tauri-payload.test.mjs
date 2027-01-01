@@ -1,10 +1,32 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { stagedTauriPayload } from '../../tools/tauri-payload.mjs';
+import { withPreviewDirectory } from '../../tools/preview-directory.mjs';
+
+test('preview cleanup removes read-only files and preserves the original launch result', async () => {
+  let directory;
+  const stage = work => {
+    directory = work;
+    const profile = join(work, 'WebView2', 'Default');
+    mkdirSync(profile, { recursive: true });
+    const file = join(profile, 'Preferences');
+    writeFileSync(file, '{}');
+    chmodSync(file, 0o444);
+    return 42;
+  };
+  assert.equal(await withPreviewDirectory('ghostlink-cleanup-', stage), 42);
+  assert(!existsSync(directory));
+  const launch = new Error('launch failed');
+  await assert.rejects(withPreviewDirectory('ghostlink-cleanup-', async work => {
+    stage(work);
+    throw launch;
+  }), error => error === launch);
+  assert(!existsSync(directory));
+});
 
 const payload = type => Buffer.from('\xff\0__TAURI_BUNDLE_TYPE_VAR_' + type + '\0__TAURI_BUNDLE_TYPE_VAR_UNK\0', 'latin1');
 

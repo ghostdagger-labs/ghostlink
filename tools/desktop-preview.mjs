@@ -3,10 +3,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { release, tmpdir } from 'node:os';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { release } from 'node:os';
 import { join, resolve } from 'node:path';
 import { packageElectron } from '../examples/electron/package-preview.mjs';
+import { withPreviewDirectory } from './preview-directory.mjs';
 import { stagedTauriPayload } from './tauri-payload.mjs';
 
 const root = resolve(import.meta.dirname, '..');
@@ -33,8 +34,7 @@ const startedDirty = dirty();
 // Exercise the payload away from its build tree. Never invoke the installer,
 // request elevation, use a real profile or point the WebView at a service.
 function checkTauri(artifact) {
-  const work = mkdtempSync(join(tmpdir(), 'ghostlink-staged-'));
-  try {
+  return withPreviewDirectory('ghostlink-staged-', work => {
     const name = 'ghostlink-desktop-example';
     const stage = join(work, 'Staged Applications');
     let binary, expected;
@@ -57,9 +57,7 @@ function checkTauri(artifact) {
     const webview = /^probe-webview=([0-9.]{1,64})\r?$/m.exec(probe.stdout)?.[1] ?? null;
     return { bundle, executableSha256: expected, webview, stagedLaunch: 'configuration-and-capabilities',
       ...(bundle === 'app' ? {} : { installerSha256: hash(artifact) }) };
-  } finally {
-    rmSync(work, { recursive: true, force: true, maxRetries: 10 });
-  }
+  });
 }
 
 const config = {
@@ -79,7 +77,7 @@ const candidates = readdirSync(dir).filter(file => file.endsWith(suffix));
 assert.equal(candidates.length, 1, 'Use an isolated Cargo target directory for the packaging check');
 const artifact = join(output, candidates[0]);
 cpSync(join(dir, candidates[0]), artifact, { recursive: true, verbatimSymlinks: true });
-const tauri = checkTauri(artifact);
+const tauri = await checkTauri(artifact);
 const electron = await packageElectron(output, env);
 assert.equal(git('rev-parse', 'HEAD'), revision, 'Source revision changed during rehearsal');
 const result = {

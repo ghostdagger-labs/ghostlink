@@ -92,6 +92,7 @@ jobs:
           pnpm release:desktop:verify
       - run: npm --prefix examples/electron run build
       - run: npm --prefix examples/electron test
+      - run: node --test tests/release/tauri-payload.test.mjs
       - name: Check Electron and build both preview bundles
         if: runner.os != 'Linux'
         run: |
