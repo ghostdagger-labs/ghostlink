@@ -1,4 +1,4 @@
-import { createElectronDesktopClient, createTauriDesktopClient } from '@ghostdagger/ghostlink-desktop';
+import { createElectronClient, createTauriClient } from '@ghostdagger/ghostlink-desktop';
 import { formatKas, isNetwork } from '@ghostdagger/ghostlink-core';
 
 let desktop, checkApi;
@@ -53,7 +53,7 @@ function showSession(session) {
       allowGuest ? ['login', 'guest'] : ['login']);
     return;
   }
-  render('signedIn', 'Signed in', 'Use this account for protected requests or review an order in your browser wallet.', ['logout', 'check', 'payments']);
+  render('signedIn', 'Signed in', 'Use this account for protected requests or review an order in your browser wallet.', desktop.capabilities.accountPayments ? ['logout', 'check', 'payments'] : ['logout', 'check']);
   // Check once when the known session expires. Never keep a session alive by polling.
   const delay = Math.min(Date.parse(session.idleExpiresAt), Date.parse(session.expiresAt)) - Date.now();
   timer = setTimeout(restore, Math.max(0, Math.min(delay, 2147483647)));
@@ -70,7 +70,8 @@ async function restore(preserveFocus = false) {
   const previousId = account?.accountId;
   render('busy', 'Checking session…', '');
   try {
-    showSession(await desktop.restoreSession());
+    await desktop.restoreSession();
+    showSession(desktop.getSnapshot().session);
     if (previous && previousId === account?.accountId && !previous.hidden) previous.focus();
   }
   catch (error) { recover(error); }
@@ -101,11 +102,15 @@ element('login').onclick = async () => {
     timer = setInterval(tick, 1000);
     tick();
   };
-  try { showSession(await desktop.login(onWaiting)); }
+  const unsubscribe = desktop.subscribe(() => {
+    const { waiting } = desktop.getSnapshot();
+    if (waiting) onWaiting(waiting);
+  });
+  try { showSession(await desktop.login()); }
   catch (error) {
     await restore();
     if (phase === 'ready') element('error').textContent = error.message;
-  }
+  } finally { unsubscribe(); }
 };
 
 element('copy').onclick = async () => {
@@ -147,7 +152,7 @@ element('check').onclick = async () => {
 element('logout').onclick = async () => {
   account = null;
   render('busy', 'Signing out…', '');
-  try { await desktop.logout(); showSession(null); }
+  try { await desktop.disconnect(); showSession(null); }
   catch (error) { recover(error); }
 };
 
@@ -269,7 +274,11 @@ async function updateOrder(start, preserveFocus = false) {
     element('ids').textContent = payment.transactionIds.join('\n');
     if (previous && !previous.hidden && previous.getClientRects().length) previous.focus();
   } catch (error) {
-    render('payment', 'Check this order', 'Check the order ID and try checking its status again. No automatic retry will occur.', ['back', 'lookup']);
+    if (!guest && (error.code === 'UNAUTHENTICATED' || error.code === 'ACCOUNT_CHANGED')) {
+      render('payment', 'Check your session', 'Keep this order ID. Go back to verify your account, then check this same order before starting another payment.', ['back']);
+    } else {
+      render('payment', 'Check this order', 'Check the order ID and try checking its status again. No automatic retry will occur.', ['back', 'lookup']);
+    }
     element('error').textContent = error.message;
   } finally { checking = false; }
 }
@@ -314,13 +323,15 @@ async function initialize() {
   render('busy', 'Checking configuration…', '');
   try {
     const electron = window.ghostlinkDesktop;
-    desktop = electron ? createElectronDesktopClient() : createTauriDesktopClient();
+    desktop = electron ? createElectronClient() : createTauriClient();
     checkApi = () => electron ? electron.checkApi() : window.__TAURI__.core.invoke('check_api');
     const { origin, network, guestCheckout } = await (electron ? electron.configuration() : window.__TAURI__.core.invoke('configuration'));
     const site = new URL(origin);
     if (site.protocol !== 'https:' || site.origin !== origin || !isNetwork(network) || typeof guestCheckout !== 'boolean') {
       throw new Error('Invalid configuration.');
     }
+    const capabilities = await desktop.checkCapabilities();
+    if (guestCheckout !== capabilities.guestPayments) throw new Error('Inconsistent guest configuration.');
     configuredNetwork = network;
     allowGuest = guestCheckout;
     element('origin').textContent = origin;

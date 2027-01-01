@@ -1,6 +1,7 @@
 fn main() {
     let commands = tauri_build::AppManifest::new().commands(&[
         "configuration",
+        "desktop_capabilities",
         "login",
         "cancel_login",
         "copy_link",

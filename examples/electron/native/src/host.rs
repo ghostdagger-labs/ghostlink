@@ -1,6 +1,8 @@
 //! Bounded JSON lines on private pipes, one operation at a time. Only login
 //! accepts concurrent messages (cancel and copy). Never log either pipe.
-use ghostlink_desktop::{DesktopClient, Error, GuestPaymentStart, PaymentStart};
+use ghostlink_desktop::{
+    DesktopCapabilities, DesktopClient, Error, GuestPaymentStart, PaymentStart,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -11,9 +13,6 @@ use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
 pub const CLIENT: &str = "ghostlink-desktop";
-const NO_LINK: &str = "This payment link is unavailable. Check the order status.";
-const NO_CLIPBOARD: &str = "Clipboard unavailable. Open the wallet in your default browser.";
-const BUSY: &str = "Another operation is already in progress.";
 
 pub trait Actions {
     fn open(&mut self, url: &str) -> bool;
@@ -30,6 +29,7 @@ struct Setup {
 #[serde(rename_all = "camelCase")]
 enum Method {
     Configuration,
+    Capabilities,
     Session,
     CheckApi,
     Logout,
@@ -78,7 +78,8 @@ impl Link {
     }
 }
 
-type Reply = Result<Value, String>;
+// Only fixed codes may cross the process boundary. The renderer supplies display text.
+type Reply = Result<Value, &'static str>;
 
 fn send(value: Value) -> io::Result<()> {
     let mut stream = io::stdout().lock();
@@ -117,12 +118,12 @@ impl<A: Actions> Host<'_, A> {
         if self.actions.copy(url) {
             Ok(Value::Null)
         } else {
-            Err(NO_CLIPBOARD.into())
+            Err("CLIPBOARD_UNAVAILABLE")
         }
     }
 
     async fn login(&mut self, id: u32, inbox: &mut mpsc::Receiver<Request>) -> Reply {
-        let pending = self.client.start().await.map_err(|e| e.to_string())?;
+        let pending = self.client.start().await.map_err(|e| e.code())?;
         self.links
             .retain(|(guest, _), link| *guest && link.url().is_some());
         let cancel = pending.cancellation();
@@ -150,9 +151,9 @@ impl<A: Actions> Host<'_, A> {
                         Method::Cancel => { cancel.cancel(); Ok(Value::Null) }
                         Method::CopyLink => match link.authorization_url() {
                             Some(url) => self.copy(url),
-                            None => Err("Start a new sign-in request.".into()),
+                            None => Err("LOGIN_LINK_UNAVAILABLE"),
                         },
-                        _ => Err(BUSY.into()),
+                        _ => Err(Error::Busy.code()),
                     };
                     if respond(request.id, result).is_err() {
                         cancel.cancel();
@@ -161,9 +162,7 @@ impl<A: Actions> Host<'_, A> {
                 }
             }
         };
-        outcome
-            .map(|session| json!(session))
-            .map_err(|e| e.to_string())
+        outcome.map(|session| json!(session)).map_err(|e| e.code())
     }
 
     async fn dispatch(&mut self, request: Request) -> Reply {
@@ -172,8 +171,9 @@ impl<A: Actions> Host<'_, A> {
             Configuration => Ok(json!({
                 "origin": self.origin, "network": self.network, "guestCheckout": self.guest.is_some(),
             })),
+            Capabilities => Ok(json!(DesktopCapabilities::new(true, self.guest.is_some()))),
             Session => {
-                let session = self.client.session().await.map_err(|e| e.to_string())?;
+                let session = self.client.session().await.map_err(|e| e.code())?;
                 if session.is_none() {
                     self.links.retain(|(guest, _), _| *guest);
                 }
@@ -184,40 +184,34 @@ impl<A: Actions> Host<'_, A> {
                     .client
                     .session()
                     .await
-                    .map_err(|e| e.to_string())?
-                    .ok_or_else(|| Error::Unauthorized.to_string())?;
+                    .map_err(|e| e.code())?
+                    .ok_or_else(|| Error::Unauthorized.code())?;
                 let account: Account = self
                     .client
                     .get_authenticated("/api/private")
                     .await
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| e.code())?;
                 if identity.account_id != account.account_id {
-                    return Err(Error::InvalidResponse.to_string());
+                    return Err(Error::InvalidResponse.code());
                 }
                 Ok(json!(identity.account_id))
             }
             Logout => {
                 self.links
                     .retain(|(guest, _), link| *guest && link.url().is_some());
-                self.client.logout().await.map_err(|e| e.to_string())?;
+                self.client.logout().await.map_err(|e| e.code())?;
                 Ok(Value::Null)
             }
             Cancel => Ok(Value::Null),
-            CopyLink | Login => Err("Start a new sign-in request.".into()),
+            CopyLink | Login => Err("LOGIN_LINK_UNAVAILABLE"),
             op => {
-                let order = request
-                    .order_id
-                    .ok_or_else(|| Error::InvalidOrder.to_string())?;
+                let order = request.order_id.ok_or_else(|| Error::InvalidOrder.code())?;
                 let guest = matches!(
                     op,
                     StartGuestPayment | GuestPaymentStatus | CopyGuestPaymentLink
                 );
                 let token = if guest {
-                    Some(
-                        self.guest
-                            .as_deref()
-                            .ok_or("Guest checkout is not configured.")?,
-                    )
+                    Some(self.guest.as_deref().ok_or("GUEST_UNAVAILABLE")?)
                 } else {
                     None
                 };
@@ -232,7 +226,7 @@ impl<A: Actions> Host<'_, A> {
                             .map(Link::Guest),
                         None => self.client.start_payment(&order).await.map(Link::SignedIn),
                     }
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| e.code())?;
                     let payment = start.payment();
                     let mut opened = false;
                     if self
@@ -257,13 +251,13 @@ impl<A: Actions> Host<'_, A> {
                         self.client
                             .guest_payment_status(&order, token)
                             .await
-                            .map_err(|e| e.to_string())?
+                            .map_err(|e| e.code())?
                     ),
                     None => json!(
                         self.client
                             .payment_status(&order)
                             .await
-                            .map_err(|e| e.to_string())?
+                            .map_err(|e| e.code())?
                     ),
                 };
                 if self
@@ -274,9 +268,13 @@ impl<A: Actions> Host<'_, A> {
                     self.links.remove(&key);
                 }
                 if matches!(op, CopyPaymentLink | CopyGuestPaymentLink) {
-                    let url = self.links.get(&key).and_then(Link::url).ok_or(NO_LINK)?;
+                    let url = self
+                        .links
+                        .get(&key)
+                        .and_then(Link::url)
+                        .ok_or("PAYMENT_LINK_UNAVAILABLE")?;
                     if !self.actions.copy(url) {
-                        return Err(NO_CLIPBOARD.into());
+                        return Err("CLIPBOARD_UNAVAILABLE");
                     }
                     return Ok(Value::Null);
                 }

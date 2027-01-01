@@ -112,6 +112,7 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
           case 'configuration':
             if (++configuration === 1) throw new Error('sensitive native exception');
             return { origin: 'https://login.example', network: identity.network, guestCheckout: true };
+          case 'desktop_capabilities': return { protocolVersion: 1, accountPayments: true, guestPayments: true };
           case 'session':
             (window as any).__readSession = true;
             return signedIn ? identity : null;
@@ -119,7 +120,7 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
             args.progress.onmessage({ opened: !first, expiresAt: identity.expiresAt });
             if (first) {
               first = false;
-              return new Promise((_, reject) => { cancel = () => reject('Sign-in cancelled.'); });
+              return new Promise((_, reject) => { cancel = () => reject('CANCELLED'); });
             }
             signedIn = true;
             return identity;

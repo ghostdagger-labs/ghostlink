@@ -37,6 +37,9 @@ async function smoke() {
     assert.equal(await evaluate("window.open('about:blank') === null"), true);
     assert.equal(await evaluate("fetch('ghostlink-app://desktop/index.html').then(() => false, () => true)"), true);
     await ready('guest');
+    assert.deepEqual(await evaluate('ghostlinkDesktop.capabilities()'),
+      { protocolVersion: 1, accountPayments: true, guestPayments: true });
+    assert.equal(await evaluate('ghostlinkDesktop.copyLink().catch(error => error)'), 'LOGIN_LINK_UNAVAILABLE');
     await click('guest');
     await evaluate("document.getElementById('order').value = 'guest-1'");
     await click('review');

@@ -1,4 +1,5 @@
 import { defaultAdapters } from './adapters.js';
+import type { GhostlinkClient } from './client.js';
 import { createAuthClient } from './auth-client.js';
 import { accountId, addressPrefix, isNetwork, formatKas, parseLoginMessage } from './protocol.js';
 import type { Network } from './protocol.js';
@@ -7,7 +8,12 @@ import { paymentIds, unknownPayment, validatePayment } from './payments.js';
 import type { AuthSession, AuthTransport, AuthenticationListener, GhostlinkConfig, GhostlinkSnapshot, WalletAdapter, WalletAccount, TransactionRequest, TransferRequest, PaymentRequest, PaymentResult } from './types.js';
 
 /** Framework-neutral controller. Construction is passive; providers own browser attachment. */
-export class Ghostlink {
+export class Ghostlink implements GhostlinkClient<GhostlinkSnapshot> {
+  readonly runtime = 'web' as const;
+  /** Web routes. Actual payment support depends on the selected wallet and network. */
+  readonly capabilities = Object.freeze({
+    signIn: 'wallet', directPayments: true, accountPayments: false, guestPayments: false,
+  } as const);
   /** Application metadata copied and frozen at construction. */
   readonly app: GhostlinkConfig['app'];
   /** Configured wallet adapters. Discovery and capability checks start after attachment. */

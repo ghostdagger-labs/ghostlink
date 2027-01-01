@@ -18,11 +18,11 @@ function resolveHelper(resources, expected) {
   return binary;
 }
 
-const actions = ['configuration', 'checkApi', 'session', 'login', 'cancel', 'copyLink', 'logout'];
+const actions = ['configuration', 'capabilities', 'checkApi', 'session', 'login', 'cancel', 'copyLink', 'logout'];
 const payments = ['startPayment', 'paymentStatus', 'copyPaymentLink',
   'startGuestPayment', 'guestPaymentStatus', 'copyGuestPaymentLink'];
-const unavailable = 'The native desktop service is unavailable.';
-const busy = 'Another operation is already in progress.';
+const unavailable = 'UNAVAILABLE';
+const busy = 'BUSY';
 
 // The Rust client validates the actual values. This additional projection prevents
 // a new private field in a future native reply from silently crossing the bridge.
@@ -39,6 +39,14 @@ function pick(value, names) {
 
 function project(op, value) {
   if (op === 'configuration') return pick(value, 'origin network guestCheckout');
+  if (op === 'capabilities') {
+    const capabilities = pick(value, 'protocolVersion accountPayments guestPayments');
+    if (Object.keys(value).length !== 3 || capabilities.protocolVersion !== 1 ||
+        typeof capabilities.accountPayments !== 'boolean' || typeof capabilities.guestPayments !== 'boolean') {
+      throw new Error();
+    }
+    return capabilities;
+  }
   if (op === 'checkApi' && typeof value === 'string' && /^kaspa:(mainnet|testnet-1[01]):[a-z0-9]{61}$/.test(value)) return value;
   if (op === 'login' || (op === 'session' && value !== null)) {
     return pick(value, 'accountId address network chainId issuedAt expiresAt idleExpiresAt');
@@ -62,15 +70,12 @@ function project(op, value) {
   return null;
 }
 
+// Allow only the fixed protocol codes, even on rejected calls and helper failures.
 const errors = new Set([
-  busy, 'Sign-in was declined in the browser.', 'Sign-in cancelled.', 'Sign-in expired. Start again to get a new link.',
-  'Signed out locally. Reconnect to finish revoking the desktop session.',
-  'The system credential store is unavailable. Unlock it and try again.',
-  'Clipboard unavailable. Open the wallet in your default browser.',
-  'Check the HTTPS service, certificate and network connection.',
-  'Too many requests. Wait before trying again.', 'Start a new sign-in request.',
-  'Invalid payment order ID.', 'The payment service returned an invalid response.',
-  'This payment link is unavailable. Check the order status.', 'Guest checkout is not configured.',
+  busy, unavailable, 'CONFIGURATION', 'RANDOM', 'STORAGE', 'LOOPBACK', 'TRANSPORT', 'INVALID_RESPONSE',
+  'REJECTED', 'RATE_LIMITED', 'UNAUTHORIZED', 'FORBIDDEN', 'DENIED', 'CANCELLED', 'EXPIRED',
+  'ALREADY_SIGNED_IN', 'REVOCATION_PENDING', 'INVALID_ORDER', 'INVALID_PAYMENT', 'CLIPBOARD_UNAVAILABLE',
+  'LOGIN_LINK_UNAVAILABLE', 'PAYMENT_LINK_UNAVAILABLE', 'GUEST_UNAVAILABLE',
 ]);
 
 // Called by the trusted main process only. Never use renderer input to select a

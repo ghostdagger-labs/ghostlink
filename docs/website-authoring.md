@@ -47,7 +47,7 @@ Use `pnpm dev:website` for an interactive preview and open the URL printed by Nu
 | Example group | Default | With `GHOSTLINK_DOCS_PACKAGES` |
 | --- | --- | --- |
 | Web | Workspace declarations for core, Vue, React and server | Declarations from the four extracted web archives |
-| Desktop preview | Workspace core and server declarations plus the private desktop client source | Core and server declarations from the extracted archives plus the private desktop client source |
+| Desktop preview | Workspace Core and Server declarations plus the complete private desktop entry point | Also check the pinned walkthrough's imperative bridge with the extracted Core and Server archives. The reactive types postdate beta.5. |
 
 To test the published web API, verify each archive against its npm registry integrity and extract it to `<directory>/{core,vue,react,server}/package`. Point the checker at the parent directory.
 

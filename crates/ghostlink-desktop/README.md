@@ -29,6 +29,10 @@ async fn sign_in(
 - Call `client.logout().await?` to revoke desktop access. A persisted pending record blocks restoration after offline logout. Retry with `logout()` or `session()` after reconnecting. If both the keyring write and server revocation fail, `Error::Storage` indicates unresolved sign-out. Only live clones of this client block access in that case. Unlock the store and retry before quitting.
 - On `Error::RateLimited`, wait a minute and check the original session or order. Avoid automatic retries of consent or payments.
 
+## Connect a renderer
+
+Use the [versioned renderer contract](../../packages/ghostlink-desktop/README.md#native-bridge-contract) when integrating the reactive TypeScript client. Serialize `DesktopCapabilities::new(account_payments, guest_payments)` from the trusted host. A capability describes installed commands. Only enable guest payments when the native host has a merchant credential. Send `error.code()` as a fixed IPC rejection string and reserve `Display` for native messages. This contract is separate from the HTTPS service protocol.
+
 ## Request a payment
 
 Enable desktop payments on the backend with a trusted order resolver. The native app provides a stable order ID. The server chooses the recipient, network, amount and deadline for the verified account. Keep the same order ID across retries and restarts.

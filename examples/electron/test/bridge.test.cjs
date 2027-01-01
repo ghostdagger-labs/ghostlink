@@ -11,21 +11,32 @@ test('only the registered top frame may call fixed host methods', async () => {
   const contents = { mainFrame: frame, getURL: () => url, isDestroyed: () => false };
   const event = { sender: contents, senderFrame: frame };
   let calls = 0;
+  const native = {
+    run(op) {
+      calls++;
+      if (op === 'capabilities') throw 'BUSY #private';
+      if (op === 'login') throw 'CANCELLED';
+      return calls;
+    },
+    close() {},
+  };
   const dispose = bindDesktop({
     handle: (name, fn) => handlers.set(name, fn), removeHandler: name => handlers.delete(name),
-  }, contents, url, { run: () => ++calls, close() {} });
-  assert.equal(handlers.size, 13);
+  }, contents, url, native);
+  assert.equal(handlers.size, 14);
   assert.equal(handlers.has('ghostlink:invoke'), false);
-  const session = handlers.get('ghostlink:session');
   for (const invalid of [{}, { ...event, sender: {} }, { ...event, senderFrame: { url } }]) {
-    assert.ok((await session(invalid)).error);
+    for (const handle of handlers.values()) assert.deepEqual(await handle(invalid), { error: 'UNAVAILABLE' });
   }
   for (const suffix of ['?next=evil', '#x', '/other']) {
     frame.url = url + suffix;
-    assert.ok((await session(event)).error);
+    for (const handle of handlers.values()) assert.deepEqual(await handle(event), { error: 'UNAVAILABLE' });
   }
   frame.url = url;
-  assert.deepEqual(await session(event), { value: 1 });
+  assert.equal(calls, 0);
+  assert.deepEqual(await handlers.get('ghostlink:session')(event), { value: 1 });
+  assert.deepEqual(await handlers.get('ghostlink:capabilities')(event), { error: 'UNAVAILABLE' });
+  assert.deepEqual(await handlers.get('ghostlink:login')(event), { error: 'CANCELLED' });
   dispose();
   assert.equal(handlers.size, 0);
 });
@@ -39,12 +50,13 @@ test('native sidecar handles cancellation, PKCE login, guest and account links w
     return result;
   };
   assert.deepEqual(await run('configuration'), { origin: f.origin, network: 'testnet-10', guestCheckout: true });
+  assert.deepEqual(await run('capabilities'), { protocolVersion: 1, accountPayments: true, guestPayments: true });
   assert.equal(await run('session'), null);
-  for (const [op, args] of [['invoke', []], ['configuration', ['other']], ['startPayment', [{ id: 'bad' }]],
+  for (const [op, args] of [['invoke', []], ['configuration', ['other']], ['capabilities', [1]], ['startPayment', [{ id: 'bad' }]],
     ['startPayment', ['../bad']], ['startGuestPayment', ['x', 'secret']], ['startPayment', ['x'.repeat(97)]]]) {
     await assert.rejects(run(op, ...args));
   }
-  await assert.rejects(run('startPayment', 'example'));
+  await assert.rejects(run('startPayment', 'example'), error => error === 'UNAUTHORIZED');
   await run('startGuestPayment', 'pending-guest');
   for (const cancel of [true, false]) {
     const { promise, resolve } = Promise.withResolvers();
@@ -52,17 +64,18 @@ test('native sidecar handles cancellation, PKCE login, guest and account links w
     const waiting = await Promise.race([promise, login]);
     assert.deepEqual(Object.keys(waiting).sort(), ['expiresAt', 'opened']);
     assert.equal(waiting.opened, false);
-    await assert.rejects(run('session'));
+    await assert.rejects(run('session'), error => error === 'BUSY');
+    await assert.rejects(run('capabilities'), error => error === 'BUSY');
     assert.equal(await run('copyLink'), null);
     if (cancel) {
-      const rejected = assert.rejects(login, error => error === 'Sign-in cancelled.');
+      const rejected = assert.rejects(login, error => error === 'CANCELLED');
       await run('cancel');
       await rejected;
     } else {
       await f.approve();
       assert.equal((await login).accountId, f.accountId);
     }
-    await assert.rejects(run('copyLink'));
+    await assert.rejects(run('copyLink'), error => error === 'LOGIN_LINK_UNAVAILABLE');
   }
   assert.equal(await run('checkApi'), f.accountId);
   assert.equal(await run('copyGuestPaymentLink', 'pending-guest'), null);
@@ -78,7 +91,7 @@ test('native sidecar handles cancellation, PKCE login, guest and account links w
     assert.deepEqual(await run(start, 'example'), receipt);
     assert.equal(await run(copy, 'example'), null);
     f.denyOrders();
-    await assert.rejects(run(copy, 'example'));
+    await assert.rejects(run(copy, 'example'), error => error === 'PAYMENT_LINK_UNAVAILABLE');
     assert.equal((await run(status, 'example')).payment.status, 'denied');
   }
   await run('startGuestPayment', 'before-logout');
@@ -91,7 +104,8 @@ test('guest operations fail closed without a provisioned secret', async t => {
   const f = await fixture(false);
   t.after(f.close);
   assert.equal((await f.native.run('configuration', [])).guestCheckout, false);
-  await assert.rejects(f.native.run('startGuestPayment', ['example']));
+  assert.deepEqual(await f.native.run('capabilities', []), { protocolVersion: 1, accountPayments: true, guestPayments: false });
+  await assert.rejects(f.native.run('startGuestPayment', ['example']), error => error === 'GUEST_UNAVAILABLE');
 });
 
 test('the installed helper must match the digest in the archive and may not be missing or replaced', t => {

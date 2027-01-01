@@ -18,6 +18,35 @@ fn client(origin: &str) -> DesktopClient {
 }
 
 #[test]
+fn ipc_capabilities_expose_only_the_version_and_independent_payment_flags() {
+    for account in [false, true] {
+        for guest in [false, true] {
+            assert_eq!(
+                json!(DesktopCapabilities::new(account, guest)),
+                json!({
+                    "protocolVersion": 1,
+                    "accountPayments": account,
+                    "guestPayments": guest,
+                })
+            );
+        }
+    }
+}
+
+#[test]
+fn ipc_error_codes_distinguish_denial_cancellation_and_recovery() {
+    assert_eq!(Error::Denied.code(), "DENIED");
+    assert_eq!(Error::Cancelled.code(), "CANCELLED");
+    assert_eq!(Error::Cancelled.to_string(), "Sign-in cancelled.");
+    assert_eq!(Error::Expired.code(), "EXPIRED");
+    assert_eq!(Error::AlreadySignedIn.code(), "ALREADY_SIGNED_IN");
+    assert_eq!(Error::Unauthorized.code(), "UNAUTHORIZED");
+    assert_eq!(Error::RevocationPending.code(), "REVOCATION_PENDING");
+    assert_eq!(Error::InvalidOrder.code(), "INVALID_ORDER");
+    assert_eq!(Error::InvalidPayment.code(), "INVALID_PAYMENT");
+}
+
+#[test]
 fn keyring_coordinates_isolate_network_client_origin_and_dev_trust_roots() {
     let scope = |origin, id, network, ca| {
         let Store::Keyring { service, account } = Store::keyring(origin, id, network, ca) else {

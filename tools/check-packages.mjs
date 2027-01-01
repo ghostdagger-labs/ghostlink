@@ -139,9 +139,11 @@ void [client, request, VueProvider, ReactProvider, useVue, useReact, createGhost
 `);
 // Require the hosted APIs from beta.5 onward, even if a broken archive omits every new export.
 const desktop = !/^0\.1\.0-beta\.[1-4]$/.test(version);
-const contracts = desktop ? ['snapshot-contract.ts', 'desktop-contract.ts'] : ['snapshot-contract.ts'];
+const contracts = ['snapshot-contract.ts', 'web-contract.ts'];
+if (desktop) contracts.push('desktop-contract.ts');
 for (const file of contracts) writeFileSync(join(consumer, file), readFileSync(join(root, 'tests/consumer', file)));
 run(['exec', 'tsc', '--noEmit', '--strict', '--target', 'ES2022', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--skipLibCheck', 'false', 'verify.ts', ...contracts]);
+execFileSync(process.execPath, ['web-contract.ts'], { cwd: consumer, stdio: 'inherit' });
 if (desktop) execFileSync(process.execPath, ['desktop-contract.ts'], { cwd: consumer, stdio: 'inherit' });
 writeFileSync(join(consumer, 'public-api-docs.mjs'), readFileSync(join(root, 'tests/consumer/public-api-docs.mjs')));
 execFileSync(process.execPath, ['public-api-docs.mjs'], { cwd: consumer, stdio: 'inherit' });

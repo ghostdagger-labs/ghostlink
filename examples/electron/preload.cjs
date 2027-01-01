@@ -3,7 +3,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 async function call(name, ...args) {
-  const response = await ipcRenderer.invoke('ghostlink:' + name, ...args);
+  let response;
+  try { response = await ipcRenderer.invoke('ghostlink:' + name, ...args); }
+  catch { throw 'UNAVAILABLE'; }
   if ('error' in response) throw response.error;
   return response.value;
 }
@@ -11,11 +13,12 @@ async function call(name, ...args) {
 let signingIn = false;
 if (process.isMainFrame) contextBridge.exposeInMainWorld('ghostlinkDesktop', {
   configuration: () => call('configuration'),
+  capabilities: () => call('capabilities'),
   session: () => call('session'),
   checkApi: () => call('checkApi'),
   logout: () => call('logout'),
   async login(onWaiting) {
-    if (signingIn) throw 'Another operation is already in progress.';
+    if (signingIn) throw 'BUSY';
     signingIn = true;
     const waiting = (_event, status) => onWaiting?.(status);
     ipcRenderer.on('ghostlink:waiting', waiting);

@@ -11,9 +11,9 @@ const buildDir = resolve(repositoryRoot, 'website/.nuxt');
 await mkdir(buildDir, { recursive: true });
 const checks = await mkdtemp(join(buildDir, 'docs-check-'));
 // Only the preview examples can reference the private desktop client.
-async function checkExamples(desktop: boolean) {
-  const directory = join(checks, desktop ? 'desktop' : 'web');
-  await mkdir(directory);
+async function checkExamples(desktop: boolean, archives?: string) {
+  const directory = join(checks, desktop ? 'desktop' : 'web', archives ? 'published' : 'workspace');
+  await mkdir(directory, { recursive: true });
   const matches = (item: { source: string }) => desktopSources.has(item.source) === desktop;
   const snippets = examples.filter(matches);
   assert(snippets.length, `Missing ${desktop ? 'desktop' : 'web'} examples`);
@@ -29,10 +29,15 @@ async function checkExamples(desktop: boolean) {
   }
   await writeFile(join(directory, 'api-symbols.ts'), imports.join('\n'));
   const paths: Record<string, string[]> = {};
-  if (desktop) paths['@ghostdagger/ghostlink-desktop'] = [resolve(repositoryRoot, 'packages/ghostlink-desktop/src/index.ts')];
+  if (desktop) {
+    // The pinned walkthrough uses only the imperative bridge. Its original Core
+    // predates the reactive types. Also check the full entry point in the workspace.
+    const entry = archives && releaseVersion === '0.1.0-beta.5' ? 'bridge.ts' : 'index.ts';
+    paths['@ghostdagger/ghostlink-desktop'] = [resolve(repositoryRoot, 'packages/ghostlink-desktop/src', entry)];
+  }
   for (const name of desktop ? ['core', 'server'] : ['core', 'vue', 'react', 'server']) {
-    const packageDir = process.env.GHOSTLINK_DOCS_PACKAGES
-      ? resolve(process.env.GHOSTLINK_DOCS_PACKAGES, name, 'package')
+    const packageDir = archives
+      ? resolve(archives, name, 'package')
       : resolve(repositoryRoot, `packages/ghostlink-${name}`);
     const manifest = JSON.parse(await readFile(join(packageDir, 'package.json'), 'utf8'));
     assert.equal(manifest.version, releaseVersion, `${name}: documented version must match tested package`);
@@ -46,12 +51,14 @@ async function checkExamples(desktop: boolean) {
     include: ['*.ts', '*.tsx', '*.vue'],
   }));
   execFileSync('pnpm', ['exec', 'vue-tsc', '--noEmit', '-p', join(directory, 'tsconfig.json')], { cwd: resolve(repositoryRoot, 'website'), stdio: 'inherit' });
-  const target = desktop ? 'desktop preview' : `web ${releaseVersion} (${process.env.GHOSTLINK_DOCS_PACKAGES ? 'published archives' : 'workspace declarations'})`;
+  const target = `${desktop ? 'desktop preview' : 'web'} ${releaseVersion} (${archives ? 'published archives' : 'workspace declarations'})`;
   console.log(`${target}: ${index} symbols, ${snippets.length} compiled examples.`);
 }
 try {
-  await checkExamples(false);
+  const archives = process.env.GHOSTLINK_DOCS_PACKAGES;
+  await checkExamples(false, archives);
   await checkExamples(true);
+  if (archives) await checkExamples(true, archives);
   console.log(`Documentation checks passed for ${pages.length} pages.`);
 } finally {
   // Only remove this invocation's generated scratch directory.

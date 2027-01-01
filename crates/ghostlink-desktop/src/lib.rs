@@ -43,6 +43,28 @@ use zeroize::Zeroizing;
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// Public capabilities of the native IPC bridge. Report only operations wired
+/// into this host. These hints grant no wallet access or payment entitlement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopCapabilities {
+    protocol_version: u8,
+    account_payments: bool,
+    guest_payments: bool,
+}
+
+impl DesktopCapabilities {
+    /// Version 1 includes login, session, logout, cancel and copy-link support.
+    /// Enable guest payments only when the host has a guest credential.
+    pub const fn new(account_payments: bool, guest_payments: bool) -> Self {
+        Self {
+            protocol_version: 1,
+            account_payments,
+            guest_payments,
+        }
+    }
+}
+
 /// Errors intentionally omit all request details, credentials and raw server output.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -82,6 +104,32 @@ pub enum Error {
     InvalidOrder,
     #[error("The payment service returned an invalid response.")]
     InvalidPayment,
+}
+
+impl Error {
+    /// Stable IPC code. The renderer chooses the corresponding display message.
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Configuration => "CONFIGURATION",
+            Self::Random => "RANDOM",
+            Self::Storage => "STORAGE",
+            Self::Loopback => "LOOPBACK",
+            Self::Transport => "TRANSPORT",
+            Self::InvalidResponse => "INVALID_RESPONSE",
+            Self::Rejected => "REJECTED",
+            Self::RateLimited => "RATE_LIMITED",
+            Self::Unauthorized => "UNAUTHORIZED",
+            Self::Forbidden => "FORBIDDEN",
+            Self::Denied => "DENIED",
+            Self::Cancelled => "CANCELLED",
+            Self::Expired => "EXPIRED",
+            Self::Busy => "BUSY",
+            Self::AlreadySignedIn => "ALREADY_SIGNED_IN",
+            Self::RevocationPending => "REVOCATION_PENDING",
+            Self::InvalidOrder => "INVALID_ORDER",
+            Self::InvalidPayment => "INVALID_PAYMENT",
+        }
+    }
 }
 
 /// Clone this handle to share a single credential and operation lock.

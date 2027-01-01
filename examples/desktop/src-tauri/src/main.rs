@@ -2,8 +2,8 @@
 
 use arboard::Clipboard;
 use ghostlink_desktop::{
-    AuthSession, DesktopClient, DesktopPayment, GuestPayment, GuestPaymentStart, LoginLink,
-    PaymentStart,
+    AuthSession, DesktopCapabilities, DesktopClient, DesktopPayment, GuestPayment,
+    GuestPaymentStart, LoginLink, PaymentStart,
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Mutex};
@@ -12,6 +12,9 @@ use tokio_util::sync::CancellationToken;
 
 const CLIENT_ID: &str = "ghostlink-desktop";
 const GUEST_TOKEN_ENV: &str = "GHOSTLINK_GUEST_TOKEN";
+
+// Only fixed, credential-free error codes cross the bridge.
+type IpcResult<T> = Result<T, &'static str>;
 
 // Demo provisioning only. The merchant-issued capability stays in native state.
 struct GuestCheckout(Option<String>);
@@ -26,8 +29,12 @@ impl GuestCheckout {
         }))
     }
 
-    fn token(&self) -> Result<&str, &'static str> {
-        self.0.as_deref().ok_or("Guest checkout is unavailable.")
+    fn token(&self) -> IpcResult<&str> {
+        self.0.as_deref().ok_or("GUEST_UNAVAILABLE")
+    }
+
+    fn capabilities(&self) -> DesktopCapabilities {
+        DesktopCapabilities::new(true, self.token().is_ok())
     }
 }
 
@@ -43,6 +50,11 @@ struct Configuration {
 #[tauri::command]
 fn configuration(config: State<'_, Configuration>) -> Configuration {
     config.inner().clone()
+}
+
+#[tauri::command]
+fn desktop_capabilities(guest: State<'_, GuestCheckout>) -> DesktopCapabilities {
+    guest.capabilities()
 }
 
 fn client(config: &Configuration) -> ghostlink_desktop::Result<DesktopClient> {
@@ -83,8 +95,8 @@ async fn login(
     client: State<'_, DesktopClient>,
     handoff: State<'_, Mutex<Handoff>>,
     progress: Channel<Waiting>,
-) -> Result<AuthSession, String> {
-    let pending = client.start().await.map_err(|e| e.to_string())?;
+) -> IpcResult<AuthSession> {
+    let pending = client.start().await.map_err(|e| e.code())?;
     handoff.lock().unwrap().payments.clear();
     let opened = open::that_detached(pending.authorization_url()).is_ok();
     handoff.lock().unwrap().pending = Some((pending.copy_link(), pending.cancellation()));
@@ -97,7 +109,7 @@ async fn login(
     }
     let result = pending.finish().await;
     handoff.lock().unwrap().pending = None;
-    result.map_err(|e| e.to_string())
+    result.map_err(|e| e.code())
 }
 
 #[tauri::command]
@@ -109,7 +121,7 @@ fn cancel_login(handoff: State<'_, Mutex<Handoff>>) {
 
 // Only this particular pending link may be copied, following a user gesture.
 #[tauri::command]
-fn copy_link(handoff: State<'_, Mutex<Handoff>>) -> Result<(), &'static str> {
+fn copy_link(handoff: State<'_, Mutex<Handoff>>) -> IpcResult<()> {
     let mut handoff = handoff.lock().unwrap();
     let Handoff {
         pending, clipboard, ..
@@ -117,11 +129,11 @@ fn copy_link(handoff: State<'_, Mutex<Handoff>>) -> Result<(), &'static str> {
     let url = pending
         .as_ref()
         .and_then(|(link, _)| link.authorization_url())
-        .ok_or("Start a new sign-in request.")?;
+        .ok_or("LOGIN_LINK_UNAVAILABLE")?;
     copy_to_clipboard(clipboard, url)
 }
 
-fn copy_to_clipboard(clipboard: &mut Option<Clipboard>, url: &str) -> Result<(), &'static str> {
+fn copy_to_clipboard(clipboard: &mut Option<Clipboard>, url: &str) -> IpcResult<()> {
     #[cfg(target_os = "macos")]
     use arboard::SetExtApple;
     #[cfg(target_os = "linux")]
@@ -129,7 +141,7 @@ fn copy_to_clipboard(clipboard: &mut Option<Clipboard>, url: &str) -> Result<(),
     #[cfg(target_os = "windows")]
     use arboard::SetExtWindows;
 
-    let unavailable = "Clipboard unavailable. Open the wallet in your default browser.";
+    let unavailable = "CLIPBOARD_UNAVAILABLE";
     if clipboard.is_none() {
         *clipboard = Some(Clipboard::new().map_err(|_| unavailable)?);
     }
@@ -145,8 +157,8 @@ fn copy_to_clipboard(clipboard: &mut Option<Clipboard>, url: &str) -> Result<(),
 async fn session(
     client: State<'_, DesktopClient>,
     handoff: State<'_, Mutex<Handoff>>,
-) -> Result<Option<AuthSession>, String> {
-    let session = client.session().await.map_err(|e| e.to_string())?;
+) -> IpcResult<Option<AuthSession>> {
+    let session = client.session().await.map_err(|e| e.code())?;
     if session.is_none() {
         handoff.lock().unwrap().payments.clear();
     }
@@ -160,21 +172,21 @@ struct Account {
 }
 
 #[tauri::command]
-async fn check_api(client: State<'_, DesktopClient>) -> Result<String, String> {
+async fn check_api(client: State<'_, DesktopClient>) -> IpcResult<String> {
     client
         .get_authenticated::<Account>("/api/private")
         .await
         .map(|account| account.account_id)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.code())
 }
 
 #[tauri::command]
 async fn logout(
     client: State<'_, DesktopClient>,
     handoff: State<'_, Mutex<Handoff>>,
-) -> Result<(), String> {
+) -> IpcResult<()> {
     handoff.lock().unwrap().payments.clear();
-    client.logout().await.map_err(|e| e.to_string())
+    client.logout().await.map_err(|e| e.code())
 }
 
 #[derive(Serialize)]
@@ -209,11 +221,11 @@ async fn start_payment(
     client: State<'_, DesktopClient>,
     handoff: State<'_, Mutex<Handoff>>,
     order_id: String,
-) -> Result<Started<DesktopPayment>, String> {
+) -> IpcResult<Started<DesktopPayment>> {
     let start = client
         .start_payment(&order_id)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.code())?;
     let mut handoff = handoff.lock().unwrap();
     handoff.refresh_links(&order_id, Some(&start.payment));
     // Existing orders receive only a receipt. A failed browser launch leaves the
@@ -237,11 +249,11 @@ async fn payment_status(
     client: State<'_, DesktopClient>,
     handoff: State<'_, Mutex<Handoff>>,
     order_id: String,
-) -> Result<PaymentLookup<DesktopPayment>, String> {
+) -> IpcResult<PaymentLookup<DesktopPayment>> {
     let payment = client
         .payment_status(&order_id)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.code())?;
     handoff
         .lock()
         .unwrap()
@@ -254,12 +266,12 @@ async fn copy_payment_link(
     client: State<'_, DesktopClient>,
     handoff: State<'_, Mutex<Handoff>>,
     order_id: String,
-) -> Result<(), String> {
+) -> IpcResult<()> {
     // Recheck the order under the current desktop session before any clipboard write.
     let payment = client
         .payment_status(&order_id)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.code())?;
     let mut handoff = handoff.lock().unwrap();
     handoff.refresh_links(&order_id, payment.as_ref());
     let Handoff {
@@ -270,8 +282,8 @@ async fn copy_payment_link(
     let url = payments
         .get(&order_id)
         .and_then(PaymentStart::authorization_url)
-        .ok_or("This payment link is unavailable. Check the order status.")?;
-    copy_to_clipboard(clipboard, url).map_err(str::to_owned)
+        .ok_or("PAYMENT_LINK_UNAVAILABLE")?;
+    copy_to_clipboard(clipboard, url)
 }
 
 #[tauri::command]
@@ -280,11 +292,11 @@ async fn start_guest_payment(
     guest: State<'_, GuestCheckout>,
     handoff: State<'_, Mutex<Handoff>>,
     order_id: String,
-) -> Result<Started<GuestPayment>, String> {
+) -> IpcResult<Started<GuestPayment>> {
     let start = client
         .start_guest_payment(&order_id, guest.token()?)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.code())?;
     let mut handoff = handoff.lock().unwrap();
     handoff.refresh_guest_links(&order_id, Some(&start.payment));
     if let Some(url) = start.authorization_url()
@@ -307,11 +319,11 @@ async fn guest_payment_status(
     guest: State<'_, GuestCheckout>,
     handoff: State<'_, Mutex<Handoff>>,
     order_id: String,
-) -> Result<PaymentLookup<GuestPayment>, String> {
+) -> IpcResult<PaymentLookup<GuestPayment>> {
     let payment = client
         .guest_payment_status(&order_id, guest.token()?)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.code())?;
     handoff
         .lock()
         .unwrap()
@@ -325,11 +337,11 @@ async fn copy_guest_payment_link(
     guest: State<'_, GuestCheckout>,
     handoff: State<'_, Mutex<Handoff>>,
     order_id: String,
-) -> Result<(), String> {
+) -> IpcResult<()> {
     let payment = client
         .guest_payment_status(&order_id, guest.token()?)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.code())?;
     let mut handoff = handoff.lock().unwrap();
     handoff.refresh_guest_links(&order_id, payment.as_ref());
     let Handoff {
@@ -340,8 +352,8 @@ async fn copy_guest_payment_link(
     let url = guest_payments
         .get(&order_id)
         .and_then(GuestPaymentStart::authorization_url)
-        .ok_or("This guest payment link is unavailable. Check the order status.")?;
-    copy_to_clipboard(clipboard, url).map_err(str::to_owned)
+        .ok_or("PAYMENT_LINK_UNAVAILABLE")?;
+    copy_to_clipboard(clipboard, url)
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -364,6 +376,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .manage(Mutex::new(Handoff::default()))
         .invoke_handler(tauri::generate_handler![
             configuration,
+            desktop_capabilities,
             login,
             cancel_login,
             copy_link,
@@ -383,7 +396,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 #[cfg(test)]
 mod tests {
-    use super::GuestCheckout;
+    use super::{DesktopCapabilities, GuestCheckout};
 
     #[test]
     fn compiled_acl_only_grants_wallet_actions_to_the_local_main_window() {
@@ -395,6 +408,7 @@ mod tests {
         };
         for command in [
             "configuration",
+            "desktop_capabilities",
             "login",
             "cancel_login",
             "copy_link",
@@ -449,6 +463,7 @@ mod tests {
         let valid = "ab09".repeat(16);
         let guest = GuestCheckout::new(Some(valid.clone()));
         assert_eq!(guest.token(), Ok(valid.as_str()));
+        assert_eq!(guest.capabilities(), DesktopCapabilities::new(true, true));
         for token in [
             None,
             Some(valid.to_uppercase()),
@@ -457,10 +472,9 @@ mod tests {
             Some("g".repeat(64)),
             Some(format!("{valid}\n")),
         ] {
-            assert_eq!(
-                GuestCheckout::new(token).token(),
-                Err("Guest checkout is unavailable.")
-            );
+            let guest = GuestCheckout::new(token);
+            assert_eq!(guest.token(), Err("GUEST_UNAVAILABLE"));
+            assert_eq!(guest.capabilities(), DesktopCapabilities::new(true, false));
         }
     }
 }

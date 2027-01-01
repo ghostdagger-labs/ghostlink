@@ -1,4 +1,5 @@
 export * from './types.js';
+export type { ClientCapabilities, ClientSnapshot, GhostlinkClient } from './client.js';
 export * from './protocol.js';
 export * from './auth-client.js';
 export * from './adapters.js';

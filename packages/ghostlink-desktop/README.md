@@ -15,7 +15,58 @@ pnpm build:desktop
 
 Install stable Rust with Cargo and follow the [Tauri](../../examples/desktop/README.md) or [Electron](../../examples/electron/README.md) prerequisites to build and launch the native host. Begin with an unfunded Testnet 10 account. Review [desktop acceptance](../../docs/testing/desktop-acceptance.md) before planning distribution.
 
-## Tauri v2
+## Reactive clients in the current checkout
+
+Build the private package, Core and native host from the same revision. The new `GhostlinkClient` interface and IPC version check postdate the pinned walkthrough and npm beta.5. The published React and Vue providers still require the web client. Use the external store below with custom desktop UI for now.
+
+| Environment | Factory | Import |
+| --- | --- | --- |
+| Web | `createGhostlink(config)` | `@ghostdagger/ghostlink-core` |
+| Tauri v2 | `createTauriClient()` | `@ghostdagger/ghostlink-desktop/tauri` |
+| Electron renderer | `createElectronClient()` | `@ghostdagger/ghostlink-desktop/electron` |
+| Custom native host | `createDesktopClient(transport)` | `@ghostdagger/ghostlink-desktop` |
+
+The desktop root also exports the two runtime factories. They use the native commands or isolated preload supplied by your app. The package contains no privileged Electron main process or preload implementation.
+
+```ts
+import type { GhostlinkClient } from '@ghostdagger/ghostlink-core';
+import { createTauriClient } from '@ghostdagger/ghostlink-desktop/tauri';
+
+function observe(client: GhostlinkClient, display: (label: string) => void) {
+  const update = () => {
+    const state = client.getSnapshot();
+    display(state.initialization === 'ready'
+      ? state.session?.address ?? 'Signed out'
+      : state.initializationError?.message ?? 'Checking session…');
+  };
+  const unsubscribe = client.subscribe(update);
+  const release = client.attach();
+  update();
+  return () => { unsubscribe(); release(); };
+}
+
+const client = createTauriClient();
+const stop = observe(client, label => { document.title = label; });
+// Call stop() on unmount. Keep the same client across renders.
+```
+
+- Construction and server rendering are passive. In the local UI, the first attachment checks the host and restores the session. The last release cancels unfinished login and preserves an established native session. Use `destroy()` for permanent shutdown. The [example UI](../../examples/desktop/ui/main.js) manages its own focus and expiry checks and calls the controller directly without attaching.
+- `open()` and `close()` control presentation. Call `login()` from a user action after a ready, signed-out check. Show `snapshot.waiting` while the user approves in the browser. `copyLink()` and `cancel()` apply to the pending login. Await the original promise even after requesting cancellation. After a failure call `restoreSession()` to resolve identity before retrying.
+- `onAuthenticated()` observes fresh login only. `restoreSession()` resolves to void. Read `getSnapshot().session` only when initialization is ready. Use `disconnect()` to sign out. Retry pending revocation with `restoreSession()` after reconnecting. Handle `BUSY` by waiting for the pending action.
+- For guest-first checkout use `{ restoreOnAttach: false }`. An attachment or explicit `checkCapabilities()` can discover guest support without opening the account keyring. Call `restoreSession()` only when the user chooses the account path.
+- Check `client.capabilities.accountPayments` and `guestPayments` before offering checkout. The order methods below also work with the reactive client. `snapshot.accountPayment` and `snapshot.guestPayment` are independent display records. Save the original order ID and check its status after an interrupted handoff. Never start a payment in a subscriber or retry a send automatically.
+
+### Native bridge contract
+
+The first operation calls Tauri's `desktop_capabilities` or Electron's `ghostlinkDesktop.capabilities()`. Custom transports implement `capabilities()`. Return exactly `{ protocolVersion: 1, accountPayments: boolean, guestPayments: boolean }`. Version 1 requires the five login operations. Each enabled payment path requires start, status and copy methods. Advertise guest support only with a provisioned native credential. The flags describe the host. The merchant service, wallet and current entitlement still decide which actions are available. Missing or incompatible versions fail before account or order calls. The hosted HTTPS payloads are unchanged.
+
+Reject with a bare fixed code from [the Rust client](../../crates/ghostlink-desktop/src/lib.rs) or a [host error code](src/errors.ts). The renderer maps codes to local messages. Catch `DesktopError` and use its inherited Core `code` for shared recovery and `desktopCode` for specifics such as `REVOCATION_PENDING` or `UNSUPPORTED_PROTOCOL`. Unknown host errors are redacted. Never include a URL, token or native exception in a rejection.
+
+## Existing imperative clients
+
+The original factories below retain their direct return values, progress callbacks, `logout()` and support for hosts without the version probe. They accept the previous fixed error messages. Choose one client per native host. To migrate, update the host and renderer together, observe progress through the snapshot, read the session after restoration and replace `logout()` with `disconnect()`.
+
+### Tauri v2
 
 The [Tauri example](../../examples/desktop/README.md) enables `app.withGlobalTauri` for its local UI and restricts commands to the main window.
 
@@ -39,7 +90,7 @@ async function signIn() {
 - Call `client.restoreSession()` at startup and when returning to the app for account access. A null result means signed out. A rejected promise leaves the session unresolved. For guest-only checkout, skip session restoration.
 - Call `client.logout()` to revoke desktop access. If the app is offline, reconnect and call `restoreSession()` to complete pending revocation.
 
-## Electron
+### Electron
 
 Use `createElectronDesktopClient()` with the [sandboxed Electron preload and Rust helper](../../examples/electron/README.md). The renderer calls the same typed methods as Tauri. Keep the IPC sender checks, local-only renderer, CSP and fixed commands when adapting the host. Do not expose generic IPC, shell or HTTP methods.
 
