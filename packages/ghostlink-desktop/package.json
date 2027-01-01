@@ -18,9 +18,21 @@
     "./electron": {
       "types": "./dist/electron.d.ts",
       "import": "./dist/electron.js"
+    },
+    "./electron/main": {
+      "node": {
+        "types": "./electron/main.d.cts",
+        "default": "./electron/main.cjs"
+      }
+    },
+    "./electron/preload": {
+      "node": {
+        "types": "./electron/preload.d.cts",
+        "default": "./electron/preload.cjs"
+      }
     }
   },
-  "sideEffects": false,
+  "sideEffects": ["./electron/preload.cjs"],
   "scripts": {
     "build": "tsup src/index.ts src/tauri.ts src/electron.ts --format esm --dts --clean",
     "typecheck": "tsc -p tsconfig.json"

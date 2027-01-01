@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { setTimeout: delay } = require('node:timers/promises');
 const { fixture } = require('./fixture.cjs');
 const { createWindow, entry } = require('../window.cjs');
+const { bindDesktop } = require('../../../packages/ghostlink-desktop/electron/host.cjs');
 
 delete process.env.GHOSTLINK_GUEST_TOKEN;
 const profile = app.commandLine.getSwitchValue('user-data-dir');
@@ -16,7 +17,7 @@ app.on('window-all-closed', () => {});
 async function smoke() {
   const f = await fixture();
   try {
-    const win = await createWindow(f.native, false);
+    const win = await createWindow(options => bindDesktop({ ...options, enableAccountCheck: true }, f.native), false);
     const contents = win.webContents;
     const evaluate = expression => contents.executeJavaScript(expression);
     async function wait(condition) {
@@ -30,6 +31,7 @@ async function smoke() {
     const ready = id => wait('!document.getElementById("' + id + '").hidden');
 
     assert.equal(contents.getURL(), entry);
+    assert.equal(contents.mainFrame.origin, 'ghostlink-app://desktop');
     const prefs = contents.getLastWebPreferences();
     assert.ok(prefs.contextIsolation && prefs.sandbox && !prefs.nodeIntegration && !prefs.webviewTag);
     assert.equal(await evaluate("typeof require === 'undefined' && typeof process === 'undefined'"), true);
@@ -68,7 +70,11 @@ async function smoke() {
     await evaluate("location.assign('ghostlink-app://desktop/other.html')");
     await delay(100);
     assert.equal(contents.getURL(), entry);
+    // A closed window must also retire an unfinished login and its private link.
+    await click('login');
+    await ready('copy');
     win.destroy();
+    await assert.rejects(f.native.run('session', []), error => error === 'UNAVAILABLE');
   } finally { f.close(); }
 }
 

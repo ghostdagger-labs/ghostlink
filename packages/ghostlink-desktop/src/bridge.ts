@@ -175,36 +175,49 @@ export function electronTransport(): DesktopTransport {
   return bridge;
 }
 
-interface TauriCore {
+/** The two exports used from @tauri-apps/api/core. Pass the module directly when globals are disabled. */
+export interface TauriCore {
   invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
   Channel: new () => { onmessage: (message: unknown) => void };
 }
 
-/** Use the example's fixed Tauri v2 commands with app.withGlobalTauri enabled. */
-export function createTauriDesktopClient(): DesktopClient {
-  return createGhostlinkDesktop(tauriTransport());
+export interface TauriBridgeOptions {
+  /** Use the namespaced Rust plugin commands. Defaults to the original app commands. */
+  plugin?: boolean;
+  /** Supply @tauri-apps/api/core directly to avoid enabling global Tauri APIs. */
+  core?: TauriCore;
 }
 
-export function tauriTransport(): DesktopTransport {
-  const core = typeof window === 'undefined' ? undefined :
-    (window as Window & { __TAURI__?: { core?: TauriCore } }).__TAURI__?.core;
+/** Use the original fixed app commands by default. Opt into the plugin with { plugin: true }. */
+export function createTauriDesktopClient(options?: TauriBridgeOptions): DesktopClient {
+  return createGhostlinkDesktop(tauriTransport(options));
+}
+
+export function tauriTransport({ core: supplied, plugin = false }: TauriBridgeOptions = {}): DesktopTransport {
+  const core = supplied ?? (typeof window === 'undefined' ? undefined :
+    (window as Window & { __TAURI__?: { core?: TauriCore } }).__TAURI__?.core);
   if (typeof core?.invoke !== 'function' || typeof core.Channel !== 'function') throw new DesktopError('TAURI_UNAVAILABLE');
+  // Always use the selected namespace. An error must never cause a second invocation.
+  const invoke = (command: string, args?: Record<string, unknown>) => {
+    const name = plugin ? 'plugin:ghostlink|' + command : command;
+    return args ? core.invoke(name, args) : core.invoke(name);
+  };
   return {
-    capabilities: () => core.invoke('desktop_capabilities'),
+    capabilities: () => invoke('desktop_capabilities'),
     login(onWaiting) {
       const progress = new core.Channel();
       progress.onmessage = onWaiting;
-      return core.invoke('login', { progress });
+      return invoke('login', { progress });
     },
-    session: () => core.invoke('session'),
-    logout: () => core.invoke('logout'),
-    cancel: () => core.invoke('cancel_login'),
-    copyLink: () => core.invoke('copy_link'),
-    startPayment: orderId => core.invoke('start_payment', { orderId }),
-    paymentStatus: orderId => core.invoke('payment_status', { orderId }),
-    copyPaymentLink: orderId => core.invoke('copy_payment_link', { orderId }),
-    startGuestPayment: orderId => core.invoke('start_guest_payment', { orderId }),
-    guestPaymentStatus: orderId => core.invoke('guest_payment_status', { orderId }),
-    copyGuestPaymentLink: orderId => core.invoke('copy_guest_payment_link', { orderId }),
+    session: () => invoke('session'),
+    logout: () => invoke('logout'),
+    cancel: () => invoke('cancel_login'),
+    copyLink: () => invoke('copy_link'),
+    startPayment: orderId => invoke('start_payment', { orderId }),
+    paymentStatus: orderId => invoke('payment_status', { orderId }),
+    copyPaymentLink: orderId => invoke('copy_payment_link', { orderId }),
+    startGuestPayment: orderId => invoke('start_guest_payment', { orderId }),
+    guestPaymentStatus: orderId => invoke('guest_payment_status', { orderId }),
+    copyGuestPaymentLink: orderId => invoke('copy_guest_payment_link', { orderId }),
   };
 }

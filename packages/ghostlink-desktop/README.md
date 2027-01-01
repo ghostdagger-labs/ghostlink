@@ -17,16 +17,24 @@ Install stable Rust with Cargo and follow the [Tauri](../../examples/desktop/REA
 
 ## Reactive clients in the current checkout
 
-Build the private package, Core and native host from the same revision. The new `GhostlinkClient` interface and IPC version check postdate the pinned walkthrough and npm beta.5. The published React and Vue providers still require the web client. Use the external store below with custom desktop UI for now.
+Build the private package, Core and native host from the same revision. The new `GhostlinkClient` interface and IPC version check postdate the pinned walkthrough and npm beta.5. The published beta.5 React and Vue providers still require the web client. The providers in this checkout support both desktop hosts. After `pnpm build:desktop`, build your chosen framework package with `pnpm --filter @ghostdagger/ghostlink-vue build` or `pnpm --filter @ghostdagger/ghostlink-react build`.
 
 | Environment | Factory | Import |
 | --- | --- | --- |
 | Web | `createGhostlink(config)` | `@ghostdagger/ghostlink-core` |
-| Tauri v2 | `createTauriClient()` | `@ghostdagger/ghostlink-desktop/tauri` |
+| Tauri v2 plugin | `createTauriClient({ plugin: true, core })` | `@ghostdagger/ghostlink-desktop/tauri` |
 | Electron renderer | `createElectronClient()` | `@ghostdagger/ghostlink-desktop/electron` |
 | Custom native host | `createDesktopClient(transport)` | `@ghostdagger/ghostlink-desktop` |
 
-The desktop root also exports the two runtime factories. They use the native commands or isolated preload supplied by your app. The package contains no privileged Electron main process or preload implementation.
+### Choose a host, then a UI
+
+- **Tauri**. Register the [Rust plugin](../../crates/tauri-plugin-ghostlink/README.md) with the trusted client, grant `ghostlink:sign-in` to the local main webview and opt into each payment path separately. Import `* as core` from `@tauri-apps/api/core` or omit `core` when the host enables the Tauri global. `plugin: true` selects `plugin:ghostlink|` commands. Both Tauri factories default to the original app-owned command names. Errors never trigger a retry in another namespace.
+- **Electron**. Follow the [main and preload setup](electron/README.md) to bind one trusted window with `@ghostdagger/ghostlink-desktop/electron/main` and resolve `@ghostdagger/ghostlink-desktop/electron/preload` as its sandboxed preload. Keep both Node-only entry points out of the renderer. Use `createElectronClient()` in the local UI.
+- **React or Vue**. Give one stable reactive client to [React](../ghostlink-react/README.md#desktop-source-preview) or [Vue](../ghostlink-vue/README.md#desktop-source-preview). `GhostlinkProvider` or the Vue plugin owns attachment. Render `GhostlinkConnectButton` and one `GhostlinkModal` for login, cancellation, session recovery and sign-out. Call `useDesktopGhostlink()` in a descendant to build order controls. The existing `useGhostlink()` hook, React children and Vue web slots keep their web types. The imperative factories below have a different lifecycle and cannot be passed to a provider.
+
+### Custom UI
+
+The root entry point also exports both renderer factories. Without a framework provider, subscribe and attach directly.
 
 ```ts
 import type { GhostlinkClient } from '@ghostdagger/ghostlink-core';
@@ -45,7 +53,8 @@ function observe(client: GhostlinkClient, display: (label: string) => void) {
   return () => { unsubscribe(); release(); };
 }
 
-const client = createTauriClient();
+// With the plugin and app.withGlobalTauri enabled.
+const client = createTauriClient({ plugin: true });
 const stop = observe(client, label => { document.title = label; });
 // Call stop() on unmount. Keep the same client across renders.
 ```
@@ -73,7 +82,8 @@ The [Tauri example](../../examples/desktop/README.md) enables `app.withGlobalTau
 ```ts
 import { createTauriDesktopClient } from '@ghostdagger/ghostlink-desktop';
 
-const client = createTauriDesktopClient();
+// Omit the options for the original application-owned commands.
+const client = createTauriDesktopClient({ plugin: true });
 const session = await client.restoreSession();
 
 // Call from a sign-in button when session is null.

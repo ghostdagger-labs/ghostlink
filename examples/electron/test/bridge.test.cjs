@@ -1,15 +1,59 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { bindDesktop } = require('../bridge.cjs');
+const { EventEmitter } = require('node:events');
+const { bindDesktop, helperEnvironment, helperName, resolveHelper } = require('../../../packages/ghostlink-desktop/electron/host.cjs');
 const { fixture, secrets } = require('./fixture.cjs');
 
-test('only the registered top frame may call fixed host methods', async () => {
+test('standalone preload only exposes the fixed bridge in a sandboxed, isolated main frame', async () => {
+  const { readFileSync } = require('node:fs');
+  const { runInNewContext } = require('node:vm');
+  const source = readFileSync(require.resolve('../../../packages/ghostlink-desktop/electron/preload.cjs'), 'utf8');
+  const ipcRenderer = new EventEmitter();
+  ipcRenderer.invoke = async () => { throw new Error('private IPC diagnostic'); };
+  function load(settings) {
+    let api;
+    runInNewContext(source, {
+      process: { isMainFrame: true, sandboxed: true, contextIsolated: true, argv: [], ...settings },
+      require(name) {
+        assert.equal(name, 'electron');
+        return { ipcRenderer, contextBridge: { exposeInMainWorld(key, value) {
+          assert.equal(key, 'ghostlinkDesktop');
+          api = value;
+        } } };
+      },
+    });
+    return api;
+  }
+  for (const key of ['isMainFrame', 'sandboxed', 'contextIsolated']) assert.equal(load({ [key]: false }), undefined);
+  const api = load({});
+  assert.deepEqual(Object.keys(api).sort(), [
+    'cancel', 'capabilities', 'configuration', 'copyGuestPaymentLink', 'copyLink', 'copyPaymentLink',
+    'guestPaymentStatus', 'login', 'logout', 'paymentStatus', 'session', 'startGuestPayment', 'startPayment',
+  ]);
+  await assert.rejects(api.login(), error => error === 'UNAVAILABLE');
+  assert.equal(ipcRenderer.listenerCount('ghostlink:waiting'), 0);
+});
+
+function windowFixture() {
   const handlers = new Map();
   const url = 'ghostlink-app://desktop/index.html';
-  const frame = { url };
-  const contents = { mainFrame: frame, getURL: () => url, isDestroyed: () => false };
+  const frame = { url, origin: 'ghostlink-app://desktop' };
+  const contents = Object.assign(new EventEmitter(), { mainFrame: frame, getURL: () => url, isDestroyed: () => false });
   const event = { sender: contents, senderFrame: frame };
+  const ipcMain = {
+    handle(name, fn) {
+      if (handlers.has(name)) throw new Error('Channel already registered.');
+      handlers.set(name, fn);
+    },
+    removeHandler: name => handlers.delete(name),
+  };
+  const options = { ipcMain, webContents: contents, documentUrl: url };
+  return { handlers, url, frame, event, contents, options };
+}
+
+test('only the registered top frame may call fixed host methods', async () => {
+  const { handlers, url, frame, event, options } = windowFixture();
   let calls = 0;
   const native = {
     run(op) {
@@ -20,9 +64,7 @@ test('only the registered top frame may call fixed host methods', async () => {
     },
     close() {},
   };
-  const dispose = bindDesktop({
-    handle: (name, fn) => handlers.set(name, fn), removeHandler: name => handlers.delete(name),
-  }, contents, url, native);
+  const dispose = bindDesktop({ ...options, enableAccountCheck: true }, native);
   assert.equal(handlers.size, 14);
   assert.equal(handlers.has('ghostlink:invoke'), false);
   for (const invalid of [{}, { ...event, sender: {} }, { ...event, senderFrame: { url } }]) {
@@ -33,12 +75,51 @@ test('only the registered top frame may call fixed host methods', async () => {
     for (const handle of handlers.values()) assert.deepEqual(await handle(event), { error: 'UNAVAILABLE' });
   }
   frame.url = url;
+  frame.origin = 'null';
+  assert.deepEqual(await handlers.get('ghostlink:session')(event), { error: 'UNAVAILABLE' });
+  frame.origin = 'ghostlink-app://desktop';
   assert.equal(calls, 0);
   assert.deepEqual(await handlers.get('ghostlink:session')(event), { value: 1 });
   assert.deepEqual(await handlers.get('ghostlink:capabilities')(event), { error: 'UNAVAILABLE' });
   assert.deepEqual(await handlers.get('ghostlink:login')(event), { error: 'CANCELLED' });
   dispose();
   assert.equal(handlers.size, 0);
+});
+
+test('default host omits the account probe and removes owned handlers on crash, destruction or explicit cleanup', async () => {
+  for (const reason of ['destroyed', 'render-process-gone', 'dispose']) {
+    const { handlers, contents, options, event } = windowFixture();
+    const pending = Promise.withResolvers();
+    let closed = 0;
+    const dispose = bindDesktop(options, { run: () => pending.promise, close() { closed++; } });
+    assert.equal(handlers.size, 13);
+    assert.equal(handlers.has('ghostlink:checkApi'), false);
+    const flight = handlers.get('ghostlink:session')(event);
+    if (reason === 'dispose') dispose();
+    else contents.emit(reason);
+    dispose();
+    pending.resolve('private');
+    assert.deepEqual(await flight, { error: 'UNAVAILABLE' });
+    assert.equal(closed, 1);
+    assert.equal(handlers.size, 0);
+    assert.equal(contents.listenerCount('destroyed') + contents.listenerCount('render-process-gone'), 0);
+  }
+});
+
+test('rejects nonlocal or ambiguous documents and rolls back partial IPC registration', () => {
+  const { handlers, options } = windowFixture();
+  let closed = 0;
+  const native = { close() { closed++; } };
+  for (const documentUrl of ['file:///app/index.html', 'https://app.example/ui', 'http://localhost:3000/app',
+    'app://name:secret@local/index.html', 'app://local/a?q', 'app://local/index.html#hash']) {
+    assert.throws(() => bindDesktop({ ...options, documentUrl }, native));
+  }
+  assert.equal(closed, 6);
+  assert.equal(handlers.size, 0);
+  handlers.set('ghostlink:login', 'existing');
+  assert.throws(() => bindDesktop(options, native), /already registered/);
+  assert.equal(closed, 7);
+  assert.deepEqual([...handlers], [['ghostlink:login', 'existing']]);
 });
 
 test('native sidecar handles cancellation, PKCE login, guest and account links without exposing secrets', { timeout: 20000 }, async t => {
@@ -113,12 +194,12 @@ test('the installed helper must match the digest in the archive and may not be m
   const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
   const { join } = require('node:path');
   const { tmpdir } = require('node:os');
-  const { helperName, resolveHelper } = require('../bridge.cjs');
   const root = mkdtempSync(join(tmpdir(), 'ghostlink-resources-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const expected = createHash('sha256').update('original').digest('hex');
   const binary = join(root, helperName);
   assert.throws(() => resolveHelper(root, expected));
+  assert.throws(() => resolveHelper('.', expected));
   writeFileSync(binary, 'original');
   assert.throws(() => resolveHelper(root));
   assert.equal(resolveHelper(root, expected), binary);
@@ -127,7 +208,6 @@ test('the installed helper must match the digest in the archive and may not be m
 });
 
 test('child process inherits only required desktop environment variables', () => {
-  const { helperEnvironment } = require('../bridge.cjs');
   const desktop = { Path: 'system', HOME: 'home', DISPLAY: ':0', XDG_RUNTIME_DIR: 'session', SystemRoot: 'os' };
   assert.deepEqual(helperEnvironment({
     ...desktop, GHOSTLINK_GUEST_TOKEN: 'private', GHOSTLINK_DEV_CA: 'local', DATABASE_URL: 'private',

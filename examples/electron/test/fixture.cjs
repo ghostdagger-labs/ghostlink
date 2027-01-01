@@ -7,7 +7,7 @@ const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { createServer } = require('node:https');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
-const { helperEnvironment, startNative } = require('../bridge.cjs');
+const { helperEnvironment, startNative } = require('../../../packages/ghostlink-desktop/electron/host.cjs');
 
 const address = 'kaspatest:qpumuen7l8wthtz45p3ftn58pvrs9xlumvkuu2xet8egzkcklqtes5z8rkmpd';
 const accountId = 'kaspa:testnet-10:' + address.split(':')[1];

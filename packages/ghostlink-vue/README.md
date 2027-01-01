@@ -28,3 +28,37 @@ Imports, construction, provider rendering and plugin installation are passive du
 Pre-release. Generic compatibility signing is verified by the backend but does not provide wallet-side domain enforcement. Real-wallet acceptance is recorded separately from automated provider fixtures in the repository documentation.
 
 The [funded Kasten Testnet 10 checks](https://www.ghostlinksdk.com/docs/kasten) cover web payments. The [desktop preview](https://www.ghostlinksdk.com/docs/desktop-acceptance) still requires funded settlement tests, real platform acceptance and independent review. See the [compatibility record](https://github.com/ghostdagger-labs/ghostlink/blob/main/docs/testing/compatibility-v1.json).
+
+## Desktop source preview
+
+Build the framework package and [desktop integration](../ghostlink-desktop/README.md#reactive-clients-in-the-current-checkout) from one checkout. The published beta.5 provider only supports web clients. In the local Tauri renderer, register the Rust plugin first, then install the Vue plugin with one stable client.
+
+```ts
+import { createApp } from 'vue';
+import * as core from '@tauri-apps/api/core';
+import { createTauriClient } from '@ghostdagger/ghostlink-desktop/tauri';
+import { GhostlinkPlugin } from '@ghostdagger/ghostlink-vue';
+import '@ghostdagger/ghostlink-core/styles.css';
+import App from './App.vue';
+
+const client = createTauriClient({ plugin: true, core });
+createApp(App).use(GhostlinkPlugin, client).mount('#app');
+```
+
+In `App.vue` the composable exposes a readonly ref. Read `snapshot.value` in script.
+
+```vue
+<script setup lang="ts">
+import { GhostlinkConnectButton, GhostlinkModal, useDesktopGhostlink } from '@ghostdagger/ghostlink-vue';
+const { snapshot } = useDesktopGhostlink();
+</script>
+<template>
+  <GhostlinkConnectButton />
+  <GhostlinkModal />
+  <p v-if="snapshot.initialization === 'ready' && snapshot.session">Signed in as {{ snapshot.session.address }}</p>
+</template>
+```
+
+For Electron use `createElectronClient()` from `@ghostdagger/ghostlink-desktop/electron` in the isolated renderer. Either host can use `GhostlinkProvider` instead of the Vue plugin. The optional `#desktop` slot on the button and modal receives `{ client, snapshot }`. Existing web slots and `useGhostlink()` retain their web types.
+
+For checkout, get `client` from the same composable. Check the corresponding capability and busy state. Start `client.startPayment(orderId)` only for a ready signed-in user or `client.startGuestPayment(orderId)` for a guest, each from a separate review button. For guest-first startup pass `{ restoreOnAttach: false }`. Handle failures and recheck the original order after interruptions. Each payment requires separate wallet approval and the server must check current entitlement for delivery.

@@ -22,13 +22,10 @@
       "capabilities": [
         {
           "identifier": "desktop-wallet",
-          "windows": ["main"],
+          "webviews": ["main"],
           "permissions": [
-            "allow-configuration", "allow-desktop-capabilities",
-            "allow-login", "allow-cancel-login", "allow-copy-link",
-            "allow-session", "allow-check-api", "allow-logout",
-            "allow-start-payment", "allow-payment-status", "allow-copy-payment-link",
-            "allow-start-guest-payment", "allow-guest-payment-status", "allow-copy-guest-payment-link"
+            "allow-configuration", "allow-check-api",
+            "ghostlink:sign-in", "ghostlink:account-payments", "ghostlink:guest-payments"
           ]
         }
       ]

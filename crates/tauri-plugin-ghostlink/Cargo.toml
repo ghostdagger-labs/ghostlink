@@ -1,0 +1,20 @@
+[package]
+name = "tauri-plugin-ghostlink"
+version = "0.1.0"
+edition = "2024"
+description = "Tauri v2 bridge for hosted Ghostlink wallet login and payment approval"
+license = "MIT"
+links = "tauri-plugin-ghostlink"
+publish = false
+
+[build-dependencies]
+tauri-plugin = { version = "2.8", features = ["build"] }
+
+[dependencies]
+arboard = { version = "3", default-features = false }
+ghostlink-desktop = { path = "../ghostlink-desktop" }
+open = "5"
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2.13", default-features = false }
+tokio-util = "0.7"
+zeroize = "1"

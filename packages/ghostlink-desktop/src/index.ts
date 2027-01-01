@@ -8,5 +8,5 @@ export {
   type DesktopSnapshot, type DesktopCapabilities, type VersionedDesktopTransport,
 } from './controller.js';
 export { DesktopError, type DesktopErrorCode } from './errors.js';
-export { createTauriClient } from './tauri.js';
+export { createTauriClient, type TauriClientOptions, type TauriBridgeOptions, type TauriCore } from './tauri.js';
 export { createElectronClient } from './electron.js';

@@ -11,11 +11,12 @@ async function call(name, ...args) {
 }
 
 let signingIn = false;
-if (process.isMainFrame) contextBridge.exposeInMainWorld('ghostlinkDesktop', {
+if (process.isMainFrame && process.sandboxed && process.contextIsolated) contextBridge.exposeInMainWorld('ghostlinkDesktop', {
   configuration: () => call('configuration'),
   capabilities: () => call('capabilities'),
   session: () => call('session'),
-  checkApi: () => call('checkApi'),
+  // The host and helper must independently opt in to the app's fixed account check.
+  ...(process.argv.includes('--ghostlink-account-check') ? { checkApi: () => call('checkApi') } : {}),
   logout: () => call('logout'),
   async login(onWaiting) {
     if (signingIn) throw 'BUSY';

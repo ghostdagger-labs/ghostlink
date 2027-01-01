@@ -32,3 +32,33 @@ The creator owns final destruction. Normal provider cleanup releases active reso
 Pre-release. The repository documents security, the proposed Kaspa authentication profile, theming and outstanding real-wallet acceptance. Generic compatibility signing does not claim wallet-side phishing resistance.
 
 The [funded Kasten Testnet 10 checks](https://www.ghostlinksdk.com/docs/kasten) cover web payments. The [desktop preview](https://www.ghostlinksdk.com/docs/desktop-acceptance) still requires funded settlement tests, real platform acceptance and independent review. See the [compatibility record](https://github.com/ghostdagger-labs/ghostlink/blob/main/docs/testing/compatibility-v1.json).
+
+## Desktop source preview
+
+Build the framework package and [desktop integration](../ghostlink-desktop/README.md#reactive-clients-in-the-current-checkout) from one checkout. The published beta.5 provider only supports web clients. In a trusted local renderer, use the same components with either Tauri or Electron.
+
+```tsx
+import { useState } from 'react';
+import { GhostlinkProvider, GhostlinkConnectButton, GhostlinkModal, useDesktopGhostlink } from '@ghostdagger/ghostlink-react';
+import { createElectronClient } from '@ghostdagger/ghostlink-desktop/electron';
+import '@ghostdagger/ghostlink-core/styles.css';
+
+export function DesktopApp() {
+  const [client] = useState(() => createElectronClient());
+  return <GhostlinkProvider client={client}>
+    <GhostlinkConnectButton />
+    <GhostlinkModal />
+    <Account />
+  </GhostlinkProvider>;
+}
+
+function Account() {
+  const { snapshot } = useDesktopGhostlink();
+  return snapshot.initialization === 'ready' && snapshot.session
+    ? <p>Signed in as {snapshot.session.address}</p> : null;
+}
+```
+
+For Tauri, import `createTauriClient` from `@ghostdagger/ghostlink-desktop/tauri` and `* as core` from `@tauri-apps/api/core`. Use `createTauriClient({ plugin: true, core })` with the Rust plugin. The provider owns attachment. The optional `desktopContent` render prop on the button and modal receives `{ client, snapshot }`. Existing web children and `useGhostlink()` retain their web types.
+
+For checkout, get `client` from the same hook. Check the corresponding capability and busy state. Start `client.startPayment(orderId)` only for a ready signed-in user or `client.startGuestPayment(orderId)` for a guest, each from a separate review button. For guest-first startup pass `{ restoreOnAttach: false }`. Handle failures and recheck the original order after interruptions. Each payment requires separate wallet approval and the server must check current entitlement for delivery.

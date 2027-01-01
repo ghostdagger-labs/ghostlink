@@ -61,7 +61,7 @@ Call `client.payment_status(order_id).await?` to retrieve the latest public orde
 
 `start_guest_payment(order_id, token)` and `guest_payment_status(order_id, token)` take the merchant-issued guest credential directly. These methods never use an account session. A `GuestPaymentStart` exposes the public `GuestPayment` and a private, expiring `authorization_url()` only for the first start. Keep the credential and URL out of WebView IPC. Launch the review in the system browser after a user action.
 
-Use `get_guest::<T>(path, token)` for a trusted same-origin resource such as `/api/guest-orders/{order_id}/entitlement`. Restrict both arguments to native code. HTTP 403 means the service withheld access. See [guest checkout](../../docs/protocol/desktop-guest-v1.md) and the [Electron Rust helper](../../examples/electron/native/src/host.rs).
+Use `get_guest::<T>(path, token)` for a trusted same-origin resource such as `/api/guest-orders/{order_id}/entitlement`. Restrict both arguments to native code. HTTP 403 means the service withheld access. See [guest checkout](../../docs/protocol/desktop-guest-v1.md) and the [Electron Rust helper](../../packages/ghostlink-desktop/electron/native/host.rs).
 
 ## Read verification and request access
 

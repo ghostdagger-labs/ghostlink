@@ -1,6 +1,6 @@
 ---
 description: "Reproduce the desktop CI and packaging checks, review platform evidence and identify the remaining requirements for distribution."
-updated: '2026-12-31'
+updated: '2027-01-01'
 ---
 # Desktop acceptance and distribution
 
@@ -39,6 +39,8 @@ npm --prefix examples/electron test
 npm --prefix examples/electron run smoke
 pnpm check:desktop:distribution
 ```
+
+For checkouts with the reusable Tauri plugin, also run `cargo test --locked --manifest-path crates/tauri-plugin-ghostlink/Cargo.toml --target-dir examples/desktop/src-tauri/target`. To check both framework integrations, run `pnpm build` followed by `pnpm test:browser tests/browser/desktop.spec.ts`. The tests use simulated hosts and cover keyboard navigation, session recovery and separate checkout actions. Repeat the interactive checks below with the target host and framework.
 
 On headless Linux, prefix the final two commands with `xvfb-run -a`. Ubuntu 24.04 restricts [Chromium's sandbox namespaces](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md). The hosted runner loads AppArmor profiles for the two Electron executable paths on that disposable VM. For a distributed Linux app, arrange sandbox support for the protected installation path. Keep the Chromium sandbox enabled.
 

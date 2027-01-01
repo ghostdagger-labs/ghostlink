@@ -12,8 +12,6 @@ use std::{
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
-pub const CLIENT: &str = "ghostlink-desktop";
-
 pub trait Actions {
     fn open(&mut self, url: &str) -> bool;
     fn copy(&mut self, url: &str) -> bool;
@@ -107,6 +105,7 @@ fn read<T: serde::de::DeserializeOwned>(stream: &mut impl BufRead) -> Option<T> 
 struct Host<'a, A> {
     origin: &'a str,
     network: &'a str,
+    account_check: Option<&'static str>,
     client: DesktopClient,
     actions: A,
     guest: Option<Zeroizing<String>>,
@@ -180,6 +179,7 @@ impl<A: Actions> Host<'_, A> {
                 Ok(json!(session))
             }
             CheckApi => {
+                let path = self.account_check.ok_or_else(|| Error::Forbidden.code())?;
                 let identity = self
                     .client
                     .session()
@@ -188,7 +188,7 @@ impl<A: Actions> Host<'_, A> {
                     .ok_or_else(|| Error::Unauthorized.code())?;
                 let account: Account = self
                     .client
-                    .get_authenticated("/api/private")
+                    .get_authenticated(path)
                     .await
                     .map_err(|e| e.code())?;
                 if identity.account_id != account.account_id {
@@ -284,7 +284,14 @@ impl<A: Actions> Host<'_, A> {
     }
 }
 
-pub async fn serve(client: DesktopClient, origin: &str, network: &str, actions: impl Actions) {
+/// The application selects its account endpoint at compile time. Pass None to disable it.
+pub async fn serve(
+    client: DesktopClient,
+    origin: &str,
+    network: &str,
+    actions: impl Actions,
+    account_check: Option<&'static str>,
+) {
     let Some(setup) = read::<Setup>(&mut io::stdin().lock()) else {
         return;
     };
@@ -306,6 +313,7 @@ pub async fn serve(client: DesktopClient, origin: &str, network: &str, actions: 
     let mut host = Host {
         origin,
         network,
+        account_check,
         client,
         actions,
         guest,

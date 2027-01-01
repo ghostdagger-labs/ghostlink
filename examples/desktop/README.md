@@ -6,7 +6,7 @@ The sample uses **Testnet 10**. Sign-in is enabled by default. Payment requests 
 
 ## Build and test
 
-The current [local UI](ui/main.js) uses the [reactive desktop client](../../packages/ghostlink-desktop/README.md#reactive-clients-in-the-current-checkout). Its Tauri host must allow `desktop_capabilities` for the local main window. Keep all desktop commands unavailable to remote content.
+The current [local UI](ui/main.js) uses the [reactive desktop client](../../packages/ghostlink-desktop/README.md#reactive-clients-in-the-current-checkout). It sets `plugin: true` for the [Tauri plugin](../../crates/tauri-plugin-ghostlink/README.md). Grant `ghostlink:sign-in` to the local main webview. Add `ghostlink:account-payments` and `ghostlink:guest-payments` only alongside the corresponding native configuration. Keep all desktop commands unavailable to remote content.
 
 Use one matching source checkout for Core, Server, the private TypeScript desktop bridge, Rust client and host examples. The [tested walkthrough](../../docs/integration/desktop.md#run-a-testnet-10-sign-in) pins [revision `19000ab`](https://github.com/ghostdagger-labs/ghostlink/tree/19000ab4d134b8866e04f883ec6c25aab8a14f1f). The `0.1.0-beta.5` prerelease adds the browser and server parts of the handoff to the web SDK. The published `0.1.0-beta.4` packages lack them.
 
@@ -18,6 +18,7 @@ pnpm build:desktop
 pnpm exec playwright install chromium
 pnpm test:desktop
 cargo test --locked --manifest-path examples/desktop/src-tauri/Cargo.toml
+cargo test --locked --manifest-path crates/tauri-plugin-ghostlink/Cargo.toml --target-dir examples/desktop/src-tauri/target
 ```
 
 See [desktop acceptance](../../docs/testing/desktop-acceptance.md) for the isolated OS credential probe, preview bundles and release requirements. The Tauri tests check the compiled permission grants for the local main window and rejection of other windows and remote origins.

@@ -9,6 +9,7 @@ const optional = new Map([
   ['RUSTSEC-2026-0724', 'zbus v4.4.0'],
   ['RUSTSEC-2026-0740', 'zbus v4.4.0'],
   ['RUSTSEC-2026-0741', 'zvariant v4.2.0'],
+  ['RUSTSEC-2026-0752', 'zbus v4.4.0'],
 ]);
 
 export function inspectAudit(report, tree) {
@@ -35,7 +36,7 @@ export function inspectAudit(report, tree) {
 }
 
 if (import.meta.main) {
-  for (const dir of ['crates/ghostlink-desktop', 'examples/desktop/src-tauri', 'examples/electron/native']) {
+  for (const dir of ['crates/ghostlink-desktop', 'crates/tauri-plugin-ghostlink', 'examples/desktop/src-tauri', 'examples/electron/native']) {
     const tree = execFileSync('cargo', ['tree', '--locked', '--all-features', '--target', 'all',
       '--prefix', 'none', '--manifest-path', join(dir, 'Cargo.toml')], { encoding: 'utf8' });
     const audit = spawnSync('cargo', ['audit', '--json', '--file', join(dir, 'Cargo.lock')],

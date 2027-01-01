@@ -66,6 +66,7 @@ jobs:
       - run: pnpm build:desktop
       - run: pnpm test:desktop
       - run: cargo test --locked --manifest-path examples/desktop/src-tauri/Cargo.toml
+      - run: cargo test --locked --manifest-path crates/tauri-plugin-ghostlink/Cargo.toml --target-dir examples/desktop/src-tauri/target
       - run: npm --prefix examples/electron run build
       - run: npm --prefix examples/electron test
       - name: Check Electron and build both preview bundles

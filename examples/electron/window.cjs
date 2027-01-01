@@ -2,7 +2,7 @@
 const { app, BrowserWindow, ipcMain, protocol, session } = require('electron');
 const { readFileSync, readdirSync } = require('node:fs');
 const { join } = require('node:path');
-const { bindDesktop } = require('./bridge.cjs');
+const { preload } = require('./bridge.cjs');
 
 const scheme = 'ghostlink-app';
 const base = scheme + '://desktop/';
@@ -43,12 +43,12 @@ function localSession() {
   return ses;
 }
 
-async function createWindow(native, show = true) {
+async function createWindow(connect, show = true) {
   const win = new BrowserWindow({
     width: 540, height: 780, minWidth: 370, minHeight: 540, show: false,
     backgroundColor: '#0c0d11', autoHideMenuBar: true,
     webPreferences: {
-      session: localSession(), preload: join(__dirname, 'preload.cjs'),
+      session: localSession(), preload, additionalArguments: ['--ghostlink-account-check'],
       contextIsolation: true, sandbox: true, nodeIntegration: false, nodeIntegrationInSubFrames: false,
       webSecurity: true, devTools: false, webviewTag: false, navigateOnDragDrop: false, disableDialogs: true,
     },
@@ -60,11 +60,16 @@ async function createWindow(native, show = true) {
   }
   contents.on('did-navigate-in-page', (_event, url) => { if (url !== entry) win.destroy(); });
   contents.on('render-process-gone', () => win.destroy());
-  const dispose = bindDesktop(ipcMain, contents, entry, native);
-  win.once('closed', dispose);
-  await win.loadURL(entry);
-  if (show) win.show();
-  return win;
+  try {
+    const dispose = connect({ ipcMain, webContents: contents, documentUrl: entry });
+    win.once('closed', dispose);
+    await win.loadURL(entry);
+    if (show) win.show();
+    return win;
+  } catch (error) {
+    if (!win.isDestroyed()) win.destroy();
+    throw error;
+  }
 }
 
 module.exports = { createWindow, entry };

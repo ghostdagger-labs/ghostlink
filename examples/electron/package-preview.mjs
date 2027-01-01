@@ -11,7 +11,7 @@ import { packager } from '@electron/packager';
 import { FuseState, FuseV1Options as Fuse, FuseVersion, flipFuses, getCurrentFuseWire } from '@electron/fuses';
 import checksums from 'electron/checksums.json' with { type: 'json' };
 import project from './package.json' with { type: 'json' };
-import { helperName, resolveHelper } from './bridge.cjs';
+import { helperName, resolveHelper } from '../../packages/ghostlink-desktop/electron/host.cjs';
 
 const mac = process.platform === 'darwin';
 const windows = process.platform === 'win32';
@@ -51,12 +51,17 @@ export async function packageElectron(output, env) {
   try {
     const dir = join(work, 'app');
     mkdirSync(join(dir, 'ui/assets'), { recursive: true });
-    const files = ['package.json', 'main.cjs', 'window.cjs', 'bridge.cjs', 'preload.cjs'];
+    const files = ['package.json', 'main.cjs', 'window.cjs', 'bridge.cjs'];
     writeFileSync(join(dir, files[0]), JSON.stringify({
       name: project.name, version: project.version, main: project.main, private: true, helperSha256,
       origin: env.GHOSTLINK_ORIGIN, network: env.GHOSTLINK_NETWORK,
     }));
     for (const file of files.slice(1)) copyFileSync(join(root, file), join(dir, file));
+    mkdirSync(join(dir, 'sdk/electron'), { recursive: true });
+    for (const file of ['package.json', 'electron/main.cjs', 'electron/host.cjs', 'electron/preload.cjs']) {
+      files.push('sdk/' + file);
+      copyFileSync(join(root, '../../packages/ghostlink-desktop', file), join(dir, 'sdk', file));
+    }
     const dist = join(root, '../desktop/dist');
     const html = readFileSync(join(dist, 'index.html'), 'utf8');
     const assets = [...html.matchAll(/(?:src|href)="\/(assets\/index-[\w-]+\.(js|css))"/g)];
@@ -74,7 +79,7 @@ export async function packageElectron(output, env) {
     const resources = mac ? join(app, name + '.app/Contents/Resources') : join(app, 'resources');
     const archive = join(resources, 'app.asar');
     const entries = listPackage(archive).map(file => file.replaceAll('\\', '/').slice(1));
-    assert.deepEqual(entries.sort(), [...files, 'ui', 'ui/assets'].sort());
+    assert.deepEqual(entries.sort(), [...files, 'sdk', 'sdk/electron', 'ui', 'ui/assets'].sort());
     assert.ok(!readdirSync(resources).some(file => ['app', 'app.asar.unpacked', 'default_app.asar'].includes(file)));
     assert.equal(JSON.parse(extractFile(archive, 'package.json')).helperSha256, helperSha256);
     await harden(binary);

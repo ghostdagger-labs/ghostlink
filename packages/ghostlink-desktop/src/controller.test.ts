@@ -1,6 +1,6 @@
-import { afterEach, expect, it, vi } from 'vitest';
-import { createGhostlink, GhostlinkError, type GhostlinkClient } from '@ghostdagger/ghostlink-core';
-import { createDesktopClient, createElectronClient, createTauriClient, DesktopError, type DesktopTransport } from './index';
+import { afterEach, expect, expectTypeOf, it, vi } from 'vitest';
+import { createGhostlink, getDesktopPresentation, GhostlinkError, type GhostlinkClient, type DesktopErrorCode as CoreErrorCode } from '@ghostdagger/ghostlink-core';
+import { createDesktopClient, createElectronClient, createTauriClient, createTauriDesktopClient, DesktopError, type DesktopErrorCode, type DesktopTransport } from './index';
 import { keyAccount } from '../../../tests/fixtures/keys';
 
 const { address, network } = keyAccount(undefined, 'testnet-10');
@@ -325,4 +325,75 @@ it('preserves a known payment result for the caller across teardown without publ
   gate.resolve({ payment: guest, opened: true });
   expect((await result).payment).toEqual(guest);
   expect(client.getSnapshot().guestPayment).toBeNull();
+});
+
+class TestChannel {
+  onmessage!: (message: unknown) => void;
+}
+
+it.each([true, false])('routes the supplied Tauri core through only the selected namespace (plugin=%s)', async plugin => {
+  const prefix = plugin ? 'plugin:ghostlink|' : '';
+  const invoke = vi.fn(async (command: string, args?: Record<string, unknown>) => {
+    switch (command) {
+      case prefix + 'desktop_capabilities': return capabilities;
+      case prefix + 'session': return null;
+      case prefix + 'login':
+        (args?.progress as TestChannel).onmessage(waiting);
+        return session;
+      case prefix + 'start_payment': return { opened: true, payment: account };
+      case prefix + 'guest_payment_status': return { payment: guest };
+      default: throw new Error('Unexpected command');
+    }
+  });
+  const core = { invoke, Channel: TestChannel };
+  const client = createTauriClient({ core, plugin });
+  expect(invoke).not.toHaveBeenCalled();
+  await client.restoreSession();
+  const progress = vi.fn();
+  client.subscribe(() => { if (client.getSnapshot().waiting) progress(client.getSnapshot().waiting); });
+  await client.login();
+  expect(progress).toHaveBeenCalledWith(waiting);
+  await client.startPayment('order-1');
+  await client.guestPaymentStatus('order-1');
+  expect(invoke.mock.calls).toEqual([
+    [prefix + 'desktop_capabilities'], [prefix + 'session'], [prefix + 'login', { progress: expect.any(TestChannel) }],
+    [prefix + 'start_payment', { orderId: 'order-1' }], [prefix + 'guest_payment_status', { orderId: 'order-1' }],
+  ]);
+  invoke.mockClear();
+  const imperative = createTauriDesktopClient({ core, plugin });
+  expect(await imperative.restoreSession()).toBeNull();
+  expect(invoke.mock.calls).toEqual([[prefix + 'session']]);
+  client.destroy();
+});
+
+it('keeps app-owned Tauri commands by default and never retries an unavailable plugin as an app command', async () => {
+  const invoke = vi.fn(async (command: string) => {
+    if (command.startsWith('plugin:')) throw new Error('private native diagnostic');
+    return command === 'desktop_capabilities' ? capabilities : null;
+  });
+  vi.stubGlobal('window', { __TAURI__: { core: { invoke, Channel: TestChannel } } });
+  await createTauriDesktopClient().restoreSession();
+  await createTauriClient().restoreSession();
+  const client = createTauriClient({ plugin: true });
+  await expect(client.restoreSession()).rejects.toMatchObject({ desktopCode: 'UNSUPPORTED_PROTOCOL' });
+  expect(JSON.stringify(client.getSnapshot())).not.toContain('private native diagnostic');
+  expect(invoke.mock.calls.flat()).toEqual(['session', 'desktop_capabilities', 'session', 'plugin:ghostlink|desktop_capabilities']);
+});
+
+it('retries a failed guest-first host check after closing and reopening without touching the account', async () => {
+  expectTypeOf<DesktopErrorCode>().toEqualTypeOf<CoreErrorCode>();
+  const host = fixture();
+  host.capabilities.mockRejectedValueOnce(new Error('private'));
+  const client = createDesktopClient(host, { restoreOnAttach: false });
+  await expect(client.checkCapabilities()).rejects.toMatchObject({ desktopCode: 'UNSUPPORTED_PROTOCOL' });
+  client.open();
+  client.close();
+  const view = () => getDesktopPresentation(client.getSnapshot(), Date.now());
+  expect(view()).toMatchObject({ disabled: false, mode: 'error', retryHost: true });
+  client.open();
+  expect(view().description).not.toContain('private');
+  await client.checkCapabilities();
+  expect(view()).toMatchObject({ disabled: false, mode: 'idle', retryHost: false });
+  expect(host.session).not.toHaveBeenCalled();
+  client.destroy();
 });

@@ -323,7 +323,7 @@ async function initialize() {
   render('busy', 'Checking configuration…', '');
   try {
     const electron = window.ghostlinkDesktop;
-    desktop = electron ? createElectronClient() : createTauriClient();
+    desktop = electron ? createElectronClient() : createTauriClient({ plugin: true });
     checkApi = () => electron ? electron.checkApi() : window.__TAURI__.core.invoke('check_api');
     const { origin, network, guestCheckout } = await (electron ? electron.configuration() : window.__TAURI__.core.invoke('configuration'));
     const site = new URL(origin);

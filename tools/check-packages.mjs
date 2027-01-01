@@ -141,6 +141,12 @@ void [client, request, VueProvider, ReactProvider, useVue, useReact, createGhost
 const desktop = !/^0\.1\.0-beta\.[1-4]$/.test(version);
 const contracts = ['snapshot-contract.ts', 'web-contract.ts'];
 if (desktop) contracts.push('desktop-contract.ts');
+// The released beta.5 and the current source preview share a version string.
+// Preserve replay of the published archives while checking the new renderer types.
+const coreTypes = readFileSync(join(consumer, 'node_modules/@ghostdagger/ghostlink-core/dist/index.d.ts'), 'utf8');
+if (!/^0\.1\.0-beta\.[1-5]$/.test(version) || coreTypes.includes('DesktopController')) {
+  contracts.push('desktop-framework-contract.ts');
+}
 for (const file of contracts) writeFileSync(join(consumer, file), readFileSync(join(root, 'tests/consumer', file)));
 run(['exec', 'tsc', '--noEmit', '--strict', '--target', 'ES2022', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--skipLibCheck', 'false', 'verify.ts', ...contracts]);
 execFileSync(process.execPath, ['web-contract.ts'], { cwd: consumer, stdio: 'inherit' });

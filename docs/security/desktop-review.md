@@ -36,9 +36,11 @@ Set ingress limits for connections, body size and duration. Bound resolver and i
 
 ## Dependency review
 
-Run `pnpm audit` and `pnpm audit:desktop` with cargo-audit 0.23.0. The latter checks the standalone Electron lockfile and all three Cargo lockfiles. The workspace uses patched cross-spawn, node-forge, tar, ws, minimatch and glob dependencies. The website's NFT tracer and Electron ASAR builder require narrow glob 15 overrides while they request glob 14. Recheck these overrides when upgrading. The [tar compatibility tests](../../tests/release/build-dependencies.test.mjs) still apply.
+Run `pnpm audit` and `pnpm audit:desktop` with cargo-audit 0.23.0. The latter checks the standalone Electron lockfile and the Cargo lockfiles for the native client and both hosts, including the separate Tauri plugin lockfile in checkouts that provide it. The workspace uses patched cross-spawn, node-forge, tar, ws, minimatch and glob dependencies. The website's NFT tracer and Electron ASAR builder require narrow glob 15 overrides while they request glob 14. Recheck these overrides when upgrading. The [tar compatibility tests](../../tests/release/build-dependencies.test.mjs) still apply.
 
 At the [reviewed revision](../testing/desktop-acceptance.md#recorded-ci-results), RustSec reported [0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html), [0740](https://rustsec.org/advisories/RUSTSEC-2026-0740.html) and [0741](https://rustsec.org/advisories/RUSTSEC-2026-0741.html) plus maintenance warnings in keyring 3's optional asynchronous Secret Service dependencies. Linux uses the synchronous `dbus-secret-service` implementation. The [audit check](../../tools/audit-desktop.mjs) prints the findings and verifies absence of the exact affected versions from each locked, all-target, all-feature Cargo tree. Activating any affected dependency, a new vulnerability or an active warning fails the check. Remove the exceptions once upstream drops the affected entries. Repeat the review for the final product dependency graph.
+
+The subsequent Tauri plugin review also checked [RUSTSEC-2026-0752](https://rustsec.org/advisories/RUSTSEC-2026-0752.html) for `zbus` 4.4.0. All four lockfiles contain this version. The all-target, all-feature trees for the client, plugin and both hosts select `dbus-secret-service` 4.2.0 and omit `zbus`. The audit reports this finding and fails if the affected version becomes active. Recheck after changes to credential storage or host features.
 
 ## Incident response
 

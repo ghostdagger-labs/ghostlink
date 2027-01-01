@@ -17,9 +17,15 @@ try {
     cpSync(join(from, 'dist'), join(to, 'dist'), { recursive: true });
     cpSync(join(from, 'package.json'), join(to, 'package.json'));
     if (pkg === 'desktop') {
+      cpSync(join(from, 'electron'), join(to, 'electron'), { recursive: true });
       const manifest = JSON.parse(readFileSync(join(to, 'package.json'), 'utf8'));
       assert.equal(manifest.private, true);
-      assert.deepEqual(Object.keys(manifest.exports).sort(), ['.', './electron', './tauri']);
+      assert.deepEqual(Object.keys(manifest.exports).sort(), ['.', './electron', './electron/main', './electron/preload', './tauri']);
+      for (const path of ['./electron/main', './electron/preload']) {
+        assert.deepEqual(Object.keys(manifest.exports[path]), ['node'], 'Privileged exports must stay out of browser builds.');
+      }
+      const preload = readFileSync(join(to, 'electron/preload.cjs'), 'utf8');
+      assert.deepEqual(ts.preProcessFile(preload, true, true).importedFiles.map(file => file.fileName), ['electron']);
     }
     // Check lazy and static imports in every emitted chunk, including paths SSR never executes.
     const dist = join(to, 'dist');
@@ -71,10 +77,26 @@ for (const client of legacy) {
   if (session !== null) throw new Error('Unexpected restored session.');
 }
 `);
+  writeFileSync(join(cwd, 'main.mts'), `
+import { bindElectronHost, helperName, type ElectronHostOptions } from '@ghostdagger/ghostlink-desktop/electron/main';
+import type {} from '@ghostdagger/ghostlink-desktop/electron/preload';
+const bind: (options: ElectronHostOptions) => () => void = bindElectronHost;
+if (typeof bind !== 'function' || !helperName.startsWith('ghostlink-electron-host')) throw new Error('Missing host exports.');
+if (!import.meta.resolve('@ghostdagger/ghostlink-desktop/electron/preload').endsWith('/preload.cjs')) throw new Error('Missing preload.');
+`);
+  writeFileSync(join(cwd, 'main.cjs'), `
+const assert = require('node:assert/strict');
+const host = require('@ghostdagger/ghostlink-desktop/electron/main');
+assert.deepEqual(Object.keys(host).sort(), ['bindElectronHost', 'helperName']);
+assert.ok(require.resolve('@ghostdagger/ghostlink-desktop/electron/preload').endsWith('preload.cjs'));
+assert.throws(() => require.resolve('@ghostdagger/ghostlink-desktop/electron/host.cjs'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
+`);
   const run = args => execFileSync(process.execPath, args, { cwd, stdio: 'inherit' });
   run([resolve(import.meta.dirname, '../../node_modules/typescript/bin/tsc'), '--strict', '--noEmit',
-    '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--target', 'ES2022', 'consumer.mts']);
+    '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--target', 'ES2022', 'consumer.mts', 'main.mts']);
   run(['consumer.mts']);
+  run(['main.mts']);
+  run(['main.cjs']);
   console.log('Isolated desktop consumer passed NodeNext type and runtime checks.');
 } finally {
   rmSync(cwd, { recursive: true, force: true, maxRetries: 3 });

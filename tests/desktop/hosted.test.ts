@@ -112,11 +112,11 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
           case 'configuration':
             if (++configuration === 1) throw new Error('sensitive native exception');
             return { origin: 'https://login.example', network: identity.network, guestCheckout: true };
-          case 'desktop_capabilities': return { protocolVersion: 1, accountPayments: true, guestPayments: true };
-          case 'session':
+          case 'plugin:ghostlink|desktop_capabilities': return { protocolVersion: 1, accountPayments: true, guestPayments: true };
+          case 'plugin:ghostlink|session':
             (window as any).__readSession = true;
             return signedIn ? identity : null;
-          case 'login':
+          case 'plugin:ghostlink|login':
             args.progress.onmessage({ opened: !first, expiresAt: identity.expiresAt });
             if (first) {
               first = false;
@@ -124,18 +124,18 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
             }
             signedIn = true;
             return identity;
-          case 'copy_link': return null;
-          case 'guest_payment_status': return { payment: null };
-          case 'start_guest_payment': {
+          case 'plugin:ghostlink|copy_link': return null;
+          case 'plugin:ghostlink|guest_payment_status': return { payment: null };
+          case 'plugin:ghostlink|start_guest_payment': {
             if (args.orderId !== 'example' || signedIn) throw new Error();
             const { accountId: _account, fromAddress: _from, ...receipt } = payment;
             return { opened: true, payment: { ...receipt, kind: 'guest' } };
           }
-          case 'start_payment':
+          case 'plugin:ghostlink|start_payment':
             if (args.orderId !== payment.orderId) throw new Error();
             return { payment, opened: false };
-          case 'copy_payment_link': return null;
-          case 'payment_status':
+          case 'plugin:ghostlink|copy_payment_link': return null;
+          case 'plugin:ghostlink|payment_status':
             checks++;
             if (checks === 3) throw new Error('sensitive native exception');
             if (checks === 4) return { payment: null };
@@ -146,11 +146,11 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
               blueScoreDepth: 10, requiredBlueScoreDepth: 10, grantedAt: identity.issuedAt, checkedAt: identity.issuedAt,
             } }),
           } };
-          case 'cancel_login': cancel(); return null;
+          case 'plugin:ghostlink|cancel_login': cancel(); return null;
           case 'check_api':
             if (++apiCalls === 1) throw new Error('sensitive native exception');
             return signedIn ? accountId : null;
-          case 'logout': signedIn = false; return null;
+          case 'plugin:ghostlink|logout': signedIn = false; return null;
           default: throw new Error('Unexpected command');
         }
       },

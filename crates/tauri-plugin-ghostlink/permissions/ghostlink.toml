@@ -1,0 +1,19 @@
+[[set]]
+identifier = "sign-in"
+description = "Read host capabilities and manage browser sign-in and the native session."
+permissions = [
+  "allow-desktop-capabilities", "allow-login", "allow-cancel-login",
+  "allow-copy-link", "allow-session", "allow-logout",
+]
+
+[[set]]
+identifier = "account-payments"
+description = "Request browser approval and read orders for the current desktop account."
+permissions = ["allow-start-payment", "allow-payment-status", "allow-copy-payment-link"]
+
+[[set]]
+identifier = "guest-payments"
+description = "Request browser approval and read guest orders with the host's merchant credential."
+permissions = [
+  "allow-start-guest-payment", "allow-guest-payment-status", "allow-copy-guest-payment-link",
+]

@@ -1,9 +1,9 @@
+import { createTauriClient, createElectronClient } from '../../ghostlink-desktop/src/index';
 import { expect, it, vi } from 'vitest';
 import { createSSRApp, defineComponent, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { createGhostlink, kastenAdapter, type Network } from '@ghostdagger/ghostlink-core';
-import { GhostlinkPlugin, useGhostlink } from './context';
-import GhostlinkProvider from './GhostlinkProvider.vue';
+import { GhostlinkPlugin, GhostlinkProvider, useGhostlink, useDesktopGhostlink, GhostlinkModal, GhostlinkConnectButton } from './index';
 
 it.each(['provider', 'plugin'])('renders request-local idle state without activating the Vue %s', async mode => {
   const fetch = vi.fn(() => { throw new Error('SSR must not fetch a browser session'); });
@@ -25,4 +25,22 @@ it.each(['provider', 'plugin'])('renders request-local idle state without activa
   expect(first.getSnapshot()).not.toBe(second.getSnapshot());
   expect(fetch).not.toHaveBeenCalled(); expect(discovery).not.toHaveBeenCalled();
   first.destroy(); second.destroy();
+});
+
+it.each([createTauriClient(), createElectronClient()])('renders a passive $runtime desktop plugin with a custom slot', async client => {
+  const app = createSSRApp(defineComponent({ setup() {
+    const { snapshot } = useDesktopGhostlink();
+    return () => [
+      h(GhostlinkConnectButton, {}, {
+        default: () => { throw new Error('Web renderer selected'); },
+        desktop: ({ client: current }: { client: typeof client }) => current.runtime + '|' + snapshot.value.initialization,
+      }),
+      h(GhostlinkModal),
+    ];
+  } })).use(GhostlinkPlugin, client);
+  const html = await renderToString(app);
+  expect(html).toContain(client.runtime + '|idle');
+  expect(html).toContain('disabled');
+  expect(client.capabilities.protocolVersion).toBeNull();
+  client.destroy();
 });

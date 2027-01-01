@@ -1,6 +1,6 @@
 ---
 description: "Run a Tauri or Electron app with a Kaspa browser wallet, then add account or guest checkout and independent payment verification."
-updated: '2026-12-31'
+updated: '2027-01-01'
 api:
   "@ghostdagger/ghostlink-core": ["openDesktopAuthorization", "openDesktopPayment", "openDesktopGuestPayment"]
   "@ghostdagger/ghostlink-server": ["createGhostlinkServer", "createNodeHandler", "DesktopPaymentConfig", "GhostlinkStorage", "createDesktopGuestCredential"]
@@ -89,7 +89,9 @@ The native app briefly listens on loopback for a one-time login code or denial w
 
 ## Connect the desktop UI
 
-Use the [TypeScript desktop client](../../packages/ghostlink-desktop/README.md) in the trusted local UI. Tauri needs the [native commands](../../examples/desktop/src-tauri/src/main.rs) and main-window permissions. For Electron use the [isolated preload](../../examples/electron/preload.cjs) and replace `createTauriDesktopClient` with `createElectronDesktopClient` in both places.
+The example below uses the imperative API from the pinned walkthrough. For a newer checkout that includes `crates/tauri-plugin-ghostlink` and `useDesktopGhostlink()`, follow that checkout's `packages/ghostlink-desktop/README.md`. Its Vue and React providers can use either host. Build the provider, Core, desktop bridge, native host and HTTPS service together. The published beta.5 providers support web clients only.
+
+Use the [TypeScript desktop client](../../packages/ghostlink-desktop/README.md) in the trusted local UI. Tauri needs the [native commands](../../examples/desktop/src-tauri/src/main.rs) and main-window permissions. For Electron use the [isolated preload from the walkthrough](https://github.com/ghostdagger-labs/ghostlink/blob/19000ab4d134b8866e04f883ec6c25aab8a14f1f/examples/electron/preload.cjs) and replace `createTauriDesktopClient` with `createElectronDesktopClient` in both places.
 
 <!-- docs-check: desktop-ui.ts -->
 ```ts

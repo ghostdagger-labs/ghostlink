@@ -1,32 +1,13 @@
 import type {
-  AuthenticationListener, AuthSession, ClientCapabilities, ClientSnapshot, DesktopGuestPayment,
-  DesktopPayment, GhostlinkClient,
+  AuthenticationListener, DesktopCapabilities, DesktopController, DesktopGuestPayment, DesktopPayment, DesktopSnapshot,
 } from '@ghostdagger/ghostlink-core';
-import { createGhostlinkDesktop, fields, type DesktopClient, type DesktopTransport, type DesktopWaiting } from './bridge.js';
+import { createGhostlinkDesktop, fields, type DesktopClient, type DesktopTransport } from './bridge.js';
 import { call, DesktopError } from './errors.js';
 
 /** Native IPC version, independent of the SDK version and the hosted HTTP protocols. */
 export const DESKTOP_PROTOCOL_VERSION = 1;
 
-export interface DesktopCapabilities extends ClientCapabilities {
-  readonly signIn: 'system-browser';
-  readonly directPayments: false;
-  /** Null until the native host has supplied a compatible response. */
-  readonly protocolVersion: typeof DESKTOP_PROTOCOL_VERSION | null;
-}
-
-type Failure = Readonly<Pick<DesktopError, 'code' | 'desktopCode' | 'message'>>;
-
-export interface DesktopSnapshot extends ClientSnapshot {
-  readonly capabilities: DesktopCapabilities;
-  readonly initializationError: Failure | null;
-  readonly error: Failure | null;
-  /** Public progress only. No URL, authorization code or credential. */
-  readonly waiting: DesktopWaiting | null;
-  /** Last observed receipts are for display only. Always check entitlement on the server. */
-  readonly accountPayment: DesktopPayment | null;
-  readonly guestPayment: DesktopGuestPayment | null;
-}
+export type { DesktopCapabilities, DesktopController, DesktopSnapshot } from '@ghostdagger/ghostlink-core';
 
 export interface DesktopOptions {
   /** Set false for guest-first checkout. Attachment then checks capabilities without opening the keyring. */
@@ -36,15 +17,6 @@ export interface DesktopOptions {
 /** Custom native bridge for the reactive client. All IPC responses are validated at runtime. */
 export interface VersionedDesktopTransport extends DesktopTransport {
   capabilities(): Promise<unknown>;
-}
-
-export interface DesktopController extends GhostlinkClient<DesktopSnapshot>, Omit<DesktopClient, 'restoreSession' | 'logout' | 'login'> {
-  readonly runtime: 'tauri' | 'electron' | 'desktop';
-  readonly capabilities: DesktopCapabilities;
-  /** Check the host without reading account credentials. Successful negotiation lasts for this attachment. */
-  checkCapabilities(): Promise<DesktopCapabilities>;
-  /** After a ready, signed-out session check, start login from explicit user input. Observe snapshot.waiting. */
-  login(): Promise<Readonly<AuthSession>>;
 }
 
 const initialCapabilities: DesktopCapabilities = Object.freeze({
@@ -313,7 +285,12 @@ export function controller(runtime: DesktopController['runtime'], resolve: () =>
       return () => authenticated.delete(listener);
     },
     attach, checkCapabilities, restoreSession, login, disconnect, cancel,
-    open() { check(generation); patch({ open: true, error: null }); },
+    open() {
+      check(generation);
+      // A guest-first capability failure is the only way to retry before account access.
+      const retryHost = state.initialization === 'idle' && !state.capabilities.protocolVersion;
+      patch({ open: true, error: retryHost ? state.error : null });
+    },
     close() { patch({ open: false }); void cancel().catch(() => {}); },
     async copyLink() {
       if (!host || !state.waiting || cancelled) throw new DesktopError('LOGIN_LINK_UNAVAILABLE');
