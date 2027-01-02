@@ -1,9 +1,21 @@
 import type { DesktopSnapshot } from './desktop-client.js';
+import type { AuthSession } from './types.js';
 import { remainingTime } from './presentation.js';
 import { shortenAddress } from './protocol.js';
 
 /** Derive the account dialog for a local renderer. No wallet discovery, requests or payment actions. */
-export function getDesktopPresentation(snapshot: DesktopSnapshot, now: number) {
+export function getDesktopPresentation(snapshot: DesktopSnapshot, now: number): {
+  readonly title: string;
+  readonly description: string;
+  // Inferred union order varied between clean declaration builds.
+  readonly mode: "account" | "error" | "ready" | "idle" | "restoring" | "login";
+  readonly session: Readonly<AuthSession> | null;
+  readonly address: string;
+  readonly expired: boolean;
+  readonly retryHost: boolean;
+  readonly timer: string;
+  readonly disabled: boolean;
+} {
   const { initialization, initializationError, waiting, authentication } = snapshot;
   const session = initialization === 'ready' ? snapshot.session : null;
   const address = session ? shortenAddress(session.address) : '';

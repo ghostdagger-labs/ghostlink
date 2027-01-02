@@ -137,13 +137,16 @@ export function prepareRelease(directory, version = readPackages()[0].version, d
   const wasDirty = dirty();
   mkdirSync(directory, { recursive: true });
   const archives = packages.map((pkg, index) => {
-    run('pnpm', ['pack', '--pack-destination', directory], join(root, 'packages', paths[index]));
+    const source = join(root, 'packages', paths[index]);
+    run('pnpm', ['pack', '--pack-destination', directory], source);
     const filename = archiveName(pkg);
     const file = join(directory, filename);
     const { files } = inspectArchive(file, pkg.name);
-    // Repack in the same environment to catch nondeterministic build output/metadata.
+    // Two packs of the same dist cannot detect unstable generated declarations.
+    // Rebuild each desktop rehearsal package before the second pack.
     const before = integrity(file);
-    run('pnpm', ['pack', '--pack-destination', directory], join(root, 'packages', paths[index]));
+    if (desktop) run('pnpm', ['run', 'build'], source);
+    run('pnpm', ['pack', '--pack-destination', directory], source);
     assert.equal(integrity(file), before, `Non-reproducible archive: ${pkg.name}`);
     return { name: pkg.name, version, filename, integrity: before, files };
   });

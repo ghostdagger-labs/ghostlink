@@ -2,6 +2,12 @@
 
 The [2027-01-02 macOS record](2027-01-02.md) covers the interactive KasWare run and its TLS limitation, Kasten account and guest rejection, and the blocked live settlement check.
 
+## Cross-platform verification on 2027-01-02
+
+All seven jobs passed on [`450e1e0`](https://github.com/ghostdagger-labs/ghostlink/commit/450e1e09d8fd4038488438f9cb648ca8248e04c5) across [Desktop preview](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53268303223), [SDK verification](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53268303236) and [Postgres 16 and 18](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53268303187). The [macOS](450e1e0/macos-15.json), [Windows](450e1e0/windows-2025.json) and [Linux](450e1e0/ubuntu-24.04.json) jobs passed separate-process credential recovery and offline revocation. After the LF change, both [crate checksums](450e1e0/checksums.json) matched across the three runners and the local Mac. The [Kassette fixture](450e1e0/kassette.json) again delivered once per order after simulated report loss, app replacement and reorganization.
+
+The local Core npm archive initially differed from the macOS runner. Six fresh builds produced two hashes. Only the order of the string literals in the generated `getDesktopPresentation` mode union varied. The follow-up declares that return type explicitly and rebuilds each preview package between packing passes. Ten fresh local Core builds then matched the original macOS CI checksum. The published web archives are separate.
+
 ## Local packaging on 2027-01-02
 
 On clean revision [`9ab2341`](https://github.com/ghostdagger-labs/ghostlink/commit/9ab2341c34b5236439eedc16c35f19b227fcf042), both staged apps passed strict macOS signature verification, rejected changed metadata and passed again after restoration. The [launch report](9ab2341/macos-arm64.json) records ad hoc signatures only. The [checksums](9ab2341/checksums.json) cover the report, five npm archives and two Rust crates. Clean npm and pnpm installs, the external Rust consumer and documentation builds passed. These local checks used no publisher identity.
