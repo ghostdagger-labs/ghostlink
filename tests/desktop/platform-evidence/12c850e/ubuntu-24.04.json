@@ -1,0 +1,28 @@
+{
+  "purpose": "Staged launch rehearsal only. No OS installer, publisher signature, live wallet or release approval.",
+  "completedAt": "2027-01-01T22:46:47.510Z",
+  "revision": "12c850e37b2e7a378bf9268c8c1200f1eea4bbc5",
+  "dirty": false,
+  "platform": "linux",
+  "osRelease": "7.0.0-1020-azure",
+  "arch": "x64",
+  "origin": "https://desktop.ghostlink.invalid",
+  "network": "testnet-10",
+  "tauri": {
+    "bundle": "deb",
+    "executableSha256": "a639bb0de7634a66e2ded30dbdb71869f1c75552b66bd4cbb58b3532991182ec",
+    "webview": "2.52.6",
+    "stagedLaunch": "configuration-and-capabilities",
+    "installerSha256": "4ae668663e175c210a69db2c6a07c2b32656eaf3d60f3f189ae330d82c05fdc1"
+  },
+  "electron": {
+    "version": "45.8.3",
+    "helperSha256": "1381283255bb0ad09561c13211ef6baf8ff24c431bdb4ca464396da4e63cbb8e",
+    "archiveSha256": "810107784619290a8bc92185bcf227bae3d35caea130800a284b1263afd53173",
+    "executableSha256": "ea4fd1bf54c57bc69dab5e8e8b0759a594fa0073ba1ae46e7b5af0d2720b8558",
+    "embeddedAsarIntegrity": false,
+    "stagedLaunch": "configuration",
+    "changedHelperRejected": true,
+    "restoredLaunch": true
+  }
+}

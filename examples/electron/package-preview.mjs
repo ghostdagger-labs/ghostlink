@@ -12,6 +12,7 @@ import checksums from 'electron/checksums.json' with { type: 'json' };
 import project from './package.json' with { type: 'json' };
 import { helperName, resolveHelper } from '../../packages/ghostlink-desktop/electron/host.cjs';
 import { withPreviewDirectory } from '../../tools/preview-directory.mjs';
+import { checkPreviewSeal } from '../../tools/preview-macos.mjs';
 
 const mac = process.platform === 'darwin';
 const windows = process.platform === 'win32';
@@ -81,6 +82,7 @@ export async function packageElectron(output, env) {
     // the build tree or disable the Chromium sandbox for a packaging check.
     const app = join(output, basename(source));
     cpSync(source, app, { recursive: true, verbatimSymlinks: true, force: false, errorOnExist: true });
+    const macOSSeal = mac ? checkPreviewSeal(join(app, name + '.app')) : undefined;
     const binary = join(app, executable);
     const resources = join(app, resourcesDir);
     const archive = join(resources, 'app.asar');
@@ -110,7 +112,7 @@ export async function packageElectron(output, env) {
     }
     resolveHelper(resources, helperSha256);
     execFileSync(binary, args, options);
-    return { version, helperSha256, archiveSha256, executableSha256, embeddedAsarIntegrity: mac || windows,
+    return { version, helperSha256, archiveSha256, executableSha256, embeddedAsarIntegrity: mac || windows, macOSSeal,
       stagedLaunch: 'configuration', changedHelperRejected: true, restoredLaunch: true };
   });
 }

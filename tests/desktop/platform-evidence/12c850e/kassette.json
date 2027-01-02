@@ -1,0 +1,52 @@
+{
+  "purpose": "External consumer fixture only. No publisher signature, real wallet, blockchain or release approval.",
+  "revision": "12c850e37b2e7a378bf9268c8c1200f1eea4bbc5",
+  "dirty": false,
+  "consumerRevision": "66369a2f3e562d78ddc907dca12d3517a197c1dd",
+  "platform": "darwin",
+  "arch": "arm64",
+  "osRelease": "25.6.0",
+  "node": "v24.16.0",
+  "network": "testnet-10",
+  "packages": {
+    "@ghostdagger/ghostlink-core": "cec5e1ef7c55e0e3753d074da67f1a17a4576f2bc7c3fec7897d7dbb86ae372c",
+    "@ghostdagger/ghostlink-server": "002ac5cdea0bd820174acd5c8e1716149a78d41d13f4e1fd683c74461647ca54",
+    "@ghostdagger/ghostlink-desktop": "622475dbc0eefe3b5f2b13e53497951d11bc9dd7dd2895b10449697c028d6963",
+    "@ghostdagger/ghostlink-vue": "2febfacc6b6b263f333e05722e23d95568a719d3537b84cc8774d383d10576c6"
+  },
+  "cargoLockSha256": "9e4aed630277b818a0360b8c2e1e19a05a1c7b6ab4ae75b0e81e3a2d6f935577",
+  "npmLockSha256": "8e97c0dc3f2f2d7273ffd4128d41f568c9c4935cd279a9df850d382733eb60d5",
+  "pilotExecutableSha256": {
+    "0.0.1": "4d8ef12418994e2868e057eaa91e2d1f748ec85a13d040ce0f26276ff21b7ace",
+    "0.0.2": "1ffbf4e42b56406855b2c78752e4bd484cfadd758f5651d7fe3ceb8a735fe365"
+  },
+  "scenarios": {
+    "chromium": "159.0.8154.6",
+    "provider": "simulated Kasten",
+    "history": "synthetic",
+    "account": [
+      "cancelled",
+      "denied",
+      "authenticated",
+      "restored",
+      "submitted",
+      "signed out"
+    ],
+    "guest": [
+      "report lost",
+      "bundle replaced",
+      "order resumed"
+    ],
+    "observations": [
+      "pending",
+      "confirming",
+      "confirmed",
+      "reorged",
+      "confirmed"
+    ],
+    "distinctOrders": 2,
+    "fixtureDeliveries": 2
+  },
+  "testedAt": "2027-01-01T22:38:15.576Z",
+  "result": "passed"
+}

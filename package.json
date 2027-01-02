@@ -24,6 +24,7 @@
     "test:desktop": "node tests/desktop/consumer.mjs && cargo test --locked --manifest-path crates/ghostlink-desktop/Cargo.toml && cargo build --locked --manifest-path crates/ghostlink-desktop/Cargo.toml --features test-support --example hosted_test --example restart_test && node --import tsx --test tests/desktop/hosted.test.ts tests/desktop/restart.test.ts",
     "test:desktop:wallets": "node --test tests/desktop/wallet.test.mjs",
     "check:desktop:wallet": "node tools/desktop-wallet.mjs",
+    "check:desktop:indexer": "node --import tsx --test tests/desktop/indexer.live.ts",
     "check:desktop:kassette": "pnpm build:desktop && pnpm --filter @ghostdagger/ghostlink-vue build && node tests/desktop/kassette/run.mjs",
     "audit:desktop": "npm --prefix examples/electron audit && node tools/audit-desktop.mjs",
     "check:desktop:distribution": "pnpm build:desktop && node tools/desktop-preview.mjs",

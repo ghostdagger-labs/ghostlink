@@ -1,0 +1,7 @@
+# Cargo archives preserve source bytes. Keep all copies of the project license identical.
+/LICENSE text eol=lf
+/packages/*/LICENSE text eol=lf
+/crates/ghostlink-desktop/** text=auto eol=lf
+/crates/tauri-plugin-ghostlink/** text=auto eol=lf
+# The recorded digests cover the original UTF-8 evidence bytes.
+/tests/desktop/platform-evidence/**/*.json text eol=lf

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkCrateFiles, checkCrateManifest, inventory } from '../../tools/check-crates.mjs';
+import { checkCrateFiles, checkCrateManifest, checkCrateText, inventory } from '../../tools/check-crates.mjs';
 
 const registry = 'registry+https://github.com/rust-lang/crates.io-index';
 const name = 'tauri-plugin-ghostlink';
@@ -34,6 +34,11 @@ test('plugin archive requires source permissions, a license and no fixtures or g
   for (const file of ['LICENSE', 'permissions/ghostlink.toml']) {
     assert.throws(() => checkCrateFiles(name, version, files.filter(value => value !== prefix + file)));
   }
+});
+
+test('crate files must use LF even when packed twice with identical CRLF bytes', () => {
+  checkCrateText('src/lib.rs', Buffer.from('fn main() {}\n'));
+  assert.throws(() => checkCrateText('src/lib.rs', Buffer.from('fn main() {}\r\n')), /LF.*src\/lib\.rs/);
 });
 
 test('crate evidence rejects unreviewed sources, missing licenses and incompatible compiler floors', () => {

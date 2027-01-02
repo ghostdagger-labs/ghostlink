@@ -1,0 +1,28 @@
+{
+  "purpose": "Staged launch rehearsal only. No OS installer, publisher signature, live wallet or release approval.",
+  "completedAt": "2027-01-01T22:48:59.844Z",
+  "revision": "12c850e37b2e7a378bf9268c8c1200f1eea4bbc5",
+  "dirty": false,
+  "platform": "win32",
+  "osRelease": "10.0.26100",
+  "arch": "x64",
+  "origin": "https://desktop.ghostlink.invalid",
+  "network": "testnet-10",
+  "tauri": {
+    "bundle": "nsis",
+    "executableSha256": "a7f32da2de0b1e35537b4f7c6c13564f238a878d5be166e7ff704e62df284732",
+    "webview": "158.0.4370.61",
+    "stagedLaunch": "configuration-and-capabilities",
+    "installerSha256": "aaa561f46fb2b85d8665440c2a0eb1a42db6c6673bc0d9a77f02337567f2f0e2"
+  },
+  "electron": {
+    "version": "45.8.3",
+    "helperSha256": "b8afab1f40d42d6d212c76cb2d00a94d679be0b09569b1851ad08096399723d5",
+    "archiveSha256": "dbeeb4f62a79814a97eb9cc6b2b6fa7794071cd3cec8a5ac1a047dfed57b891a",
+    "executableSha256": "d8d4a21db113a7270352007afff02b59a87bbe025bdc7481119b3ac9a96c6532",
+    "embeddedAsarIntegrity": true,
+    "stagedLaunch": "configuration",
+    "changedHelperRejected": true,
+    "restoredLaunch": true
+  }
+}

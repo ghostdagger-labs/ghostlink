@@ -114,9 +114,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .payment_status(order_id)
                     .await?
                     .ok_or("Missing payment")?;
+                let path = format!("/api/orders/{order_id}/entitlement");
+                let result = client.get_authenticated::<serde_json::Value>(&path).await;
                 if reads == 2 {
-                    let path = format!("/api/orders/{order_id}/entitlement");
-                    let result = client.get_authenticated::<serde_json::Value>(&path).await;
                     let snapshot = payment
                         .verification
                         .as_ref()
@@ -134,6 +134,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             snapshot.transaction_id.as_deref()
                         );
                     }
+                } else {
+                    // Verify denial with a valid session, before logout can mask a grant.
+                    assert!(matches!(result, Err(Error::Forbidden)));
                 }
                 let receipt = serde_json::to_string(&payment)?;
                 let wallet = DesktopPayment {

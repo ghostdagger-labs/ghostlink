@@ -1,0 +1,52 @@
+{
+  "revision": "12c850e37b2e7a378bf9268c8c1200f1eea4bbc5",
+  "workflow": "https://github.com/ghostdagger-labs/ghostlink/actions/runs/53210365830",
+  "reports": {
+    "macos-15.json": {
+      "job": 164777574807,
+      "artifact": 18429808199,
+      "artifactZipSha256": "4f81c57e583eb6db8529410613570f90612dbe4b3c3412bb619bb87d114a33a8",
+      "reportSha256": "3c72238efd9a502e2114a5647e0189c9b8559a00b2e947660de62ce7e05c8be3",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "crateSha256": {
+        "ghostlink-desktop-0.1.0.crate": "0f7ccbec5e3125e2a34fb0b9ac1661d469fe7addc3143f14246ccb7844c8734e",
+        "tauri-plugin-ghostlink-0.1.0.crate": "612c1a6670e88ed48782a534576e57a13b0fb4fd08e11e17af7a75ba684eac5c"
+      },
+      "npmSha256": {
+        "ghostdagger-ghostlink-core-0.1.0-beta.5.tgz": "0083eb0961eacc538185fe6c81bf20672f67db5507b1b8757ad6b5a69e6ccf2d",
+        "ghostdagger-ghostlink-server-0.1.0-beta.5.tgz": "737c95e07f85ce9cb6f8a517e5f8b62cebbdf5bb8b9574a3924ded5df63e7adf",
+        "ghostdagger-ghostlink-react-0.1.0-beta.5.tgz": "3f4f04b6ea9131aef188c0b2ac1ebf355772ea20ca0a3933217ac7973103f9ba",
+        "ghostdagger-ghostlink-vue-0.1.0-beta.5.tgz": "d545080956ea3edb3f7aa06502107421036ffde888ce7fe3dcb5210796e55ad6",
+        "ghostdagger-ghostlink-desktop-0.1.0-beta.5.tgz": "a6da217a4275abd3ff6b3257ba096c0ee422843be51334affc0e7f46080d1827"
+      }
+    },
+    "windows-2025.json": {
+      "job": 164777574729,
+      "artifact": 18428809700,
+      "artifactZipSha256": "099e3bee3b7cba0bef55872a3b7d32fd8ac66659d1bd238be5fd601546637a97",
+      "reportSha256": "e91b77d549b2499aacfb44bcdd494cf389e8670a0be43220bef21d30e6fc270f",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "crateSha256": {
+        "ghostlink-desktop-0.1.0.crate": "0877f6ba117430ea94bef66aad792a3ae5721a5591ce79fcdad52bab8395a9a6",
+        "tauri-plugin-ghostlink-0.1.0.crate": "3ddfdcea30fa6c631ea072fbb7cbf036686c47ba1f95e567888e137ec4e3e771"
+      }
+    },
+    "ubuntu-24.04.json": {
+      "job": 164777574870,
+      "artifact": 18430880001,
+      "artifactZipSha256": "cb8fc0e02437119f5546ef4cf64b26633b11224a308f9b93ea9ebd6a204150c9",
+      "reportSha256": "f1f5ead7155466839c93a6bcc604cfb844fbbf096ebbb4cae28cdeb516e54b94",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "crateSha256": {
+        "ghostlink-desktop-0.1.0.crate": "0f7ccbec5e3125e2a34fb0b9ac1661d469fe7addc3143f14246ccb7844c8734e",
+        "tauri-plugin-ghostlink-0.1.0.crate": "612c1a6670e88ed48782a534576e57a13b0fb4fd08e11e17af7a75ba684eac5c"
+      }
+    },
+    "kassette.json": {
+      "reportSha256": "05c8598dfc532ef11956116d9ba2cf34335c0c90304b8df7a4b971de04742e55"
+    }
+  }
+}

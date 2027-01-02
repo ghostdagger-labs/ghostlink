@@ -94,6 +94,7 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
     let configuration = 0;
     let apiCalls = 0;
     let checks = 0;
+    const commands: string[] = (window as any).__commands = [];
     const issued = Date.now();
     const identity = {
       accountId, address, network: 'testnet-10', chainId: 'kaspa:testnet-10',
@@ -108,6 +109,7 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
     (window as any).__TAURI__ = { core: {
       Channel: class {},
       async invoke(command: string, args: any) {
+        commands.push(command);
         switch (command) {
           case 'configuration':
             if (++configuration === 1) throw new Error('sensitive native exception');
@@ -124,7 +126,13 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
             }
             signedIn = true;
             return identity;
-          case 'plugin:ghostlink|copy_link': return null;
+          case 'plugin:ghostlink|copy_link':
+          case 'plugin:ghostlink|copy_guest_payment_link':
+          case 'plugin:ghostlink|copy_payment_link':
+            // Only the second explicit attempt succeeds. Never use the real clipboard.
+            if (command !== 'plugin:ghostlink|copy_link' && args.orderId !== payment.orderId) throw new Error();
+            if (commands.filter(name => name === command).length !== 2) throw 'CLIPBOARD_UNAVAILABLE';
+            return null;
           case 'plugin:ghostlink|guest_payment_status': return { payment: null };
           case 'plugin:ghostlink|start_guest_payment': {
             if (args.orderId !== 'example' || signedIn) throw new Error();
@@ -134,7 +142,6 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
           case 'plugin:ghostlink|start_payment':
             if (args.orderId !== payment.orderId) throw new Error();
             return { payment, opened: false };
-          case 'plugin:ghostlink|copy_payment_link': return null;
           case 'plugin:ghostlink|payment_status':
             checks++;
             if (checks === 3) throw new Error('sensitive native exception');
@@ -158,6 +165,30 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
   }, { address: account.address, accountId });
   await page.goto('https://desktop.invalid/');
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  async function checkClipboard(command: 'copy_link' | 'copy_guest_payment_link' | 'copy_payment_link') {
+    const login = command === 'copy_link';
+    const button = page.getByRole('button', { name: login ? 'Copy sign-in link' : 'Copy payment link' });
+    const commands = () => page.evaluate(() => (window as any).__commands as string[]);
+    const start = (await commands()).length;
+    await page.emulateMedia({ forcedColors: 'active' });
+    // From the heading, tab past Cancel or the order field, Back and Check status.
+    for (let i = 0; i < (login ? 2 : 4); i++) await page.keyboard.press('Tab');
+    for (const allowed of [false, true, false]) {
+      await expect(button).toBeFocused();
+      await page.keyboard.press('Enter');
+      if (allowed) {
+        await expect(page.locator('#notice')).toContainText(/link copied/i);
+        await expect(page.getByRole('alert')).toBeEmpty();
+      } else {
+        await expect(page.getByRole('alert')).toContainText('Clipboard unavailable');
+        await expect(page.locator('#notice')).toBeEmpty();
+      }
+    }
+    await expect(button).toBeFocused();
+    // A copy failure cannot restart login, open another order or invoke a fallback command.
+    assert.deepEqual((await commands()).slice(start), Array(3).fill('plugin:ghostlink|' + command));
+    await page.emulateMedia({ forcedColors: 'none' });
+  }
   await expect(page.locator('#title')).toHaveText('Desktop connection unavailable');
   await expect(page.locator('body')).not.toContainText('sensitive native exception');
   await expect(page.locator('#logout')).toBeHidden();
@@ -184,13 +215,13 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
   await click('Review in browser');
   await expect(page.locator('#payer')).toContainText('Guest wallet');
   await expect(page.locator('#identity')).toBeHidden();
+  await checkClipboard('copy_guest_payment_link');
   await click('Back to sign-in');
   assert.equal(await page.evaluate(() => (window as any).__readSession), undefined);
   await click('Continue in browser');
   await expect(page.locator('#title')).toHaveText('Open the sign-in link');
   await audit(page);
-  await click('Copy sign-in link');
-  await expect(page.locator('#notice')).toContainText('Link copied');
+  await checkClipboard('copy_link');
   await click('Cancel');
   await expect(page.getByRole('alert')).toHaveText('Sign-in cancelled.');
   await click('Continue in browser');
@@ -206,7 +237,7 @@ test('bundled Tauri UI handles fallback, cancellation, session checks and logout
   await click('Review in browser');
   await expect(page.locator('#total')).toContainText('1.23456789 KAS');
   await expect(page.locator('#review')).toBeHidden();
-  await click('Copy payment link');
+  await checkClipboard('copy_payment_link');
   await click('Check status');
   await expect(page.locator('#ids')).toHaveText('1'.repeat(64));
   await expect(page.locator('#description')).toContainText('unverified');
@@ -345,44 +376,111 @@ for (const scenario of cases) {
   });
 }
 
-if (process.env.KASTEN_RELEASE_ZIP) test('Kasten 0.3.0 ZIP → signed Testnet 10 desktop login and unfunded payment rejection', { timeout: 60_000 }, async t => {
+if (process.env.KASTEN_RELEASE_ZIP) test('Kasten 0.3.0 ZIP → Testnet 10 login, account rejection, logout and guest rejection',
+  { timeout: 80_000 }, async t => {
   const { kastenFixture } = await import('./kasten.js');
   const fixture = await kastenFixture(join(directory, 'profile'), spki);
   t.after(fixture.close);
-  const child = spawn(native, [host.origin, join(directory, 'cert.pem'), 'extension', 'test-extension'], {
-    stdio: ['pipe', 'pipe', 'inherit'], timeout: 45_000,
-  });
-  t.after(() => { if (child.exitCode === null) child.kill(); });
-  const done = new Promise<number | null>((ok, fail) => { child.on('exit', ok); child.on('error', fail); });
-  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
-  const launch = (await lines.next()).value;
-  assert.ok(launch && launch.startsWith(host.origin + '/desktop#request='));
-  await fixture.page.goto(launch).catch(() => { throw new Error('Could not open the hosted approval page.'); });
-  const address = await fixture.signIn();
-  child.stdin.write('kaspa:testnet-10:' + address.split(':')[1] + '\n');
-  await fixture.page.getByRole('button', { name: 'Approve sign-in', exact: true }).click();
-  await expect(fixture.page.locator('body')).toContainText('Return to the desktop app');
-  const link = (await lines.next()).value;
-  assert.ok(link && link.startsWith(host.origin + '/desktop#payment='));
   const { page } = fixture;
-  await page.goto(link).catch(() => { throw new Error('Could not open hosted payment review.'); });
-  await page.getByRole('button', { name: 'Kasten', exact: true }).click();
-  await expect(page.locator('#from-address')).toHaveText(address);
-  await expect(page.locator('#to-address')).toHaveText(recipient);
-  const popup = page.context().waitForEvent('page', p => p.url().includes('approval.html'));
-  await page.getByRole('button', { name: 'Continue in wallet', exact: true }).click();
-  const prompt = await popup;
-  await expect(prompt.getByText('Transaction request', { exact: true })).toBeVisible();
-  await expect(prompt.getByText('Testnet 10', { exact: true })).toBeVisible();
-  await expect(prompt.getByText(recipient, { exact: true })).toBeVisible();
-  await expect(prompt.getByRole('button', { name: 'Approve payment', exact: true })).toBeDisabled();
-  await prompt.getByRole('button', { name: 'Reject', exact: true }).click();
-  await expect(page.locator('#title')).toHaveText('Payment declined');
-  child.stdin.end('status\n');
-  const declined = (await lines.next()).value;
-  assert.ok(declined);
-  assert.equal(JSON.parse(declined).status, 'rejected');
-  assert.equal(await done, 0);
+  const network = 'testnet-10';
+  const accountOrder = 'test-extension', guestOrder = 'guest-extension';
+  const guestRecipient = keyAccount('3'.padStart(64, '0'), network).address;
+  const credential = createDesktopGuestCredential();
+  const tokenExpiresAt = Date.now() + 300_000;
+  // Both paths use the same origin and empty wallet. Only the account flow signs in.
+  const service = await startHost({
+    cert: await readFile(join(directory, 'cert.pem')), key: await readFile(join(directory, 'key.pem')),
+  }, 0, {
+    database: join(directory, 'extension.sqlite'),
+    payments: {
+      resolveOrder: ({ orderId }) => orderId === accountOrder
+        ? { network, amountSompi: 123456789n, toAddress: recipient } : null,
+      resolveGuestOrder: ({ orderId }) => orderId === guestOrder
+        ? { network, amountSompi: 123456789n, toAddress: guestRecipient, tokenHash: credential.tokenHash, tokenExpiresAt } : null,
+    },
+  }, network);
+  t.after(() => service.close());
+  let popups = 0;
+  page.context().on('page', () => { popups++; });
+  const requests: string[] = [];
+  page.on('request', request => requests.push(new URL(request.url()).pathname));
+  const open = (link: string) => page.goto(link).catch(() => { throw new Error('Could not open hosted review.'); });
+  let address = '';
+  for (const guest of [false, true]) {
+    const orderId = guest ? guestOrder : accountOrder;
+    const to = guest ? guestRecipient : recipient;
+    requests.length = 0;
+    const child = spawn(native, [service.origin, join(directory, 'cert.pem'), guest ? 'guest' : 'extension', orderId], {
+      stdio: ['pipe', 'pipe', 'inherit'], timeout: 45_000, env: { ...process.env, GHOSTLINK_TEST_NETWORK: network },
+    });
+    t.after(() => { if (child.exitCode === null) child.kill(); });
+    const done = new Promise<number | null>((ok, fail) => { child.on('exit', ok); child.on('error', fail); });
+    const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+    if (guest) child.stdin.write(credential.token + '\n');
+    else {
+      const launch = (await lines.next()).value;
+      assert.ok(launch && launch.startsWith(service.origin + '/desktop#request='));
+      await open(launch);
+      address = await fixture.signIn();
+      child.stdin.write('kaspa:testnet-10:' + address.split(':')[1] + '\n');
+      await page.getByRole('button', { name: 'Approve sign-in', exact: true }).click();
+      await expect(page.locator('body')).toContainText('Return to the desktop app');
+      assert.equal(popups, 2, 'Expected only connection and login prompts');
+    }
+    const link = (await lines.next()).value;
+    assert.ok(link && link.startsWith(service.origin + (guest ? '/desktop#guest=' : '/desktop#payment=')));
+    const previous = popups;
+    await open(link);
+    await expect(page.locator('#title')).toHaveText(guest ? 'Review guest payment' : 'Review payment');
+    await expect(page.locator('#network')).toHaveText('Kaspa Testnet 10');
+    await expect(page.locator('#order-id')).toHaveText(orderId);
+    await expect(page.locator('#from-address')).toHaveText(guest ? 'Choose a wallet' : address);
+    await expect(page.locator('#to-address')).toHaveText(to);
+    await expect(page.locator('#kas')).toHaveText('1.23456789 KAS');
+    await expect(page.locator('#sompi')).toHaveText('123456789 sompi');
+    await page.getByRole('button', { name: 'Kasten', exact: true }).click();
+    await expect(page.locator('#title')).toHaveText('Confirm payment');
+    await expect(page.locator('#from-address')).toHaveText(address);
+    assert.equal(popups, previous, 'No additional connection or login prompt expected');
+    assert.ok(await page.evaluate(async () => {
+      const balance = await (window as any).kasten.getBalance();
+      return balance.mature === '0' && balance.pending === '0' && balance.outgoing === '0';
+    }), 'Disposable wallet must be empty');
+    const popup = page.context().waitForEvent('page', p => p.url().includes('approval.html'));
+    await page.getByRole('button', { name: 'Continue in wallet', exact: true }).click();
+    const prompt = await popup;
+    await expect(prompt.getByText('Transaction request', { exact: true })).toBeVisible();
+    await expect(prompt.getByText('Testnet 10', { exact: true })).toBeVisible();
+    await expect(prompt.getByText(to, { exact: true })).toBeVisible();
+    await expect(prompt.getByText(/\b1\.23456789\s*KAS\b/).first()).toBeVisible();
+    await expect(prompt.getByRole('button', { name: 'Approve payment', exact: true })).toBeDisabled();
+    await prompt.getByRole('button', { name: 'Reject', exact: true }).click();
+    await expect(page.locator('#title')).toHaveText('Payment declined');
+    await page.goto('about:blank');
+    await open(link);
+    await expect(page.locator('#title')).toHaveText('Payment unavailable');
+    await expect(page.getByRole('button')).toHaveCount(0);
+    assert.equal(popups, previous + 1, 'The single-use link must not prompt twice');
+    child.stdin.end('status\n');
+    const declined = (await lines.next()).value;
+    assert.ok(declined);
+    const receipt = JSON.parse(declined);
+    assert.equal(receipt.orderId, orderId);
+    assert.equal(receipt.status, 'rejected');
+    assert.equal(receipt.walletId, 'kasten');
+    assert.equal(receipt.network, network);
+    assert.equal(receipt.amountSompi, '123456789');
+    assert.equal(receipt.toAddress, to);
+    assert.deepEqual(receipt.transactionIds, []);
+    if (guest) {
+      assert.equal(receipt.kind, 'guest');
+      assert.equal('accountId' in receipt || 'fromAddress' in receipt, false);
+      assert.equal(requests.some(path => /\/(challenge|verify|approve|token|payments)(\/|$)/.test(path)), false);
+    } else assert.ok(receipt.fromAddress === address);
+    // Both drivers require a forbidden entitlement. The account driver also
+    // logs out and confirms loss of protected API access before guest checkout.
+    assert.equal(await done, 0);
+  }
 });
 
 const payments = [

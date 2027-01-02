@@ -8,6 +8,7 @@ import { release } from 'node:os';
 import { join, resolve } from 'node:path';
 import { packageElectron } from '../examples/electron/package-preview.mjs';
 import { withPreviewDirectory } from './preview-directory.mjs';
+import { checkPreviewSeal } from './preview-macos.mjs';
 import { stagedTauriPayload } from './tauri-payload.mjs';
 
 const root = resolve(import.meta.dirname, '..');
@@ -37,10 +38,11 @@ function checkTauri(artifact) {
   return withPreviewDirectory('ghostlink-staged-', work => {
     const name = 'ghostlink-desktop-example';
     const stage = join(work, 'Staged Applications');
-    let binary, expected;
+    let binary, expected, macOSSeal;
     if (bundle === 'app') {
       const app = join(stage, 'Ghostlink Preview.app');
       cpSync(artifact, app, { recursive: true, verbatimSymlinks: true });
+      macOSSeal = checkPreviewSeal(app);
       binary = join(app, 'Contents/MacOS', name);
       expected = hash(join(artifact, 'Contents/MacOS', name));
     } else {
@@ -56,12 +58,14 @@ function checkTauri(artifact) {
     assert.equal(probe.status, 42, 'Staged Tauri application did not confirm configuration and plugin capabilities');
     const webview = /^probe-webview=([0-9.]{1,64})\r?$/m.exec(probe.stdout)?.[1] ?? null;
     return { bundle, executableSha256: expected, webview, stagedLaunch: 'configuration-and-capabilities',
-      ...(bundle === 'app' ? {} : { installerSha256: hash(artifact) }) };
+      ...(bundle === 'app' ? { macOSSeal } : { installerSha256: hash(artifact) }) };
   });
 }
 
 const config = {
-  bundle: { active: true }, productName: 'Ghostlink Preview', identifier: 'com.ghostlinksdk.tauri-preview',
+  // The linker's signature alone does not seal the app's resources.
+  bundle: { active: true, ...(bundle === 'app' ? { macOS: { signingIdentity: '-' } } : {}) },
+  productName: 'Ghostlink Preview', identifier: 'com.ghostlinksdk.tauri-preview',
   app: {
     windows: [{ label: 'main', visible: false, incognito: true }],
     security: { capabilities: [{ identifier: 'package-check', webviews: ['main'],

@@ -54,6 +54,10 @@ export function checkCrateFiles(name, version, files) {
   assert.deepEqual([...files].sort(), expected.sort(), 'Unexpected, missing or duplicate crate files');
 }
 
+export function checkCrateText(path, bytes) {
+  assert(!bytes.includes('\r'), 'Expected LF line endings in crate file: ' + path);
+}
+
 export function inventory(packages, minimum) {
   return packages.filter(pkg => !Object.hasOwn(crates, pkg.name)).map(pkg => {
     assert.equal(pkg.source, registry, 'Unexpected dependency source for ' + pkg.name);
@@ -159,13 +163,11 @@ function rehearse(work, out, examples) {
     assert.equal(sha(join(dir, 'LICENSE')), sha(join(root, 'LICENSE')));
     for (const path of files) {
       const relative = path.slice(basename.length + 1);
+      const bytes = readFileSync(join(dir, relative));
+      checkCrateText(path, bytes);
       if (relative === '.cargo_vcs_info.json' || relative === 'Cargo.toml') continue;
       const original = relative === 'Cargo.toml.orig' ? 'Cargo.toml' : relative;
-      // Cargo regenerates the lockfile with LF even for a CRLF checkout.
-      if (relative === 'Cargo.lock') {
-        const lock = path => readFileSync(join(path, 'Cargo.lock'), 'utf8').replaceAll('\r\n', '\n');
-        assert.equal(lock(dir), lock(source), 'Packaged lockfile differs from the reviewed source lockfile');
-      } else assert.equal(sha(join(dir, relative)), sha(join(source, original)), 'Archive differs from source: ' + relative);
+      assert(bytes.equals(readFileSync(join(source, original))), 'Archive differs from source: ' + relative);
     }
     checkCrateManifest(metadata(dir, ['--frozen', '--no-deps']).packages[0], name, version, true);
     report.packages.push({ name, version, filename, sha256, rustVersion: pkg.rust_version, license: pkg.license,

@@ -25,7 +25,7 @@ See [desktop acceptance](../../docs/testing/desktop-acceptance.md) for the isola
 
 The automated suite runs Rust unit tests and a native client against a temporary HTTPS server in Chromium. It exercises three simulated wallet providers, denial before and after signing, session restoration, a protected request and logout. A separate test runs the bundled desktop UI in Chromium with simulated Tauri commands, including browser launch failure, copy, cancel and retry. The suite uses in-memory credentials and trusts the temporary certificate only in test processes. It leaves system certificate trust and personal browser profiles alone.
 
-The payment tests simulate wallet sends, denial, rejection, interrupted requests, lost reporting and replay. To add a real extension run, provide the approved [Kasten 0.3.0 ZIP](../../docs/releases/0.1.0-beta.4-publication.md). The test checks its SHA-256, creates a disposable wallet in a fresh profile, signs in on Testnet 10 and rejects the payment in the extension. Run it during an active desktop session. Kasten can lock the disposable wallet if Chromium reports the system is idle. No test approves a real transaction.
+The payment tests simulate wallet sends, denial, rejection, interrupted requests, lost reporting and replay. To add a real extension run, provide the approved [Kasten 0.3.0 ZIP](../../docs/releases/0.1.0-beta.4-publication.md). The test checks its SHA-256, creates a disposable wallet in a fresh profile, signs in on Testnet 10, rejects an account payment, signs out and rejects a guest payment. It requires an empty wallet and disabled payment approval. Both links must resist replay and neither order may grant access. Run it during an active desktop session. Kasten can lock the disposable wallet if Chromium reports the system is idle.
 
 ```sh
 KASTEN_RELEASE_ZIP=/absolute/path/to/kasten-chrome-0.3.0.zip pnpm test:desktop
@@ -49,7 +49,7 @@ KASTEN_RELEASE_ZIP=/absolute/path/to/kasten-chrome-0.3.0.zip pnpm test:desktop
    pnpm dev:desktop:host
    ```
 
-4. Run `pnpm dev:desktop` in another terminal. This builds and runs the native app. Keep the host running while testing. Its in-memory SQLite database resets on restart.
+4. Open `https://localhost:3443/desktop` in the intended browser profile first. An unavailable request without a sign-in link is expected. Stop on any certificate warning and fix trust before using the wallet. Run `pnpm dev:desktop` in another terminal. This builds and runs the native app. Keep the host running while testing. Its in-memory SQLite database resets on restart.
 5. Click **Continue in browser**. Check the site is `https://localhost:3443` and the app is Ghostlink Desktop. **Copy sign-in link** lets you continue in another browser on the same computer. Keep the link private. Opening `/desktop` directly or refreshing the page requires a new request.
 6. Select the wallet, review the full address and login message, then sign. Try **Deny** first. The app should stay signed out. Start again and choose **Approve sign-in**. Compare the address in the app and click **Test protected API**.
 7. Quit and reopen the app with the server still running. Check that the session restores. **Sign out** and reopen to verify revocation. If the server was unreachable during logout, reconnect and retry to finish revocation.
