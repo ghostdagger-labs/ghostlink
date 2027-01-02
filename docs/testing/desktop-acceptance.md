@@ -1,6 +1,6 @@
 ---
 description: "Reproduce the desktop CI and packaging checks, review platform evidence and identify the remaining requirements for distribution."
-updated: '2027-01-01'
+updated: '2027-01-02'
 ---
 # Desktop acceptance and distribution
 
@@ -21,6 +21,20 @@ All three jobs also ran the hosted flows with simulated wallets, Tauri permissio
 These jobs exercised temporary credentials on the runners. They did not install signed products, test a user's clipboard or approve a real payment. The separate [Kasten extension walkthrough](../../examples/desktop/README.md#build-and-test) uses an unfunded wallet and rejects the send. Record the [interactive checks](#acceptance-record-for-each-proposed-combination) separately for each proposed release.
 
 On 2027-01-01 UTC, [desktop run 53202301988](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53202301988) passed on [revision `6c4f0b0`](https://github.com/ghostdagger-labs/ghostlink/commit/6c4f0b02742f02ad1a57c59456f9cd2a4369bf84), including [macOS](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53202301988/job/164752026137), [Windows](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53202301988/job/164752025830), [Linux](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53202301988/job/164752026062) and the dependency audit. [SDK verification](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53202301981) and [Postgres 16 and 18](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53202301965) passed too. That revision includes the reusable plugin and credential recovery. It predates the separate-process test, wallet preflight and staged Tauri launches below.
+
+The [next desktop run](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53210365830) passed on `12c850e` across all three operating systems. The [archived reports and checksums](../../tests/desktop/platform-evidence/README.md) cover separate-process credential recovery, staged Tauri launches and Electron helper replacement. The Windows crate hashes differed from macOS and Ubuntu. A local reproduction traced the difference to line endings. The rehearsal now requires LF in archive members and exact source bytes for both lockfiles.
+
+## macOS acceptance on 2027-01-02
+
+The [redacted observations](../../tests/desktop/platform-evidence/2027-01-02.md) cover Testnet 10 on an Apple Silicon Mac. No funds moved.
+
+| Check | Result and remaining work |
+| --- | --- |
+| Tauri and KasWare in Brave | Both denials kept the app signed out. Approval enabled protected access, which survived restart. Offline sign-out blocked access across a second restart. Retry revoked the only native session. **Repeat with a verified wallet version and no TLS warning.** The operator proceeded past a certificate warning. Only a page load was repeated with clean trust. |
+| Kasten 0.3.0 ZIP in isolated Chromium | A disposable wallet completed login, account rejection, logout and guest rejection. Each link prompted once and neither order granted access. System-browser acceptance remains open. |
+| Independent settlement | The [read-only Testnet check](../protocol/kaspa-rest-source.md#testnet-10-evidence) passed the empty control and rejected missing history for a known payment. Funded testing is deferred until a trusted indexer passes both controls. |
+| Accessibility | The keyboard test retried all three link types after clipboard errors with forced colors and simulated Tauri commands. Test native clipboard settings and assistive technology on each proposed platform. |
+| Local packaging | On clean revision [`9ab2341`](https://github.com/ghostdagger-labs/ghostlink/commit/9ab2341c34b5236439eedc16c35f19b227fcf042), both staged apps rejected changed metadata and passed strict verification after restoration. All five local npm archives passed clean npm and pnpm installs. Both Rust archives built in an external consumer. Signed installation and update checks remain open. |
 
 ## Reproduce the checks
 
@@ -72,7 +86,7 @@ pnpm check:desktop:wallet kasten 0.3.0 311d6ab84ad1cfd304400cf00b2e176d2742cb470
 
 The command also accepts `kasware` and `kastle` with their own version, digest and archive. A fresh profile loads one extension and a local HTTPS page. The probe inspects adapter eligibility for each operation using a one-sompi example. It never requests accounts, changes networks, signs or initiates a send. Save the JSON output. A nonzero exit means a mismatch or an incomplete check.
 
-The 2027-01-01 macOS ARM64 run used Chromium 159.0.8154.6. Kasten 0.3.0 matched the [eligibility matrix](../protocol/desktop-wallets.md). Kasten 0.2.0 correctly failed payment preflight while retaining login eligibility on Mainnet and Testnet 10. The reports are under `tests/desktop/wallet-evidence/`. The separate unfunded 0.3.0 login and rejection rerun stopped when the idle desktop locked the wallet. Repeat on an active desktop. KasWare and Kastle had simulated coverage only in this run.
+The 2027-01-01 macOS ARM64 run used Chromium 159.0.8154.6. Kasten 0.3.0 matched the [eligibility matrix](../protocol/desktop-wallets.md). Kasten 0.2.0 correctly failed payment preflight while retaining login eligibility on Mainnet and Testnet 10. The reports are under `tests/desktop/wallet-evidence/`. The 0.3.0 login and payment rerun stopped when the idle desktop locked the wallet. The [next run](#macos-acceptance-on-2027-01-02) completed both rejection paths.
 
 ### Independent Kassette pilot
 
@@ -91,6 +105,7 @@ The local pilot exercised account and guest orders using Kassette's pricing, a s
 The [rehearsal](../../tools/desktop-preview.mjs) builds for the current OS with a reserved `https://desktop.ghostlink.invalid` origin and Testnet 10. It writes local outputs and a `preview.json` inventory in a fresh ignored `.data/desktop-preview/` subdirectory. The report records revision, dirty status, OS, architecture and component SHA-256 values. CI uploads only the report. The preview has no reachable backend or publisher signature. Ad hoc macOS signatures allow local execution. The normal Tauri developer configuration keeps bundling off.
 
 - Tauri builds a macOS app, Windows NSIS installer or Linux Debian package. The check records the app executable or installer digest. It does not install the bundle.
+- On macOS, the [signature check](../../tools/preview-macos.mjs) requires an ad hoc signature on each staged app. Strict verification must pass, reject a change to `Info.plist` and pass again after restoration. This checks bundle integrity only. Publisher identity and notarization require a separate signed build.
 - [Electron packaging](../../examples/electron/package-preview.mjs) checks the ASAR file list, verifies the separately packaged release helper against its archived digest, sets and reads back [Electron fuses](https://www.electronjs.org/docs/latest/tutorial/fuses), and starts a hidden window with a temporary profile. Only the configuration command is allowed. The renderer and preload must retrieve the expected origin and network from the helper. [Embedded ASAR integrity](https://www.electronjs.org/docs/latest/tutorial/asar-integrity) is enabled on macOS and Windows. Linux requires protection of the entire installation by the distribution channel.
 - The workflow retains the three `preview.json` reports for 14 days. Save the reports alongside the revision and job URLs when collecting release evidence. A passing runner does not establish a consumer OS support claim.
 

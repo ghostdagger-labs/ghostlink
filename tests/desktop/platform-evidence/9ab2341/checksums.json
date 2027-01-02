@@ -1,0 +1,17 @@
+{
+  "revision": "9ab2341c34b5236439eedc16c35f19b227fcf042",
+  "reportSha256": "5a21fff4bb9e290ab5d82ec095ad16dfd6887378ffe27e5bf6c665798f98143c",
+  "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+  "cargo": "cargo 1.97.1 (c980f4866 2026-06-30)",
+  "crateSha256": {
+    "ghostlink-desktop-0.1.0.crate": "6c0ebf3ae649c9067add0cc04c4b32622691ffc43d7f65e5998a9c81c77df715",
+    "tauri-plugin-ghostlink-0.1.0.crate": "f7dabe469894012c217fbbb9c51c060cf0a6c03443f138dece69aaa77459b73d"
+  },
+  "npmSha256": {
+    "ghostdagger-ghostlink-core-0.1.0-beta.5.tgz": "0083eb0961eacc538185fe6c81bf20672f67db5507b1b8757ad6b5a69e6ccf2d",
+    "ghostdagger-ghostlink-server-0.1.0-beta.5.tgz": "737c95e07f85ce9cb6f8a517e5f8b62cebbdf5bb8b9574a3924ded5df63e7adf",
+    "ghostdagger-ghostlink-react-0.1.0-beta.5.tgz": "3f4f04b6ea9131aef188c0b2ac1ebf355772ea20ca0a3933217ac7973103f9ba",
+    "ghostdagger-ghostlink-vue-0.1.0-beta.5.tgz": "d545080956ea3edb3f7aa06502107421036ffde888ce7fe3dcb5210796e55ad6",
+    "ghostdagger-ghostlink-desktop-0.1.0-beta.5.tgz": "a6da217a4275abd3ff6b3257ba096c0ee422843be51334affc0e7f46080d1827"
+  }
+}

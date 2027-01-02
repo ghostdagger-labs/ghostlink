@@ -1,6 +1,6 @@
 ---
 description: "Configure a trusted Kaspa REST indexer and understand the history, acceptance, output and freshness checks for desktop invoices."
-updated: '2026-12-31'
+updated: '2027-01-02'
 ---
 # Kaspa REST payment evidence
 
@@ -48,6 +48,17 @@ For each [transaction](https://github.com/kaspa-ng/kaspa-rest-server/blob/main/e
 The verifier counts only accepted outputs to the invoice address. Input addresses may rotate. A spend from the invoice address remains in its history. Unsupported scripts, excessive history or incomplete data can make a legitimate payment unavailable for automatic verification. Provide an operator review path and avoid prompting for a second payment. The separate requests can observe temporary differences during indexing, cache refresh or a reorganization. Keep the reconciliation worker running.
 
 ## Testnet 10 evidence
+
+From the [pinned desktop checkout](../integration/desktop.md#run-a-testnet-10-sign-in), run the [read-only check](../../tests/desktop/indexer.live.ts) before considering a funded test.
+
+```sh
+pnpm build:desktop
+pnpm check:desktop:indexer
+```
+
+The default origin is `https://api-tn10.kaspa.org`. Set `GHOSTLINK_KASPA_REST_ORIGIN` to a trusted HTTPS origin to check another Testnet 10 indexer. The command queries two public fixture addresses. It never needs a wallet, a private invoice or a transfer. The unused address must have a matching zero count and empty page. The known payment must appear in complete history with the recorded accepting block, time and exact recipient amount.
+
+**Stop on either failure.** On 2027-01-02 UTC the public service passed the empty check but again reported three transactions and returned zero rows for the published recipient. A passing check only establishes that the indexer served both controls at that time. It cannot establish a live desktop settlement or authorize a payment.
 
 The [adapter tests](../../packages/ghostlink-server/src/kaspa-rest.test.ts) replay the [published Kasten receipt](../testing/evidence/kasten-0.3.0/funded-testnet-10-transaction.json) from a recorded response, including a 100,000,000 sompi output and a distinct accepting block. The tests run offline.
 

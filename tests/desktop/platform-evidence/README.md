@@ -2,6 +2,12 @@
 
 The [2027-01-02 macOS record](2027-01-02.md) covers the interactive KasWare run and its TLS limitation, Kasten account and guest rejection, and the blocked live settlement check.
 
+## Local packaging on 2027-01-02
+
+On clean revision [`9ab2341`](https://github.com/ghostdagger-labs/ghostlink/commit/9ab2341c34b5236439eedc16c35f19b227fcf042), both staged apps passed strict macOS signature verification, rejected changed metadata and passed again after restoration. The [launch report](9ab2341/macos-arm64.json) records ad hoc signatures only. The [checksums](9ab2341/checksums.json) cover the report, five npm archives and two Rust crates. Clean npm and pnpm installs, the external Rust consumer and documentation builds passed. These local checks used no publisher identity.
+
+## Cross-platform automation on 2027-01-01
+
 On 2027-01-01 UTC, [Desktop preview](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53210365830), [SDK verification](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53210365899) and [Postgres 16 and 18](https://github.com/ghostdagger-labs/ghostlink/actions/runs/53210365860) passed on [`12c850e`](https://github.com/ghostdagger-labs/ghostlink/commit/12c850e37b2e7a378bf9268c8c1200f1eea4bbc5). These records cover automated checks. [Interactive and release acceptance](../../../docs/testing/desktop-acceptance.md#acceptance-record-for-each-proposed-combination) remains separate.
 
 | GitHub runner and job | Credential store | Staged Tauri payload | Original launch report |

@@ -4,7 +4,7 @@ Use this TypeScript client in the local UI of a Tauri v2 or Electron app. Users 
 
 **Source preview.** The `0.1.0-beta.5` prerelease adds Core browser handoff helpers and Server desktop APIs. This private TypeScript bridge, the Rust client and native examples remain source-only.
 
-Follow the [desktop integration guide](../../docs/integration/desktop.md) and build all components from [tested revision `e4b68b6`](https://github.com/ghostdagger-labs/ghostlink/tree/e4b68b6c7a4caeb11d9343d0091b9dee0d4b6c53) to reproduce the walkthrough. The [published `0.1.0-beta.4` archives](../../docs/releases/0.1.0-beta.4-publication.md) lack its desktop APIs.
+Follow the [desktop integration guide](../../docs/integration/desktop.md) and build all components from [tested revision `9ab2341`](https://github.com/ghostdagger-labs/ghostlink/tree/9ab2341c34b5236439eedc16c35f19b227fcf042) to reproduce the walkthrough. The [published `0.1.0-beta.4` archives](../../docs/releases/0.1.0-beta.4-publication.md) lack its desktop APIs.
 
 Both hosts need your HTTPS service and a supported extension in an external browser on the same computer. With Node 24 and pnpm 11.7.0 installed, run these commands from the repository root to build the TypeScript packages and UIs.
 

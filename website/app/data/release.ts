@@ -1,7 +1,7 @@
 // Keep the site and guides pinned to the coordinated SDK release.
 export const releaseVersion = '0.1.0-beta.5';
 export const repositoryUrl = 'https://github.com/ghostdagger-labs/ghostlink';
-export const desktopRevision = 'e4b68b6c7a4caeb11d9343d0091b9dee0d4b6c53';
+export const desktopRevision = '9ab2341c34b5236439eedc16c35f19b227fcf042';
 export const desktopSource = `${repositoryUrl}/tree/${desktopRevision}`;
 export const desktopGroup = 'Desktop preview';
 export const guideUrl = (name: string) => `/docs/${name}`;

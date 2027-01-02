@@ -1,6 +1,6 @@
 ---
 description: "Check which browser wallets, networks and amounts the desktop adapters accept for sign-in, account orders and guest checkout."
-updated: '2026-12-31'
+updated: '2027-01-02'
 ---
 # Desktop wallet compatibility
 
@@ -16,7 +16,7 @@ KasWare's [network table](https://github.com/kasware-wallet/extension/blob/main/
 
 ## What has been exercised
 
-The [desktop CI runs](../testing/desktop-acceptance.md#recorded-ci-results) use simulated providers for account and guest submissions on all seven eligible wallet and network pairs. A separate [Kasten 0.3.0 ZIP test](../roadmap/desktop.md#phase-4-evidence) used a disposable Testnet 10 account to sign in and **reject** a payment in the extension. No funds moved. The [wallet evidence records](../testing/compatibility-v1.json) also cover browser-only use. A browser record alone cannot establish compatibility with an installed desktop app.
+The [desktop CI runs](../testing/desktop-acceptance.md#recorded-ci-results) use simulated providers for account and guest submissions on all seven eligible wallet and network pairs. The [2027-01-02 macOS checks](../testing/desktop-acceptance.md#macos-acceptance-on-2027-01-02) exercised login and separate account and guest rejections with the Kasten 0.3.0 ZIP on Testnet 10. The KasWare sign-in in Brave encountered a certificate warning and the extension version was unverified. Kastle still needs a desktop run with a real extension. The [wallet evidence records](../testing/compatibility-v1.json) also cover browser-only use. A browser record alone cannot establish compatibility with an installed desktop app.
 
 ## Check before each prompt
 

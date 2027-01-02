@@ -1,6 +1,6 @@
 ---
 description: "Pin matching Ghostlink web and Node packages or build the full Tauri and Electron preview from source."
-updated: '2027-01-01'
+updated: '2027-01-02'
 ---
 # Installation
 
@@ -10,7 +10,7 @@ Use the [guided setup](/setup) to choose your platform, framework and wallet ope
 
 For a **web app**, use matching versions of Core, Server and your framework binding. The commands below pin the `0.1.0-beta.5` prerelease.
 
-For **Tauri or Electron**, follow the [desktop source preview](../integration/desktop.md). This prerelease adds Core's browser handoff helpers and Server's desktop APIs. The published `0.1.0-beta.4` packages lack these exports. The private desktop UI bridge, Rust client and host examples still require source. Build the entire walkthrough from [revision `e4b68b6`](https://github.com/ghostdagger-labs/ghostlink/tree/e4b68b6c7a4caeb11d9343d0091b9dee0d4b6c53).
+For **Tauri or Electron**, follow the [desktop source preview](../integration/desktop.md). This prerelease adds Core's browser handoff helpers and Server's desktop APIs. The published `0.1.0-beta.4` packages lack these exports. The private desktop UI bridge, Rust client and host examples still require source. Build the entire walkthrough from [revision `9ab2341`](https://github.com/ghostdagger-labs/ghostlink/tree/9ab2341c34b5236439eedc16c35f19b227fcf042).
 
 ```sh
 # Vue

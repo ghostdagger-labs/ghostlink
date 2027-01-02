@@ -23,7 +23,7 @@ The [protocol](../protocol/desktop-authorization-v1.md) documents the trust boun
 - The browser and server suites cover request binding, CSRF, account changes, stale proof, denial, expiry, session isolation and replay. Storage tests include concurrent access through independent SQLite and Postgres clients and the Neon driver against a local Postgres instance.
 - The Rust client and Chromium exercised the HTTPS service, a real loopback socket, restoration, a protected API and logout with simulated Kasten, KasWare and Kastle providers. Denial passed both before and after signing.
 - A separate Chromium run used the checksum-verified [Kasten 0.3.0 release ZIP](../releases/0.1.0-beta.4-publication.md) and a disposable Testnet 10 account. The test used in-memory credentials. It performed no transaction.
-- The Tauri example built on macOS. Interactive OS credential storage, packaged builds, real KasWare and Kastle handoffs, store-delivered extensions and Windows and Linux acceptance remain open. No desktop package has been published or independently audited.
+- The Tauri example built on macOS. For the later OS credential, packaging and wallet checks see the [acceptance record](../testing/desktop-acceptance.md#macos-acceptance-on-2027-01-02). No desktop package has been published or independently audited.
 
 ## Phase 2 evidence
 

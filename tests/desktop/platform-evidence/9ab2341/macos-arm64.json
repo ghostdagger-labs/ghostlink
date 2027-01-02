@@ -1,0 +1,39 @@
+{
+  "purpose": "Staged launch rehearsal only. No OS installer, publisher signature, live wallet or release approval.",
+  "completedAt": "2027-01-02T07:43:44.270Z",
+  "revision": "9ab2341c34b5236439eedc16c35f19b227fcf042",
+  "dirty": false,
+  "platform": "darwin",
+  "osRelease": "25.6.0",
+  "arch": "arm64",
+  "origin": "https://desktop.ghostlink.invalid",
+  "network": "testnet-10",
+  "tauri": {
+    "bundle": "app",
+    "executableSha256": "9734076868a825bec103d7d8748a888fb3aa5be755880b3ad908138cfb6274bc",
+    "webview": "21624.5.1.11.3",
+    "stagedLaunch": "configuration-and-capabilities",
+    "macOSSeal": {
+      "signature": "ad hoc",
+      "strictVerification": true,
+      "changedMetadataRejected": true,
+      "restored": true
+    }
+  },
+  "electron": {
+    "version": "45.8.3",
+    "helperSha256": "f2b306aa57a08a4a8bd64505ec63232964f294dce8ef84222193c6f519cfd3c7",
+    "archiveSha256": "a9c5a70618de946629cbbd197871550cf79b1d84d00f5897539f8d200465760a",
+    "executableSha256": "fc8a27d7cc21bceec6d8413567a749f29cd4c5227afd11b7505b452d8371c5b4",
+    "embeddedAsarIntegrity": true,
+    "macOSSeal": {
+      "signature": "ad hoc",
+      "strictVerification": true,
+      "changedMetadataRejected": true,
+      "restored": true
+    },
+    "stagedLaunch": "configuration",
+    "changedHelperRejected": true,
+    "restoredLaunch": true
+  }
+}

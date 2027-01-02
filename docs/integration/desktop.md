@@ -1,6 +1,6 @@
 ---
 description: "Run a Tauri or Electron app with a Kaspa browser wallet, then add account or guest checkout and independent payment verification."
-updated: '2027-01-01'
+updated: '2027-01-02'
 api:
   "@ghostdagger/ghostlink-core": ["openDesktopAuthorization", "openDesktopPayment", "openDesktopGuestPayment"]
   "@ghostdagger/ghostlink-server": ["createGhostlinkServer", "createNodeHandler", "DesktopPaymentConfig", "GhostlinkStorage", "createDesktopGuestCredential"]
@@ -17,14 +17,14 @@ Use [guided setup](/setup?platform=tauri) to select the host, framework and oper
 
 ## Run a Testnet 10 sign-in
 
-Build the entire walkthrough from [tested revision `e4b68b6`](https://github.com/ghostdagger-labs/ghostlink/tree/e4b68b6c7a4caeb11d9343d0091b9dee0d4b6c53). The checkout includes the Tauri plugin and reactive desktop clients for Vue and React. Some workspace versions match published packages with different APIs. Keep the native host, UI, approval page and backend on this revision.
+Build the entire walkthrough from [tested revision `9ab2341`](https://github.com/ghostdagger-labs/ghostlink/tree/9ab2341c34b5236439eedc16c35f19b227fcf042). The checkout includes the Tauri plugin and reactive desktop clients for Vue and React. Some workspace versions match published packages with different APIs. Keep the native host, UI, approval page and backend on this revision.
 
 Use Node 24, pnpm 11.7.0, stable Rust with Cargo, OpenSSL and a separate browser profile with an unfunded Testnet 10 wallet. For Tauri install the [platform prerequisites](https://v2.tauri.app/start/prerequisites/). Electron uses npm and a separate lockfile. Linux also needs D-Bus headers and a Secret Service provider.
 
 ```sh
 git clone https://github.com/ghostdagger-labs/ghostlink.git
 cd ghostlink
-git switch --detach e4b68b6c7a4caeb11d9343d0091b9dee0d4b6c53
+git switch --detach 9ab2341c34b5236439eedc16c35f19b227fcf042
 pnpm install --frozen-lockfile
 pnpm build:desktop
 ```
@@ -38,6 +38,8 @@ GHOSTLINK_TLS_CERT=.data/desktop/localhost.pem \
 GHOSTLINK_TLS_KEY=.data/desktop/localhost-key.pem \
 pnpm dev:desktop:host
 ```
+
+Open `https://localhost:3443/desktop` in the test browser profile before signing in. Without a launch link the page cannot start a request. Stop if the browser warns about the certificate. Trust configured for the native client does not establish browser trust.
 
 **Terminal 2.** From the same checkout, choose one host. The examples share the client ID `ghostlink-desktop` and OS credential scope. Sign out and quit before switching.
 

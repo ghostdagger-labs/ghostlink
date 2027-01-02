@@ -7,7 +7,7 @@
 | Consumer | Source | Compatibility |
 | --- | --- | --- |
 | Existing web apps | Four public npm packages at [0.1.0-beta.5](0.1.0-beta.5-publication.md) | Keep Core, Server and the selected Vue or React binding at that exact version. Existing web hooks and providers remain supported. |
-| Desktop integrators | [Pinned walkthrough](../integration/desktop.md) at [`e4b68b6`](https://github.com/ghostdagger-labs/ghostlink/tree/e4b68b6c7a4caeb11d9343d0091b9dee0d4b6c53) | Build the host, UI, approval page and HTTPS service together. Standalone operation is deferred. |
+| Desktop integrators | [Pinned walkthrough](../integration/desktop.md) at [`9ab2341`](https://github.com/ghostdagger-labs/ghostlink/tree/9ab2341c34b5236439eedc16c35f19b227fcf042) | Build the host, UI, approval page and HTTPS service together. Standalone operation is deferred. |
 | Release reviewers | Clean checkout containing the rehearsal tools below | Five local npm archives can carry the same version labels as public packages with different APIs. Use one matching Core throughout. Never upload the rehearsal files or mix them with the public release. |
 
 The private [Desktop package](../../packages/ghostlink-desktop/README.md) provides the Tauri and Electron entry points. Keep Electron main and preload imports out of renderers. The Electron helper ships as source for the app owner to build and sign. The Tauri adapter keeps app-owned commands as its default. Pass `plugin: true` for the reusable plugin. Keep existing imperative clients and the v1 protocol compatible when adding host capabilities.
@@ -28,7 +28,7 @@ pnpm check:package --published-baseline --manager both
 pnpm check:desktop:registry
 ```
 
-The final two checks require network access. They verify the approved web packages against the [beta.5 registry evidence](evidence/0.1.0-beta.5-registry.json) and check public registry names. On 2027-01-01 UTC the npm lookup for `@ghostdagger/ghostlink-desktop` and crates.io lookups for `ghostlink-desktop` and `tauri-plugin-ghostlink` returned no entries. **Ownership remains unverified.** A lookup reserves nothing. Stop for review if a name becomes registered.
+The final two checks require network access. They verify the approved web packages against the [beta.5 registry evidence](evidence/0.1.0-beta.5-registry.json) and check public registry names. On 2027-01-02 UTC the npm lookup for `@ghostdagger/ghostlink-desktop` and crates.io lookups for `ghostlink-desktop` and `tauri-plugin-ghostlink` returned no entries. **Ownership remains unverified.** A lookup reserves nothing. Stop for review if a name becomes registered.
 
 `pnpm check:desktop:release` combines three steps. Each can also run separately.
 
@@ -40,9 +40,11 @@ The final two checks require network access. They verify the approved web packag
 
 Compare reports from the same commit and require `dirty: false` for release evidence. Repacking tests repeatability on that host and toolchain. Separately run the host, browser, credential, recovery and packaged launch checks in the acceptance guide. Keep the original builds and evidence for each candidate separate.
 
+On 2027-01-02 UTC, the [clean macOS rehearsal](../../tests/desktop/platform-evidence/README.md) passed on `9ab2341`. Both hosts passed the ad hoc signature checks. The npm and Rust checks passed with the publication guards in place. The [interactive results](../testing/desktop-acceptance.md#macos-acceptance-on-2027-01-02) leave the wallet and settlement gates open.
+
 ## Conditions for a future release
 
-1. Complete interactive acceptance with a user present. Retry the unfunded Kasten login and rejection after the wallet lock, cover KasWare and Kastle, and record each supported browser, wallet, host and network. Use a separately authorized funded Testnet run to verify independent settlement, recovery and exactly-once delivery. Automated fixtures cannot approve a payment.
+1. Complete interactive acceptance with a user present. Reproduce the [Kasten rejection paths](../testing/desktop-acceptance.md#macos-acceptance-on-2027-01-02) in the target system browser. Repeat KasWare without a certificate warning, record the exact extension version and exercise Kastle. Document each supported browser, wallet, host and network. Use a separately authorized funded Testnet run to verify independent settlement, recovery and exactly-once delivery. Automated fixtures cannot approve a payment.
 2. Record signed installation, update, rollback, removal, credential storage, clipboard and accessibility results on each proposed platform. The application publisher owns signing, notarization, helper integrity and updates. Close the independent review findings and obtain explicit release-owner approval.
 3. Confirm organization access, names and recovery owners. Review transitive licenses, advisories and notices. Select fresh coordinated versions, document any migrations and re-run compatibility checks. Keep Desktop private and both Cargo guards intact until a separately reviewed release change.
 4. Review [Cargo publication](https://doc.rust-lang.org/cargo/reference/publishing.html), [crates.io trusted publishing](https://crates.io/docs/trusted-publishing) and [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) when preparing registry access. Use narrowly scoped registration permissions, protected release workflows and short-lived credentials. Verify a clean tagged commit. Release and independently verify the Rust client before its plugin, then Core before its npm dependents.
